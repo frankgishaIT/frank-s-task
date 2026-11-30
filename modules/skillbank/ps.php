@@ -121,6 +121,18 @@ sb_tabs($conn, $own ? 'profile.php' : ($isEmp ? 'profiles.php' : 'opportunities.
     <button class="btn btn-outline-primary btn-sm">Add evidence</button></form>
 <?php } ?>
 </div>
+<?php /* NEW (phase 2): work evidence from reviewed tasks where this skill was demonstrated */
+$work = [];
+try { require_once __DIR__ . '/../../includes/sb_match.php'; sbm_ensure($conn);
+    foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT e.*, t.title FROM sb_task_eval e LEFT JOIN tasks t ON t.id = e.task_id WHERE e.user_id = " . (int) $ps['person_id'] . " ORDER BY e.id DESC LIMIT 100"), MYSQLI_ASSOC) as $ev) {
+        if ($isEmp && in_array((int) $ps['skill_id'], sb_ids($ev['skill_ids']), true)) { $work[] = $ev; } } } catch (Throwable $e) { }
+if ($isEmp) { ?>
+<div class="sb-card"><h6>Tasks completed using this skill <span class="sb-muted">(<?= count($work); ?>)</span></h6>
+<?php if (!$work) { ?><div class="sb-muted">No reviewed task records this skill as demonstrated yet.</div><?php } ?>
+<?php foreach (array_slice($work, 0, 15) as $ev) { ?><div class="small border-bottom py-1"><a href="../tasks/view.php?id=<?= (int) $ev['task_id']; ?>">#<?= (int) $ev['task_id']; ?> <?= sb_e($ev['title'] ?? ''); ?></a> · <?= sb_e($ev['outcome']); ?>
+    <div class="sb-muted"><?= sb_e(trim(($ev['quality'] ? 'quality ' . $ev['quality'] . '/5 · ' : '') . ($ev['timeliness'] ? 'timeliness ' . $ev['timeliness'] . '/5 · ' : '') . ($ev['accuracy'] ? 'accuracy ' . $ev['accuracy'] . '/5 · ' : '') . ($ev['corrections'] !== null ? $ev['corrections'] . ' correction(s) · ' : '') . date('d M Y', strtotime($ev['created_at'])), ' ·')); ?></div></div><?php } ?>
+<div class="sb-legend mt-1">Evidence of work; a verifier may use it to mark a verified skill Workplace Proven.</div></div>
+<?php } ?>
 <?php if ($own) { ?>
 <div class="sb-card"><h6>Ask for an assessment</h6>
 <?php if ($openReq) { ?><div class="sb-muted">Your request is waiting in the Verification Centre.</div>

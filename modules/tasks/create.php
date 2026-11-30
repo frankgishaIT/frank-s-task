@@ -3,6 +3,13 @@ require '../../config/db.php';
 require '../../includes/notification_helper.php';
 require_once '../../includes/sms_messages.php'; // NEW: SMS to the employee (MY MOTIVE SMS, message 7)
 require_role(['Admin', 'Manager']);
+require_once '../../includes/sb_match.php'; // NEW (RM SkillBank): required skills, suggested employees, Unverified Assignment
+try { sbm_ensure($conn); $sbOn = (bool) sb_skill_options($conn); } catch (Throwable $e) { error_log('sbm tasks: ' . $e->getMessage()); $sbOn = false; }
+$sbSkills = array_values(array_filter(array_map('intval', (array) ($_POST['skill_ids'] ?? explode(',', (string) ($_GET['skills'] ?? ''))))));
+$sbState = null;
+// NEW (RM SkillBank): a task prepared from a Customer Portal service request (title, skills, recommended assignee).
+if (!isset($_POST['save'])) { $title = mb_substr((string) ($_GET['title'] ?? ''), 0, 200); $description = mb_substr((string) ($_GET['description'] ?? ''), 0, 3000); $assignedTo = (int) ($_GET['assign'] ?? 0) ?: null; }
+$sbSource = preg_match('/^portal_request:\d+$/', (string) ($_POST['sbm_source'] ?? $_GET['source'] ?? '')) ? (string) ($_POST['sbm_source'] ?? $_GET['source']) : '';
 if (isset($_POST['save'])) {
     $projectId = filter_input(INPUT_POST, 'project_id', FILTER_VALIDATE_INT);
     $title = trim($_POST['title'] ?? '');
@@ -35,6 +42,8 @@ if (isset($_POST['save'])) {
         $error = 'Please provide a valid due date.';
     } elseif (!$assigneeOk) {
         $error = 'Please assign the task to an active employee.';
+    } elseif ($sbOn && ([$sbErr, $sbState] = sbm_task_validate($conn, $sbSkills, $assignedTo, $priority)) && $sbErr) {
+        $error = $sbErr; // NEW (RM SkillBank): Unverified Assignment needs a reason
     } else {
         $status = 'Pending';
         $statement = mysqli_prepare($conn, "INSERT INTO tasks (project_id, title, description, assigned_to, priority, status, due_date) VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''))");
@@ -42,6 +51,7 @@ if (isset($_POST['save'])) {
         if (mysqli_stmt_execute($statement)) {
             $taskId = (int) mysqli_insert_id($conn);
             require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'tasks', $taskId, br_enabled($conn) ? br_write_branch($conn) : null); // NEW (Multi-branch)
+            if ($sbOn) { try { sbm_task_saved($conn, $taskId, $sbSkills, $assignedTo, $sbState['reason'] ?? '', !empty($sbState['supervised']), current_user_id() ? (int) current_user_id() : null, $priority, $sbSource ?: null); } catch (Throwable $e) { error_log('sbm_task_saved: ' . $e->getMessage()); } }
             if ($assignedTo) {
                 $dueDateText = $dueDate !== '' ? ' (due ' . date('d M Y', strtotime($dueDate)) . ')' : '';
                 notifyUser(
@@ -127,6 +137,7 @@ $modal_subtitle = 'Create a new task for a project.';
                     </div>
                 </div>
 
+                <?php if ($sbOn) { echo sbm_task_form_block($conn, $sbSkills, 'assigned_to', $sbState); ?><input type="hidden" name="sbm_source" value="<?= htmlspecialchars($sbSource, ENT_QUOTES, 'UTF-8'); ?>"><?php } // NEW (RM SkillBank) ?>
                 <div class="d-grid gap-2 d-md-flex justify-content-end mt-4">
                     <button type="submit" name="save" class="rm-btn rm-btn-primary">
                         <i class="bi bi-check-circle-fill me-2"></i>Save Task

@@ -258,6 +258,50 @@ try {
         [$ok, $msg] = sbr_hire($conn, $a, (int) ($_POST['user'] ?? 0), $me, $txt('note', 500));
         sb_go('application.php?id=' . (int) $a['id'], $ok ? 'success' : 'error', $msg);
     }
+    case 'route_request': {
+        if (!access_can('portal.edit', $conn)) { sb_go($back, 'error', 'You may not handle customer requests.'); }
+        require_once __DIR__ . '/../../includes/sb_match.php';
+        $rid = (int) ($_POST['request'] ?? 0); $pid = (int) ($_POST['product_id'] ?? 0);
+        if (!$rid || !$pid) { header('Location: ../portal/request.php?id=' . $rid . '&error=' . urlencode('Choose the requested service.')); exit; }
+        $p = sbm_route_request($conn, $rid, $pid, $me);
+        header('Location: ../portal/request.php?id=' . $rid . '&success=' . urlencode($p ? 'Primary Recommended Assignee: ' . $p['name'] . ' (notified).' : 'Matched. No employee is verified for this service yet.')); exit;
+    }
+    case 'ref_record': {
+        require_once __DIR__ . '/../../includes/sb_match.php'; sbm_ensure($conn);
+        $pid = (int) ($_POST['product_id'] ?? 0);
+        $p = $pid ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, product_name FROM products WHERE id = ' . $pid)) : null;
+        if (!$p) { sb_go('referrals.php', 'error', 'Choose the service.'); }
+        $cap = sbm_internal_capable($conn, $pid);
+        $err = sbm_referral_error($cap ?: [['x' => 1]], $_POST); // the reason is required for every external referral recorded here
+        if ($err) { sb_go('referrals.php?product=' . $pid, 'error', str_replace('Potential Missed Internal Opportunity: ', '', $err)); }
+        $cid = (int) ($_POST['customer_id'] ?? 0) ?: null; $cn = $txt('customer_name', 150) ?: null;
+        $rv = trim((string) ($_POST['revenue'] ?? '')) === '' ? null : max(0, (float) str_replace(',', '', (string) $_POST['revenue']));
+        if ($cap) {
+            $id = sbm_referral_record($conn, 'manual', null, $pid, $p['product_name'], $cid, $cn, $rv, $me, $cap, $_POST);
+            sb_go('referral.php?id=' . $id, 'success', 'Recorded as a Potential Missed Internal Opportunity; your supervisor will review it.');
+        }
+        $id = sbm_referral_record($conn, 'manual', null, $pid, $p['product_name'], $cid, $cn, $rv, $me, [], $_POST);
+        mysqli_query($conn, "UPDATE sb_referrals SET status = 'Reviewed', outcome = 'Valid External Referral', review_note = 'No employee had verified skills for this service at the time (automatic).' WHERE id = $id");
+        sb_go('referrals.php', 'success', 'External referral recorded. No employee had verified skills for it, so no review is needed.');
+    }
+    case 'ref_review': {
+        sb_require($conn, 'review');
+        require_once __DIR__ . '/../../includes/sb_match.php'; sbm_ensure($conn);
+        $id = (int) ($_POST['id'] ?? 0);
+        $r = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM sb_referrals WHERE id = $id"));
+        if (!$r || !in_array($r['status'], ['Awaiting review', 'Pending Further Investigation'], true)) { sb_go('referrals.php', 'error', 'This case is already concluded.'); }
+        if ((int) $r['user_id'] === $me) { sb_go('referral.php?id=' . $id, 'error', 'Another supervisor reviews the cases you recorded.'); }
+        $out = (string) ($_POST['outcome'] ?? ''); $note = $txt('note', 2000);
+        if (!in_array($out, SBM_REFERRAL_OUTCOMES, true) || $note === '') { sb_go('referral.php?id=' . $id, 'error', 'Choose the conclusion and write the review note.'); }
+        $ref = $file();
+        $st = $out === 'Pending Further Investigation' ? 'Pending Further Investigation' : 'Reviewed';
+        $now = date('Y-m-d H:i:s');
+        $s = mysqli_prepare($conn, 'UPDATE sb_referrals SET status = ?, outcome = ?, review_note = ?, evidence_ref = COALESCE(?, evidence_ref), reviewed_by = ?, reviewed_at = ? WHERE id = ?');
+        mysqli_stmt_bind_param($s, 'ssssisi', $st, $out, $note, $ref, $me, $now, $id); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', (int) $r['user_id'], null, 'Referral review #' . $id . ': ' . $out, $note);
+        @notifyUser($conn, (int) $r['user_id'], 'Referral reviewed', 'Case #' . $id . ': ' . $out . '. RM SkillBank → External referrals.');
+        sb_go('referral.php?id=' . $id, 'success', 'Review recorded: ' . $out . '.');
+    }
     case 'evidence': {
         $ps = $psOr();
         if (!$isOwn($ps) && !$isStaff()) { sb_go($back, 'error', 'You cannot add evidence to this profile.'); }

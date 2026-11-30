@@ -1,19 +1,27 @@
 <?php
 require '../../config/db.php';
 require_role(['Admin', 'Manager']);
+require_once '../../includes/sb_match.php'; // NEW (RM SkillBank)
+try { sbm_ensure($conn); $sbOn = (bool) sb_skill_options($conn); } catch (Throwable $e) { $sbOn = false; }
+$sbState = null;
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if (!$id) { header('Location: index.php?success=Invalid task selected.'); exit; }
 $taskStatement = mysqli_prepare($conn, 'SELECT * FROM tasks WHERE id = ?'); mysqli_stmt_bind_param($taskStatement, 'i', $id); mysqli_stmt_execute($taskStatement); $task = mysqli_fetch_assoc(mysqli_stmt_get_result($taskStatement)); if (!$task) { header('Location: index.php?success=Task not found.'); exit; }
 
 if (isset($_POST['update'])) {
     $projectId = filter_input(INPUT_POST, 'project_id', FILTER_VALIDATE_INT); $title = trim($_POST['title'] ?? ''); $description = trim($_POST['description'] ?? ''); $assignedTo = filter_input(INPUT_POST, 'assigned_to', FILTER_VALIDATE_INT) ?: null; $priority = $_POST['priority'] ?? ''; $dueDate = $_POST['due_date'] ?? '';
+    $sbSkills = array_values(array_filter(array_map('intval', (array) ($_POST['skill_ids'] ?? [])))); // NEW (RM SkillBank)
+    $sbChanged = $sbOn && ((int) $assignedTo !== (int) $task['assigned_to'] || $sbSkills != array_map('intval', array_column(sbm_task_info($conn, $id)['skills'], 'id')));
     if (!$projectId || $title === '' || !in_array($priority, ['Low', 'Medium', 'High'], true)) {
         $error = 'Please provide valid task details.';
+    } elseif ($sbChanged && ([$sbErr, $sbState] = sbm_task_validate($conn, $sbSkills, $assignedTo, $priority)) && $sbErr) {
+        $error = $sbErr;
     } else {
         // Status is not editable here - it only moves through Accept/Submit/Review actions.
         $statement = mysqli_prepare($conn, "UPDATE tasks SET project_id = ?, title = ?, description = ?, assigned_to = ?, priority = ?, due_date = NULLIF(?, '') WHERE id = ?");
         mysqli_stmt_bind_param($statement, 'ississi', $projectId, $title, $description, $assignedTo, $priority, $dueDate, $id);
         mysqli_stmt_execute($statement);
+        if ($sbChanged) { try { sbm_task_saved($conn, $id, $sbSkills, $assignedTo, $sbState['reason'] ?? '', !empty($sbState['supervised']), current_user_id() ? (int) current_user_id() : null, $priority); } catch (Throwable $e) { error_log('sbm edit: ' . $e->getMessage()); } } // NEW (RM SkillBank)
         header('Location: index.php?success=Task updated successfully.'); exit;
     }
     $task = array_merge($task, ['project_id' => $projectId, 'title' => $title, 'description' => $description, 'assigned_to' => $assignedTo, 'priority' => $priority, 'due_date' => $dueDate]);
@@ -84,6 +92,7 @@ $modal_subtitle = 'Update this task\'s details.';
                     </div>
                 </div>
 
+                <?php if ($sbOn) { echo sbm_task_form_block($conn, isset($sbSkills) ? $sbSkills : array_map('intval', array_column(sbm_task_info($conn, (int) $id)['skills'], 'id')), 'assigned_to', $sbState); } // NEW (RM SkillBank) ?>
                 <div class="d-grid gap-2 d-md-flex justify-content-end mt-4">
                     <button class="btn btn-primary rm-btn-primary" type="submit" name="update">
                         <i class="bi bi-check-circle-fill me-2"></i>Update Task

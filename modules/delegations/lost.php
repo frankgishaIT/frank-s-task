@@ -41,6 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($reason === 'Other' && !$note) { $err = 'Explain the reason.'; }
     elseif (!$cid && !$cname) { $err = 'Choose the customer or write their name.'; }
     elseif ($fu && !$fud) { $err = 'Choose the follow-up date.'; }
+    // NEW (RM SkillBank): an employee has verified skills for it → explanation required before recording (supervisor reviews it)
+    $sbCap = []; if (!$err && $pid) { try { require_once __DIR__ . '/../../includes/sb_match.php'; $sbCap = sbm_internal_capable($conn, $pid); $err = (string) sbm_referral_error($sbCap, $_POST); } catch (Throwable $e) { error_log('sbm lost: ' . $e->getMessage()); } }
     if ($err) { dl_go('lost.php?' . http_build_query(['product' => $pid, 'customer' => $cid, 'price' => $price]), 'error', $err); }
     $pot = $price !== null ? round($price * ($p && $p['item_type'] === 'Item' ? $qty : 1), 2) : null;
     $now = dl_now(); $u = dl_uid();
@@ -48,6 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     mysqli_stmt_bind_param($s, 'isissddssdisis', $pid, $svc, $cid, $cname, $cphone, $price, $qty, $reason, $note, $pot, $fu, $fud, $u, $now);
     mysqli_stmt_execute($s);
     $lid = (int) mysqli_insert_id($conn);
+    if ($sbCap) { try { sbm_referral_record($conn, 'unavailable', $lid, (int) $pid, $svc, $cid, $cname, $pot, (int) $u, $sbCap, $_POST); } catch (Throwable $e) { error_log('sbm_referral_record: ' . $e->getMessage()); } } // NEW (RM SkillBank)
     dl_audit($conn, 'lost', $lid, 'create', 'Unavailable request: ' . $svc . ($pot !== null ? ' · potential ' . dl_money($pot) . ' (not revenue)' : '') . ' · ' . $reason, $note);
     // Unmet demand for RM Market Insights (once).
     $mi = '';
@@ -97,6 +100,8 @@ dl_tabs($conn, 'lost.php', 'Unavailable customer requests');
     <div class="col-md-4"><label class="form-label small mb-0">Phone</label><input name="customer_phone" inputmode="numeric" class="form-control form-control-sm"></div>
     <div class="col-md-4"><label class="form-label small mb-0">Why it cannot be fulfilled</label><select name="reason" class="form-select form-select-sm" required><option value="">Choose…</option><?php foreach (DL_LOST_REASONS as $r) { ?><option><?= dl_e($r); ?></option><?php } ?></select></div>
     <div class="col-md-8"><label class="form-label small mb-0">Details</label><input name="reason_note" class="form-control form-control-sm"></div>
+    <?php /* NEW (RM SkillBank) */ $sbCapG = []; if ($pre['product']) { try { require_once __DIR__ . '/../../includes/sb_match.php'; $sbCapG = sbm_internal_capable($conn, (int) $pre['product']); } catch (Throwable $e) { } }
+    if ($sbCapG) { echo '<div class="col-12">' . sbm_referral_block($sbCapG) . '</div>'; } ?>
     <div class="col-md-4"><label class="small"><input type="checkbox" name="follow_up" value="1"> Follow-up required</label></div>
     <div class="col-md-3"><input type="date" name="follow_up_date" class="form-control form-control-sm" min="<?= date('Y-m-d'); ?>"></div>
     <div class="col-md-5 text-end"><button class="btn btn-primary btn-sm">Record</button></div>

@@ -12,6 +12,10 @@ foreach (["SELECT ps.person_type, ps.person_id FROM sb_evidence e JOIN sb_person
     $s = mysqli_prepare($conn, $sql); mysqli_stmt_bind_param($s, 's', $ref); mysqli_stmt_execute($s);
     if ($owner = mysqli_fetch_assoc(mysqli_stmt_get_result($s))) { break; }
 }
+if (!$owner) { // NEW (referrals): evidence of a referral review — reviewers only
+    $s = mysqli_prepare($conn, 'SELECT id FROM sb_referrals WHERE evidence_ref = ?'); mysqli_stmt_bind_param($s, 's', $ref); mysqli_stmt_execute($s);
+    if (mysqli_fetch_row(mysqli_stmt_get_result($s))) { if (!sbc($conn, 'review')) { http_response_code(403); exit('You may not open this file.'); } evidence_output($conn, $ref, 'referral-evidence'); exit; }
+}
 if (!$owner) { // NEW (recruitment): CV / certificate / work sample of an application — recruiters only
     $s = mysqli_prepare($conn, 'SELECT id FROM sb_applications WHERE cv_ref = ? OR cert_ref = ? OR sample_ref = ?'); mysqli_stmt_bind_param($s, 'sss', $ref, $ref, $ref); mysqli_stmt_execute($s);
     if (mysqli_fetch_row(mysqli_stmt_get_result($s))) {

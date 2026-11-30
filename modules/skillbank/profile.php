@@ -27,6 +27,9 @@ foreach ($rows as $r) {
     else { $groups['In progress / declared'][] = $r; }
 }
 $c = sb_person_counts($conn, 'employee', $uid);
+$taskUse = []; // NEW (phase 2): reviewed tasks where each skill was demonstrated
+try { require_once __DIR__ . '/../../includes/sb_match.php'; sbm_ensure($conn);
+    foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT skill_ids FROM sb_task_eval WHERE user_id = $uid AND outcome = 'Approved'"), MYSQLI_ASSOC) as $ev) { foreach (sb_ids($ev['skill_ids']) as $sid) { $taskUse[$sid] = ($taskUse[$sid] ?? 0) + 1; } } } catch (Throwable $e) { }
 $audit = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM sb_audits WHERE user_id = $uid"));
 $reco = sb_training_recommendations($conn, $uid);
 $training = mysqli_fetch_all(mysqli_query($conn, "SELECT t.*, s.name skill, c.title course FROM sb_training t LEFT JOIN sb_skills s ON s.id = t.skill_id LEFT JOIN lc_courses c ON c.id = t.lc_course_id
@@ -60,13 +63,13 @@ $kp = function ($v, $l, $s = '') { return '<div class="col-6 col-md"><div class=
 <?php if (!$rows) { ?><div class="text-center text-muted small py-4"><?= $own ? 'Your profile has no skills yet. Declare the skills you have below; an authorised verifier will assess them.' : 'No skills recorded yet.' . (sbc($conn, 'audit') ? ' Use the skills audit to record them.' : ''); ?></div><?php } ?>
 <?php foreach ($groups as $g => $list) { if (!$list) { continue; } ?>
     <div class="fw-semibold small mt-2 mb-1" style="color:#0B1A8C"><?= sb_e($g); ?> <span class="sb-muted">(<?= count($list); ?>)</span></div>
-    <div class="table-responsive"><table class="table sb-tbl mb-1"><tr><th>Skill</th><th>Status</th><th>Declared</th><th>Verified level</th><th class="text-end">Evidence</th></tr>
+    <div class="table-responsive"><table class="table sb-tbl mb-1"><tr><th>Skill</th><th>Status</th><th>Declared</th><th>Verified level</th><th class="text-end">Tasks</th><th class="text-end">Evidence</th></tr>
     <?php foreach ($list as $r) { $due = $r['expires_at'] ?: $r['next_reassess']; ?>
         <tr><td><a href="ps.php?id=<?= (int) $r['id']; ?>" class="fw-semibold text-decoration-none"><?= sb_e($r['skill']); ?></a><div class="sb-muted"><?= sb_e($cats[(int) $r['category_id']]['path'] ?? ''); ?></div></td>
             <td><?= sb_pill($r['status']); ?><?= (int) $r['pending'] ? '<div class="sb-muted">waiting for verifier</div>' : ''; ?>
                 <?= $due ? '<div class="sb-muted">' . ($r['expires_at'] ? 'expires ' : 'reassess ') . date('d M Y', strtotime($due)) . '</div>' : ''; ?><?= $r['last_assessed'] ? '<div class="sb-muted">assessed ' . date('d M Y', strtotime($r['last_assessed'])) . '</div>' : ''; ?></td><td class="small"><?= sb_level($r['declared_level'] !== null ? (int) $r['declared_level'] : null); ?></td>
             <td class="small"><?= sb_level($r['verified_level'] !== null ? (int) $r['verified_level'] : null); ?><div class="sb-muted">required <?= sb_level((int) $r['required_level']); ?></div></td>
-            <td class="text-end small"><?= (int) $r['evidence']; ?></td></tr>
+            <td class="text-end small"><?= (int) ($taskUse[(int) $r['skill_id']] ?? 0); ?></td><td class="text-end small"><?= (int) $r['evidence']; ?></td></tr>
     <?php } ?></table></div>
 <?php } ?>
 </div>

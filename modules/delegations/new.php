@@ -69,6 +69,8 @@ $best = $c['picks']['best'] ?? null;
 $basis = dl_setting($conn, 'profit_basis');
 $qty = max(1, (float) $line['quantity']);
 $hoursStd = (float) ($o['std_hours'] ?: 24);
+// NEW (RM SkillBank): employees with verified skills for this service → Potential Missed Internal Opportunity (mandatory explanation, supervisor review)
+$sbCap = []; try { require_once __DIR__ . '/../../includes/sb_match.php'; $sbCap = sbm_internal_capable($conn, $pid); } catch (Throwable $e) { error_log('sbm cap: ' . $e->getMessage()); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $chosenId = (int) ($_POST['party_id'] ?? 0);
@@ -93,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($instr === '') { $error = 'Give the work instructions for the RM Tasker.'; }
     elseif (strtotime($deadline) <= time()) { $error = 'The deadline must be in the future.'; }
     elseif ($changed && $dlReason === '') { $error = 'You changed the calculated deadline (' . dl_deadline_text($auto) . '): give the reason.'; }
+    elseif ($sbE = sbm_referral_error($sbCap, $_POST)) { $error = $sbE; } // NEW (RM SkillBank)
     else {
         $cogs = 0; foreach ($mats as $m) { $cogs += $m['qty'] * $m['unit_cost']; }
         $direct = 0; foreach ($dirs as $x) { $direct += $x['amount']; }
@@ -126,6 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'The delegation could not be saved. Please try again.';
         }
         if (!$error) {
+            if ($sbCap) { try { sbm_referral_record($conn, 'delegation', $did, $pid, $line['product_name'], $cid, $customer['name'] ?? null, $rev, (int) $u, $sbCap, $_POST); } catch (Throwable $e) { error_log('sbm_referral_record: ' . $e->getMessage()); } } // NEW (RM SkillBank)
             [$nf, $ferr] = dl_save_files($conn, $did, 'files', 'instruction');
             if ($reasons && $canApprove) {
                 dl_set_status($conn, $did, $status, ['approved_by' => $u, 'approved_at' => dl_now(), 'approval_note' => 'Approved when created (approver)']);
@@ -208,6 +212,7 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . dl_e($error) 
     </div>
 </div></div></div>
 </div>
+<div class="mt-3"><?= sbm_referral_block($sbCap, $_POST); // NEW (RM SkillBank) ?></div>
 <div class="d-flex gap-2 mt-3"><button class="btn btn-primary btn-sm">Confirm the delegation</button><a href="../sales/index.php" class="btn btn-link btn-sm">Back to Sales</a></div>
 </form>
 <script>

@@ -1,6 +1,7 @@
 <?php
 require '../../config/db.php';
 require_role(['Manager', 'Admin']);
+require_once '../../includes/sb_match.php'; // NEW (RM SkillBank): workplace evidence at review
 
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if (!$id) { header('Location: index.php?success=Invalid task selected.'); exit; }
@@ -32,6 +33,7 @@ if ($canAct && isset($_POST['decision'])) {
             mysqli_stmt_bind_param($statement, 'isi', $reviewerId, $note, $id);
         }
         mysqli_stmt_execute($statement);
+        if ($task['assigned_to']) { try { sbm_task_eval($conn, (int) $id, (int) $task['assigned_to'], $decision === 'approve' ? 'Approved' : 'Rejected', $_POST, $reviewerId ? (int) $reviewerId : null); } catch (Throwable $e) { error_log('sbm_task_eval: ' . $e->getMessage()); } } // NEW (RM SkillBank)
         header('Location: index.php?success=Task reviewed successfully.');
         exit;
     }
@@ -75,6 +77,7 @@ $modal_subtitle = htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') . ' — 
                     <input type="number" name="performance_score" class="form-control rm-input" min="1" max="100">
                 </div>
 
+                <?php try { echo sbm_review_fields($conn, (int) $id); } catch (Throwable $e) { error_log('sbm_review_fields: ' . $e->getMessage()); } // NEW (RM SkillBank) ?>
                 <div class="mb-4">
                     <label class="form-label small fw-semibold text-muted">Review Note <span class="text-muted fw-normal">(optional)</span></label>
                     <textarea name="review_note" class="form-control rm-input" rows="3" style="height:auto;"></textarea>

@@ -24,6 +24,11 @@ include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE gr
             <tr><th>Reviewed By</th><td><?= htmlspecialchars($task['reviewer_name'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td></tr>
             <tr><th>Review Note</th><td><?= nl2br(htmlspecialchars($task['review_note'] ?? '—', ENT_QUOTES, 'UTF-8')); ?></td></tr>
             <tr><th>Performance Score</th><td><?= $task['performance_score'] !== null ? (int) $task['performance_score'] . ' / 100' : '—'; ?></td></tr>
+            <?php /* NEW (RM SkillBank): required skills, assignment check and workplace evidence */
+            try { require_once __DIR__ . '/../../includes/sb_match.php'; $sbI = sbm_task_info($conn, (int) $id); } catch (Throwable $e) { $sbI = ['skills' => [], 'assign' => null, 'eval' => null]; }
+            if ($sbI['skills']) { ?><tr><th>Required skills</th><td><?= htmlspecialchars(implode(', ', array_column($sbI['skills'], 'name')), ENT_QUOTES, 'UTF-8'); ?></td></tr><?php }
+            if ($sbI['assign']) { ?><tr><th>Assignment</th><td><?= (int) $sbI['assign']['verified'] ? '<span class="badge bg-success">Verified skills</span>' : '<span class="badge bg-warning text-dark">Unverified Assignment</span> <span class="small">gap: ' . htmlspecialchars((string) $sbI['assign']['gap'], ENT_QUOTES, 'UTF-8') . ' · reason: ' . htmlspecialchars((string) $sbI['assign']['reason'], ENT_QUOTES, 'UTF-8') . ((int) $sbI['assign']['supervised'] ? ' · supervised execution' : '') . '</span>'; ?></td></tr><?php }
+            if ($sbI['eval']) { $e = $sbI['eval']; ?><tr><th>Workplace evidence</th><td class="small"><?= htmlspecialchars(trim(($e['quality'] ? 'Quality ' . $e['quality'] . '/5 · ' : '') . ($e['timeliness'] ? 'Timeliness ' . $e['timeliness'] . '/5 · ' : '') . ($e['accuracy'] ? 'Accuracy ' . $e['accuracy'] . '/5 · ' : '') . ($e['corrections'] !== null ? $e['corrections'] . ' correction(s) · ' : '') . ($e['customer_feedback'] ? 'Customer: ' . $e['customer_feedback'] . ' · ' : '') . ($e['notes'] ?: ''), ' ·'), ENT_QUOTES, 'UTF-8'); ?></td></tr><?php } ?>
         </table>
         <a href="index.php" class="btn btn-secondary">Back</a>
     </div>

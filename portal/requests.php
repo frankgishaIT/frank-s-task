@@ -19,6 +19,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_bind_param($m, 'is', $rid, $body);
         mysqli_stmt_execute($m);
         mysqli_commit($conn);
+        // NEW (RM SkillBank): a service request names the service; SkillBank finds the Primary Recommended Assignee (internal only).
+        $svc = $type === 'Service request' ? (int) ($_POST['service_id'] ?? 0) : 0;
+        if ($svc) { try { require_once __DIR__ . '/../includes/sb_match.php'; sbm_route_request($conn, $rid, $svc); } catch (Throwable $e) { error_log('sbm_route_request: ' . $e->getMessage()); } }
         portal_log($conn, $cid, 'request_sent', portal_request_number($rid) . ' ' . $type);
         portal_notify_staff($conn, 'Customer request ' . portal_request_number($rid), $me['name'] . ' (' . portal_customer_code($cid) . '): ' . $type . ' — ' . $subject);
         header('Location: request.php?id=' . $rid . '&success=' . urlencode('Request ' . portal_request_number($rid) . ' sent. You will see the answer here.')); exit;
@@ -34,6 +37,10 @@ portal_header('Requests', $me);
     <form method="POST"><?= portal_csrf_field(); ?>
         <select name="type" class="form-select mb-2" required><option value="">What do you need?</option>
             <?php foreach (PORTAL_REQUEST_TYPES as $t) { ?><option <?= ($_POST['type'] ?? '') === $t ? 'selected' : ''; ?>><?= portal_e($t); ?></option><?php } ?></select>
+        <?php /* NEW (RM SkillBank): which service, for service requests */ $svcs = mysqli_fetch_all(mysqli_query($conn, "SELECT id, product_name FROM products WHERE is_active = 1 AND item_type = 'Service' ORDER BY product_name"), MYSQLI_ASSOC); if ($svcs) { ?>
+        <select name="service_id" id="svcSel" class="form-select mb-2" style="display:none"><option value="">Which service? (optional)</option><?php foreach ($svcs as $sv) { ?><option value="<?= (int) $sv['id']; ?>" <?= (int) ($_POST['service_id'] ?? 0) === (int) $sv['id'] ? 'selected' : ''; ?>><?= portal_e($sv['product_name']); ?></option><?php } ?></select>
+        <script>(function(){var t=document.querySelector('select[name=type]'),s=document.getElementById('svcSel');function f(){s.style.display=t.value==='Service request'?'':'none';}t.addEventListener('change',f);f();})();</script>
+        <?php } ?>
         <input name="subject" class="form-control mb-2" maxlength="200" required placeholder="Subject (e.g. invoice number)" value="<?= portal_e($_POST['subject'] ?? ''); ?>">
         <textarea name="body" class="form-control mb-2" rows="4" maxlength="3000" required placeholder="Your message"><?= portal_e($_POST['body'] ?? ''); ?></textarea>
         <button class="btn btn-primary w-100">Send request</button></form>

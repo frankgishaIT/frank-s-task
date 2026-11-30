@@ -302,6 +302,68 @@ try {
         @notifyUser($conn, (int) $r['user_id'], 'Referral reviewed', 'Case #' . $id . ': ' . $out . '. RM SkillBank → External referrals.');
         sb_go('referral.php?id=' . $id, 'success', 'Review recorded: ' . $out . '.');
     }
+    case 'perf_generate':
+    case 'perf_generate_all': {
+        sb_require($conn, 'reports');
+        require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_ensure($conn);
+        $type = ($_POST['type'] ?? '') === 'monthly' ? 'monthly' : 'weekly';
+        $start = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['start'] ?? '')) ? $_POST['start'] : date('Y-m-d');
+        [$ps] = sbp_period($type, $start);
+        if ($ps > date('Y-m-d')) { sb_go('performance.php?type=' . $type, 'error', 'That period has not started yet.'); }
+        $ids = $do === 'perf_generate' ? [(int) ($_POST['user'] ?? 0)] : array_map('intval', array_column(mysqli_fetch_all(mysqli_query($conn, 'SELECT id FROM users WHERE is_active = 1'), MYSQLI_ASSOC), 'id'));
+        $n = 0; foreach ($ids as $uid) { if ($uid && sbp_generate($conn, $uid, $type, $ps, $me)) { $n++; } }
+        sb_go('performance.php?type=' . $type . '&p=' . $ps, 'success', $n . ' report(s) generated for ' . sbp_period_label($type, ...sbp_period($type, $ps)) . ($ps >= sbp_period($type, date('Y-m-d'))[0] ? ' (period still running: figures so far)' : '') . '.');
+    }
+    case 'perf_context': {
+        sb_require($conn, 'reports');
+        require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_ensure($conn);
+        $r = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM sb_perf_reports WHERE id = ' . (int) ($_POST['id'] ?? 0)));
+        if (!$r) { sb_go('performance.php', 'error', 'Report not found.'); }
+        if ((int) $r['user_id'] === $me) { sb_go('report.php?id=' . (int) $r['id'], 'error', 'Context on your own report is added by your supervisor.'); }
+        $note = $txt('note', 1500); $dim = (string) ($_POST['dimension'] ?? '');
+        if ($note === '') { sb_go('report.php?id=' . (int) $r['id'], 'error', 'Write the context.'); }
+        $dim = isset(SBP_DIMS[$dim]) ? $dim : null; $ex = $dim ? 1 : 0; $rid = (int) $r['id'];
+        $s = mysqli_prepare($conn, 'INSERT INTO sb_perf_context (report_id, user_id, dimension, exclude, note) VALUES (?, ?, ?, ?, ?)');
+        mysqli_stmt_bind_param($s, 'iisis', $rid, $me, $dim, $ex, $note); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', (int) $r['user_id'], null, 'Supervisor context on performance report', ($dim ? 'excluded ' . SBP_DIMS[$dim] . ' — ' : '') . $note);
+        $old = $r['score'];
+        sbp_generate($conn, (int) $r['user_id'], $r['period_type'], $r['period_start'], $me);
+        @notifyUser($conn, (int) $r['user_id'], 'Supervisor note on your performance report', sbp_period_label($r['period_type'], $r['period_start'], $r['period_end']) . ': ' . mb_strimwidth($note, 0, 120, '…'));
+        sb_go('report.php?id=' . $rid, 'success', 'Context saved' . ($dim ? ' and the report recalculated (was ' . ($old ?? '—') . ').' : '.'));
+    }
+    case 'perf_settings': {
+        sb_require($conn, 'settings');
+        require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_ensure($conn);
+        $out = [];
+        foreach ((array) ($_POST['p'] ?? []) as $p) {
+            $name = mb_substr(trim((string) ($p['name'] ?? '')), 0, 40);
+            if ($name === '') { continue; }
+            $w = []; foreach (array_keys(SBP_DIMS) as $k) { $w[$k] = max(0, min(100, (int) ($p['w'][$k] ?? 0))); }
+            if (array_sum($w) <= 0) { sb_go('perf_settings.php', 'error', 'Profile "' . $name . '" needs at least one weight above 0.'); }
+            $out[$name] = ['weights' => $w, 'sales_week' => max(0, (float) ($p['sales_week'] ?? 0)), 'customers_week' => max(0, (float) ($p['customers_week'] ?? 0))];
+        }
+        if (!isset($out['General'])) { $out = ['General' => sbp_profiles($conn)['General'] ?? SBP_DEFAULT_PROFILES['General']] + $out; }
+        $map = []; foreach ((array) ($_POST['dep'] ?? []) as $did => $pn) { if (isset($out[(string) $pn]) && $pn !== 'General') { $map[(int) $did] = (string) $pn; } }
+        sb_setting_set($conn, 'perf_profiles', json_encode($out)); sb_setting_set($conn, 'perf_dept_profiles', json_encode($map));
+        sb_log($conn, $me, null, null, null, 'Performance scoring settings changed', implode(', ', array_keys($out)));
+        sb_go('perf_settings.php', 'success', 'Settings saved.');
+    }
+    case 'comp_decide': {
+        sb_require($conn, 'compensation');
+        require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_ensure($conn);
+        $uid = (int) ($_POST['user'] ?? 0);
+        if ($uid === $me) { sb_go('compensation.php?user=' . $uid, 'error', 'Decisions about yourself are recorded by another manager.'); }
+        $kind = $txt('kind', 30); $dec = (string) ($_POST['decision'] ?? ''); $note = $txt('note', 2000);
+        if ($kind === '' || !in_array($dec, ['Approved', 'Declined', 'Deferred'], true) || $note === '') { sb_go('compensation.php?user=' . $uid, 'error', 'Choose what it is about and the decision, and write the note.'); }
+        $amt = trim((string) ($_POST['amount'] ?? '')) === '' ? null : max(0, (float) str_replace(',', '', (string) $_POST['amount']));
+        $eff = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['effective'] ?? '')) ? $_POST['effective'] : null;
+        $e = sbp_comp_evidence($conn, $uid, max(3, (int) ($_POST['months'] ?? 6)));
+        $rec = implode(' · ', $e['recommendations']); $evj = json_encode($e['evidence']);
+        $s = mysqli_prepare($conn, 'INSERT INTO sb_comp_decisions (user_id, kind, recommendation, evidence, decision, amount, effective, note, decided_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        mysqli_stmt_bind_param($s, 'issssdssi', $uid, $kind, $rec, $evj, $dec, $amt, $eff, $note, $me); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', $uid, null, 'Management decision: ' . $kind . ' ' . strtolower($dec), ($amt !== null ? 'RWF ' . number_format($amt, 0) . ' · ' : '') . $note);
+        sb_go('compensation.php?user=' . $uid, 'success', 'Decision recorded.' . ($dec === 'Approved' && $amt !== null ? ' Apply the new salary in Employees.' : ''));
+    }
     case 'evidence': {
         $ps = $psOr();
         if (!$isOwn($ps) && !$isStaff()) { sb_go($back, 'error', 'You cannot add evidence to this profile.'); }

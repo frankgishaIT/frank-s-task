@@ -10,7 +10,9 @@
  *   taxonomy  add, edit, deactivate and reorganise categories and skills
  *   recruit   publish job opportunities (Customer Portal / Learning Centre), review applications, hire (links to the existing employee)
  *   review    review external referrals / delegations made while an employee had matching verified skills, and their reports
- *   reports   SkillBank reports (later batches)
+ *   reports   see every employee's weekly / monthly performance report, add supervisor context, generate reports
+ *   settings  performance scoring profiles (weights per department, targets)
+ *   compensation  salary review & promotion recommendations and management decisions (HR / management)
  * Nobody may assess or verify their own skills, whatever their permissions.
  */
 if (session_status() === PHP_SESSION_NONE) { require_once __DIR__ . '/../../includes/session_boot.php'; rm_session_start(); }
@@ -32,10 +34,10 @@ function sb_go(string $url, string $type, string $msg): void { header('Location:
 
 function sb_tabs(mysqli $conn, string $active, string $title, string $sub = ''): void
 {
-    $tabs = [['index.php', 'Overview', 'view'], ['profile.php', 'My skills profile', 'view'], ['profiles.php', 'Employee profiles', 'profiles'], ['audit.php', 'Skills audit', 'audit'],
-             ['verify.php', 'Verification Centre', 'assess|verify'], ['opportunities.php', 'Recruitment', 'recruit'], ['referrals.php', 'External referrals', 'view'], ['skills.php', 'Skills taxonomy', 'view']];
-    echo '<style>.sb-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.sb-tabs::-webkit-scrollbar{display:none}
-        .sb-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}.sb-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}
+    $tabs = [['index.php', 'Overview', 'view'], ['profile.php', 'My skills', 'view'], ['profiles.php', 'Profiles', 'profiles'], ['audit.php', 'Skills audit', 'audit'],
+             ['verify.php', 'Verification', 'assess|verify'], ['opportunities.php', 'Recruitment', 'recruit'], ['referrals.php', 'Referrals', 'view'], ['performance.php', 'Performance', 'view'], ['compensation.php', 'Salary & promotion', 'compensation'], ['skills.php', 'Taxonomy', 'view']];
+    echo '<style>.sb-tabs{display:flex;flex-wrap:wrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.sb-tabs::-webkit-scrollbar{display:none}
+        .sb-tabs a{padding:6px 9px;font-size:12.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}.sb-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}
         .sb-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}
         .sb-k{background:#fff;border:1px solid #E4E7EF;border-radius:10px;padding:10px 12px;height:100%}.sb-k .l{font-size:12px;color:#6B7280}.sb-k .v{font-weight:700;font-size:1.15rem;color:#0B1A8C}.sb-k .s{font-size:11.5px;color:#8A90A2}
         .sb-card{background:#fff;border:1px solid #E4E7EF;border-radius:10px;padding:12px 14px;margin-bottom:12px}.sb-card h6{font-weight:700;color:#0B1A8C;margin-bottom:8px;font-size:14px}

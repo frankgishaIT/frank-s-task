@@ -30,7 +30,7 @@ $names = dl_users($conn);
 
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
-dl_tabs($conn, 'list.php', 'Delegation requests', dlc($conn, 'create') ? '<a href="new.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Delegate a sale</a>' : '');
+dl_tabs($conn, 'list.php', 'Delegation requests'); // the "Delegate a sale" button is added by dl_tabs on every page
 ?>
 <div class="d-flex flex-wrap gap-2 mb-2">
 <?php foreach (['approval' => 'Waiting for approval', 'noanswer' => 'No Tasker answer', 'overdue' => 'Deadline missed', 'verify' => 'To verify'] as $k => $l) { ?>

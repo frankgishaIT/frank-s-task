@@ -20,6 +20,8 @@ $K = $mgmt ? dlq_kpis($conn, $from, $to) : null;
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 dl_tabs($conn, 'index.php', 'Delegations');
+$setup = dl_setup($conn);
+if (!$setup['ready']) { echo dl_setup_html($conn, $setup); } // NEW: what is missing before anything can be delegated
 ?>
 <?php if ($K) { $kp = function ($v, $l, $cls = '', $link = '') { return '<div class="col-6 col-md-4 col-xl-2"><div class="dl-kpi h-100"><div class="v ' . $cls . '">' . ($link ? '<a href="' . $link . '" class="text-reset text-decoration-none">' . $v . '</a>' : $v) . '</div><div class="l">' . $l . '</div></div></div>'; }; ?>
 <form class="d-flex flex-wrap gap-2 align-items-end mb-2"><div class="fw-semibold small me-2 align-self-center">Management dashboard</div>

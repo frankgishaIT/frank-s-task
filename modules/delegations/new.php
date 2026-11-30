@@ -24,8 +24,33 @@ if (!$line) {
     include __DIR__ . '/../../includes/header.php';
     include __DIR__ . '/../../includes/sidebar.php';
     dl_tabs($conn, 'list.php', 'Delegate a sale');
-    if (!$sale) { echo '<div class="alert alert-warning py-2 small">Open a sale from Sales and press <b>Delegate</b>, or give the sale number.</div><form class="d-flex gap-2" style="max-width:360px"><input name="sale" class="form-control form-control-sm" placeholder="Sale number" required><button class="btn btn-primary btn-sm">Open</button></form>'; }
-    elseif (!$opts) { echo '<div class="alert alert-info py-2 small">Sale #' . (int) $saleId . ' has no line that needs an RM Tasker (or every such line is already delegated). Services provided internally are sold normally, with no Tasker payment.</div>'; }
+    $setup = dl_setup($conn);
+    if (!$sale) {
+        // NEW: every recent sale with a service waiting for an RM Tasker, so nobody needs to know the sale number.
+        $ids = array_map('intval', array_column($setup['services'], 'id'));
+        $waiting = $ids ? mysqli_fetch_all(mysqli_query($conn, 'SELECT si.id item_id, si.sale_id, si.quantity, si.line_total, s.sale_date, s.status, c.name customer, p.product_name FROM sale_items si JOIN sales s ON s.id = si.sale_id
+            JOIN products p ON p.id = si.product_id LEFT JOIN customers c ON c.id = s.customer_id WHERE si.product_id IN (' . implode(',', $ids) . ") AND s.status <> 'Cancelled' AND s.sale_date >= '" . date('Y-m-d', strtotime('-120 days')) . "'
+            AND NOT EXISTS (SELECT 1 FROM dl_delegations d WHERE d.sale_item_id = si.id AND d.status NOT IN ('Cancelled', 'Reassigned', 'Rejected')) ORDER BY s.sale_date DESC, si.id DESC LIMIT 60"), MYSQLI_ASSOC) : [];
+        if (!$setup['ready']) { echo dl_setup_html($conn, $setup); }
+        if ($waiting) {
+            echo '<div class="fw-semibold small mb-1">Sales waiting for an RM Tasker (last 120 days)</div><div class="card border-0 shadow-sm mb-3"><div class="table-responsive"><table class="table table-sm dl-tbl mb-0"><thead><tr><th>Sale</th><th>Date</th><th>Customer</th><th>Service</th><th class="text-end">Qty</th><th class="text-end">Amount</th><th>Sale status</th><th></th></tr></thead><tbody>';
+            foreach ($waiting as $w) { echo '<tr><td>RM' . str_pad((string) $w['sale_id'], 6, '0', STR_PAD_LEFT) . '</td><td>' . dl_e(date('d M Y', strtotime($w['sale_date']))) . '</td><td>' . dl_e($w['customer'] ?: 'Walk-in') . '</td><td>' . dl_e($w['product_name']) . '</td><td class="text-end">' . dl_e(rtrim(rtrim(number_format((float) $w['quantity'], 2), '0'), '.')) . '</td><td class="text-end">' . dl_money($w['line_total']) . '</td><td>' . dl_e($w['status']) . '</td><td class="text-end"><a href="new.php?item=' . (int) $w['item_id'] . '" class="btn btn-primary btn-sm py-0">Delegate</a></td></tr>'; }
+            echo '</tbody></table></div></div>';
+        } elseif ($setup['ready']) { echo '<div class="alert alert-info py-2 small">No recent sale is waiting for an RM Tasker. Sell a service marked External Only or Delegatable, then delegate it here or from the Sales list.</div>'; }
+        echo '<div class="small text-muted mb-1">Or give the sale number:</div><form class="d-flex gap-2" style="max-width:360px"><input name="sale" class="form-control form-control-sm" placeholder="Sale number" required><button class="btn btn-primary btn-sm">Open</button></form>'; }
+    elseif (!$opts) {
+        // NEW: say WHY, line by line, and where to change it.
+        echo '<div class="alert alert-info py-2 small mb-2">Sale #' . (int) $saleId . ' has no line that can be given to an RM Tasker yet:</div><div class="card border-0 shadow-sm mb-3"><div class="table-responsive"><table class="table table-sm dl-tbl mb-0"><thead><tr><th>Line</th><th>How the service is delivered</th><th>Why it cannot be delegated</th><th></th></tr></thead><tbody>';
+        foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT si.id, si.product_id, p.product_name FROM sale_items si JOIN products p ON p.id = si.product_id WHERE si.sale_id = ' . $saleId), MYSQLI_ASSOC) as $li) {
+            $o2 = dl_offering($conn, (int) $li['product_id']);
+            $done = mysqli_fetch_row(mysqli_query($conn, 'SELECT id FROM dl_delegations WHERE sale_item_id = ' . (int) $li['id'] . " AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
+            $why = $done ? 'Already delegated (DL' . str_pad((string) $done[0], 6, '0', STR_PAD_LEFT) . ')' : ($o2['fulfilment'] === 'Internal' ? 'Marked Internal: RISE MOTIVE provides it itself' : ($o2['fulfilment'] === 'Delegatable' ? 'Delegatable, but delegation is not allowed for it yet' : ($o2['fulfilment'] === 'Not Available' ? 'Marked Not Available' : '')));
+            echo '<tr><td>' . dl_e($li['product_name']) . '</td><td>' . dl_fulfilment_badge($o2['fulfilment']) . '</td><td class="small">' . dl_e($why) . '</td><td class="text-end">'
+                . ($done ? '<a href="view.php?id=' . (int) $done[0] . '" class="btn btn-outline-secondary btn-sm py-0">Open</a>' : (dlc($conn, 'taskers') ? '<a href="offering.php?id=' . (int) $li['product_id'] . '" class="btn btn-outline-primary btn-sm py-0">Change how it is delivered</a>' : '<span class="small text-muted">ask an Administrator</span>')) . '</td></tr>';
+        }
+        echo '</tbody></table></div></div>';
+        if (!$setup['ready']) { echo dl_setup_html($conn, $setup); }
+    }
     else {
         echo '<div class="small text-muted mb-2">Sale #' . (int) $saleId . ' · ' . dl_e($sale['customer'] ?: 'Walk-in') . ': choose the line to delegate.</div><div class="list-group" style="max-width:640px">';
         foreach ($opts as $i) { $l = dl_sale_line($conn, $i); echo '<a class="list-group-item list-group-item-action small" href="new.php?item=' . $i . '">' . dl_e($l['product_name']) . ' · ' . dl_e(rtrim(rtrim(number_format((float) $l['quantity'], 2), '0'), '.')) . ' × · ' . dl_money($l['revenue']) . '</a>'; }

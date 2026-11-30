@@ -38,11 +38,42 @@ function dl_tabs(mysqli $conn, string $active, string $title, string $right = ''
         .dl-tbl td,.dl-tbl th{font-size:13px;vertical-align:middle}.dl-st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap;background:#F1F2F6;color:#4B5263}
         .dl-ok{background:#E1F7EE;color:#0B7A50}.dl-warn{background:#FFF1E0;color:#A04D00}.dl-bad{background:#FCEAEA;color:#B42318}.dl-blue{background:#E8EDFD;color:#1E2FE0}.dl-gold{background:#FFF4D6;color:#8A5A00}
         .dl-kpi{border:1px solid #EEF1F8;border-radius:12px;padding:10px 12px;background:#fff}.dl-kpi .v{font-size:18px;font-weight:700;color:#1E2333}.dl-kpi .l{font-size:12px;color:#6B7280}</style>';
+    // CHANGED: "Delegate a sale" is on every Delegations page (it was only on the Delegations list).
+    if (dlc($conn, 'create') && strpos($right, 'new.php') === false && $title !== 'Delegate a sale') { $right = '<div class="d-flex flex-wrap gap-2">' . $right . '<a href="new.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Delegate a sale</a></div>'; }
     echo '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2"><div><h3 class="mb-0">' . dl_e($title) . '</h3><div class="small text-muted">Delegations · serve customers through qualified RM Taskers</div></div>' . $right . '</div>';
     echo '<div class="dl-tabs">';
     foreach ($tabs as [$f, $l, $p]) { if (dlc($conn, $p) || ($p === 'finance' && dlc($conn, 'approve'))) { echo '<a href="' . $f . '" class="' . ($f === $active ? 'on' : '') . '">' . $l . '</a>'; } }
     echo '</div>';
     foreach (['success' => 'success', 'error' => 'danger'] as $k => $c) { if (!empty($_GET[$k])) { echo '<div class="alert alert-' . $c . ' py-2 small">' . dl_e($_GET[$k]) . '</div>'; } }
+}
+
+/**
+ * NEW: what must be in place before a sale can be delegated, and whether it is. A service is delegated only when it is
+ * marked External Only, or Delegatable with delegation allowed (every service starts as Internal), and an active RM
+ * Tasker offers it at an agreed rate.
+ */
+function dl_setup(mysqli $conn): array
+{
+    $taskers = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM dl_taskers t JOIN business_parties bp ON bp.id = t.party_id WHERE bp.type = 'Tasker' AND t.status = 'Active'"))[0];
+    $services = mysqli_fetch_all(mysqli_query($conn, "SELECT p.id, p.product_name FROM dl_offering_settings s JOIN products p ON p.id = s.product_id WHERE p.is_active = 1
+        AND (s.fulfilment = 'External Only' OR (s.fulfilment = 'Delegatable' AND s.delegation_allowed = 1)) ORDER BY p.product_name"), MYSQLI_ASSOC);
+    $covered = array_values(array_filter($services, function ($r) use ($conn) { return (bool) dl_candidates($conn, (int) $r['id'])['eligible']; }));
+    return ['taskers' => $taskers, 'services' => $services, 'covered' => $covered, 'ready' => $taskers > 0 && $services && $covered];
+}
+
+/** NEW: the setup checklist, shown when nothing can be delegated yet. */
+function dl_setup_html(mysqli $conn, array $s): string
+{
+    $canSet = dlc($conn, 'taskers');
+    $step = function (bool $ok, string $txt, string $link, string $btn) use ($canSet) {
+        return '<li class="mb-1"><span class="dl-st ' . ($ok ? 'dl-ok' : 'dl-warn') . '">' . ($ok ? 'Done' : 'To do') . '</span> ' . $txt
+            . (!$ok ? ($canSet ? ' <a href="' . $link . '" class="btn btn-outline-primary btn-sm py-0 ms-1">' . $btn . '</a>' : ' <span class="text-muted">(ask an Administrator)</span>') : '') . '</li>';
+    };
+    return '<div class="card border-0 shadow-sm mb-3" style="border-left:4px solid #1E2FE0!important"><div class="card-body py-2 small"><div class="fw-semibold mb-1">Before a sale can be delegated</div><ol class="ps-3 mb-1">'
+        . $step($s['taskers'] > 0, 'Register at least one active RM Tasker' . ($s['taskers'] ? ' (' . $s['taskers'] . ' active)' : ''), 'tasker_edit.php', 'Add an RM Tasker')
+        . $step((bool) $s['services'], 'Mark the services RISE MOTIVE gives to Taskers as <b>External Only</b> (always a Tasker) or <b>Delegatable</b> with delegation allowed. Every service starts as <i>Internal</i>, which never asks for a Tasker' . ($s['services'] ? ' (' . count($s['services']) . ' service' . (count($s['services']) === 1 ? '' : 's') . ')' : ''), 'offerings.php', 'Services & Taskers')
+        . $step((bool) $s['covered'], 'Give those services to the Taskers who can do them, with their percentage' . ($s['services'] && count($s['covered']) < count($s['services']) ? ' (' . (count($s['services']) - count($s['covered'])) . ' service(s) have no Tasker yet)' : ''), 'offerings.php', 'Services & Taskers')
+        . '</ol><div class="text-muted">Then sell the service as usual: the sale shows a <b>Delegate</b> button (Sales list), and "Delegate a sale" lists every sale waiting for a Tasker.</div></div></div>';
 }
 
 function dl_status_chip(string $s): string

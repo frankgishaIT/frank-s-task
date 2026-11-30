@@ -12,6 +12,8 @@
  *   review    review external referrals / delegations made while an employee had matching verified skills, and their reports
  *   reports   see every employee's weekly / monthly performance report, add supervisor context, generate reports
  *   settings  performance scoring profiles (weights per department, targets)
+ *   certificates  issue recognition certificates, prepare competency certificates and recommendations, award categories
+ *   cert_approve  approve / reject / revoke certificates and recommendations (never about oneself)
  *   compensation  salary review & promotion recommendations and management decisions (HR / management)
  * Nobody may assess or verify their own skills, whatever their permissions.
  */
@@ -35,7 +37,7 @@ function sb_go(string $url, string $type, string $msg): void { header('Location:
 function sb_tabs(mysqli $conn, string $active, string $title, string $sub = ''): void
 {
     $tabs = [['index.php', 'Overview', 'view'], ['profile.php', 'My skills', 'view'], ['profiles.php', 'Profiles', 'profiles'], ['audit.php', 'Skills audit', 'audit'],
-             ['verify.php', 'Verification', 'assess|verify'], ['opportunities.php', 'Recruitment', 'recruit'], ['referrals.php', 'Referrals', 'view'], ['performance.php', 'Performance', 'view'], ['compensation.php', 'Salary & promotion', 'compensation'], ['skills.php', 'Taxonomy', 'view']];
+             ['verify.php', 'Verification', 'assess|verify'], ['opportunities.php', 'Recruitment', 'recruit'], ['referrals.php', 'Referrals', 'view'], ['performance.php', 'Performance', 'view'], ['certificates.php', 'Certificates', 'view'], ['compensation.php', 'Salary & promotion', 'compensation'], ['skills.php', 'Taxonomy', 'view']];
     echo '<style>.sb-tabs{display:flex;flex-wrap:wrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.sb-tabs::-webkit-scrollbar{display:none}
         .sb-tabs a{padding:6px 9px;font-size:12.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}.sb-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}
         .sb-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}

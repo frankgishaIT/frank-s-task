@@ -162,7 +162,7 @@ try { if (is_file(__DIR__ . '/../../includes/dl_workflow.php')) { require_once _
 // NEW (Financial Reconciliation): once a day, compare the Balance Sheet, the funds and the accounts; alert on a discrepancy.
 try { if (is_file(__DIR__ . '/../../includes/recon_helpers.php')) { require_once __DIR__ . '/../../includes/recon_helpers.php'; fr_daily_check($conn); } } catch (Throwable $e) { error_log('fr_daily_check: ' . $e->getMessage()); }
 // NEW (RM SkillBank): weekly / monthly performance reports are generated after each week and month, and employees notified (at most every 6 hours).
-try { if (is_file(__DIR__ . '/../../includes/sb_perf.php')) { require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_auto($conn); } } catch (Throwable $e) { error_log('sbp_auto: ' . $e->getMessage()); }
+try { if (is_file(__DIR__ . '/../../includes/sb_perf.php')) { require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_auto($conn); if (is_file(__DIR__ . '/../../includes/sb_certs.php')) { require_once __DIR__ . '/../../includes/sb_certs.php'; sbc_auto($conn); } } } catch (Throwable $e) { error_log('sbp_auto: ' . $e->getMessage()); }
 ?>
 
 <div class="row g-3 mb-4">

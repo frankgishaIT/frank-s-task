@@ -364,6 +364,100 @@ try {
         sb_log($conn, $me, 'employee', $uid, null, 'Management decision: ' . $kind . ' ' . strtolower($dec), ($amt !== null ? 'RWF ' . number_format($amt, 0) . ' · ' : '') . $note);
         sb_go('compensation.php?user=' . $uid, 'success', 'Decision recorded.' . ($dec === 'Approved' && $amt !== null ? ' Apply the new salary in Employees.' : ''));
     }
+    case 'cert_request':
+    case 'cert_recognition':
+    case 'cert_competency':
+    case 'cert_recommendation':
+    case 'cert_edit':
+    case 'cert_approve':
+    case 'cert_reject':
+    case 'cert_revoke':
+    case 'cert_category':
+    case 'cert_settings': {
+        require_once __DIR__ . '/../../includes/sb_certs.php'; sbc_ensure($conn);
+        if ($do === 'cert_request') {
+            if (mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM doc_issues WHERE doc_type = 'recommendation' AND subject_id = $me AND status = 'Pending approval'"))) { sb_go('certificates.php', 'error', 'Your request is already being prepared.'); }
+            sbc_recommendation($conn, $me, '', null, $me, 'Requested by the employee' . ($txt('note', 300) !== '' ? ': ' . $txt('note', 300) : ''));
+            sb_go('certificates.php', 'success', 'Request sent. Management completes the statement and approves it; you will be notified.');
+        }
+        if ($do === 'cert_settings') {
+            sb_require($conn, 'certificates');
+            sb_setting_set($conn, 'cert_competency_auto', !empty($_POST['competency_auto']) ? '1' : '0');
+            sb_setting_set($conn, 'cert_competency_approval', !empty($_POST['competency_approval']) ? '1' : '0');
+            if ($txt('signatory', 120) !== '') { sb_setting_set($conn, 'cert_signatory', $txt('signatory', 120)); }
+            sb_log($conn, $me, null, null, null, 'Certificate settings changed', '');
+            sb_go('cert_categories.php', 'success', 'Saved.');
+        }
+        if ($do === 'cert_category') {
+            sb_require($conn, 'certificates');
+            $id = (int) ($_POST['id'] ?? 0); $name = $txt('name', 120);
+            $freq = in_array($_POST['frequency'] ?? '', ['none', 'monthly', 'yearly'], true) ? $_POST['frequency'] : 'none';
+            $rule = array_key_exists((string) ($_POST['rule'] ?? ''), SBC_RULES) ? $_POST['rule'] : 'manual';
+            if ($name === '') { sb_go('cert_categories.php', 'error', 'Write the category name.'); }
+            if ($freq === 'none') { $rule = 'manual'; }
+            if ($freq !== 'none' && $rule === 'manual') { sb_go('cert_categories.php', 'error', 'An automatic category needs a selection rule.'); }
+            if ($freq === 'monthly' && $rule === 'top_year_average') { sb_go('cert_categories.php', 'error', 'The yearly-average rule is for a yearly category.'); }
+            if ($freq === 'yearly' && in_array($rule, ['best_employee', 'top_month_score'], true)) { sb_go('cert_categories.php', 'error', 'Use the yearly-average rule for a yearly category.'); }
+            $min = max(0, min(120, (float) ($_POST['min_score'] ?? 0))); $ap = (int) !empty($_POST['requires_approval']); $tp = (int) ($_POST['template_id'] ?? 0) ?: null; $desc = $txt('description', 300);
+            $act = $id ? (int) !empty($_POST['is_active']) : 1;
+            if ($id) { $st = mysqli_prepare($conn, 'UPDATE sb_award_categories SET name = ?, description = ?, frequency = ?, rule = ?, min_score = ?, requires_approval = ?, template_id = ?, is_active = ? WHERE id = ?'); mysqli_stmt_bind_param($st, 'ssssdiiii', $name, $desc, $freq, $rule, $min, $ap, $tp, $act, $id); }
+            else { $st = mysqli_prepare($conn, 'INSERT INTO sb_award_categories (name, description, frequency, rule, min_score, requires_approval, template_id) VALUES (?, ?, ?, ?, ?, ?, ?)'); mysqli_stmt_bind_param($st, 'ssssdii', $name, $desc, $freq, $rule, $min, $ap, $tp); }
+            mysqli_stmt_execute($st);
+            sb_log($conn, $me, null, null, null, 'Award category ' . ($id ? 'edited' : 'added'), $name . ' · ' . $freq . ' · ' . $rule . ($ap ? ' · approval' : ''));
+            sb_go('cert_categories.php', 'success', 'Category "' . $name . '" saved.');
+        }
+        if (in_array($do, ['cert_recognition', 'cert_competency', 'cert_recommendation'], true)) {
+            sb_require($conn, 'certificates');
+            $uid = (int) ($_POST['user'] ?? 0);
+            if (!$uid || !mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM users WHERE id = $uid AND is_active = 1"))) { sb_go('certificates.php', 'error', 'Choose the employee.'); }
+            if ($do === 'cert_recognition') {
+                $cat = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM sb_award_categories WHERE is_active = 1 AND id = ' . (int) ($_POST['category'] ?? 0)));
+                $period = $txt('period', 40); $ach = $txt('achievement', 500);
+                if (!$cat || $period === '' || $ach === '') { sb_go('certificates.php', 'error', 'Choose the award and write the period and the achievement.'); }
+                $id = sbc_recognition($conn, $cat, $uid, $period, mb_substr($period, 0, 10), $ach, $txt('custom_text', 300), $me, 'manual');
+                $d = de_get($conn, $id);
+                sb_go('certificate.php?id=' . $id, 'success', $d['status'] === 'Issued' ? 'Issued as ' . $d['number'] . ' and delivered.' : 'Prepared; it waits for approval.');
+            }
+            if ($do === 'cert_competency') {
+                $m = preg_match('/^\d{4}-\d{2}$/', (string) ($_POST['month'] ?? '')) ? $_POST['month'] . '-01' : date('Y-m-01', strtotime('first day of last month'));
+                $id = sbc_competency($conn, $uid, $m, $me, 'manual');
+                if (!$id) { sb_go('certificates.php', 'error', 'Not prepared: the employee has no verified skill (as the template selects them), or this month\'s certificate already exists.'); }
+                sb_go('certificate.php?id=' . $id, 'success', 'Competency certificate prepared.');
+            }
+            $id = sbc_recommendation($conn, $uid, $txt('statement', 1500), (string) ($_POST['end'] ?? '') ?: null, $me);
+            sb_go('certificate.php?id=' . $id, 'success', 'Recommendation prepared; complete the statement if needed, then it is approved.');
+        }
+        $d = de_get($conn, (int) ($_POST['id'] ?? 0));
+        if (!$d || $d['subject_type'] !== 'employee') { sb_go('certificates.php', 'error', 'Document not found.'); }
+        $id = (int) $d['id']; $subj = (int) $d['subject_id'];
+        if ($subj === $me) { sb_go('certificate.php?id=' . $id, 'error', 'Documents about yourself are handled by someone else.'); }
+        if ($do === 'cert_edit') {
+            sb_require($conn, 'certificates');
+            if ($d['status'] !== 'Pending approval') { sb_go('certificate.php?id=' . $id, 'error', 'An issued document cannot be changed.'); }
+            $data = $d['d'];
+            foreach (['achievement' => 500, 'statement' => 1500, 'custom_text' => 300] as $k => $max) { if (array_key_exists($k, $data['values']) && isset($_POST[$k])) { $data['values'][$k] = $txt($k, $max); } }
+            $js = json_encode($data, JSON_UNESCAPED_UNICODE);
+            $st = mysqli_prepare($conn, "UPDATE doc_issues SET data = ? WHERE id = ? AND status = 'Pending approval'"); mysqli_stmt_bind_param($st, 'si', $js, $id); mysqli_stmt_execute($st);
+            de_log($conn, $id, null, $me, 'text edited', '');
+            sb_go('certificate.php?id=' . $id, 'success', 'Saved.');
+        }
+        sb_require($conn, 'cert_approve');
+        $note = $txt('note', 500);
+        if ($do === 'cert_approve') {
+            if ($d['doc_type'] === 'recommendation' && trim((string) ($d['d']['values']['statement'] ?? '')) === '') { sb_go('certificate.php?id=' . $id, 'error', 'Write the recommendation statement before approving.'); }
+            [$ok, $msg] = de_issue($conn, $id, $me, $note);
+            if ($ok) { sbc_deliver($conn, $id); sb_log($conn, $me, 'employee', $subj, null, 'Certificate approved & issued', $d['title'] . ' · ' . $msg); }
+            sb_go('certificate.php?id=' . $id, $ok ? 'success' : 'error', $ok ? 'Issued as ' . $msg . ' and delivered to the employee.' : $msg);
+        }
+        if ($note === '') { sb_go('certificate.php?id=' . $id, 'error', 'Write the reason.'); }
+        $to = $do === 'cert_reject' ? 'Rejected' : 'Revoked'; $from = $do === 'cert_reject' ? 'Pending approval' : 'Issued';
+        $st = mysqli_prepare($conn, 'UPDATE doc_issues SET status = ?, note = ? WHERE id = ? AND status = ?'); mysqli_stmt_bind_param($st, 'ssis', $to, $note, $id, $from); mysqli_stmt_execute($st);
+        if (mysqli_affected_rows($conn) !== 1) { sb_go('certificate.php?id=' . $id, 'error', 'This document was already decided.'); }
+        de_log($conn, $id, null, $me, strtolower($to), $note);
+        sb_log($conn, $me, 'employee', $subj, null, 'Certificate ' . strtolower($to), $d['title'] . ' — ' . $note);
+        if ($do === 'cert_revoke' || $d['doc_type'] === 'recommendation') { @notifyUser($conn, $subj, 'Certificate ' . strtolower($to), $d['title'] . ': ' . $note); }
+        sb_go('certificate.php?id=' . $id, 'success', 'Document ' . strtolower($to) . '.');
+    }
     case 'evidence': {
         $ps = $psOr();
         if (!$isOwn($ps) && !$isStaff()) { sb_go($back, 'error', 'You cannot add evidence to this profile.'); }

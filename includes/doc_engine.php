@@ -1,0 +1,314 @@
+<?php
+/**
+ * NEW FILE: includes/doc_engine.php — the REUSABLE DOCUMENT TEMPLATE ENGINE of MY MOTIVE.
+ *
+ * One engine for every generated document (recognition and competency certificates, employment recommendations now;
+ * admission letters and service agreements next): document TYPES declare their fields ({placeholders} with descriptions and
+ * sample values); TEMPLATES (Document Templates module) set the layout — page size and orientation, border, accent colour,
+ * font, logo, title, body with {placeholders}, custom text, up to two signature areas, numbering prefix — and are previewed
+ * with sample data before they are activated. Activating saves an immutable version.
+ *
+ * ISSUED documents keep their number, issue date, template version, the values used and the rendered page itself (snapshot),
+ * so a later template change never alters an issued document. PDF is produced with mPDF from that snapshot.
+ * Images (logo, signatures) are stored in the database (evidence store) — no writable folder needed.
+ */
+require_once __DIR__ . '/evidence_store.php';
+
+const DE_SCHEMA = '1';
+const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter'];
+const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
+const DE_FONTS = ['dejavuserif' => ['Serif (classic)', "'DejaVu Serif', Georgia, serif"], 'dejavusans' => ['Sans (modern)', "'DejaVu Sans', Arial, sans-serif"]];
+const DE_COLORS = ['#0B1A8C' => 'RISE MOTIVE dark blue', '#1E2FE0' => 'RISE MOTIVE blue', '#0FA968' => 'Green', '#B8860B' => 'Gold', '#1E2333' => 'Ink'];
+const DE_STATUSES = ['Pending approval' => '#FFF4D6;color:#6B4E00', 'Issued' => '#E7F7EF;color:#0A6B43', 'Rejected' => '#FDECEC;color:#9B1C1C', 'Revoked' => '#E9EAEE;color:#5B6275', 'Draft' => '#F1F2F6;color:#5B6275'];
+
+function de_e($v): string { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
+
+/** Document types: label, number prefix, whether templates need approval to activate (legal documents), fields and blocks. */
+function de_types(): array
+{
+    $org = ['organization' => ['Issuing organisation', 'RISE MOTIVE Ltd'], 'issue_date' => ['Issue date', date('d F Y')], 'document_number' => ['Document number', 'RM-XXX-' . date('Y') . '-0001'],
+            'signatory' => ['Authorised signatory (first signature name)', 'Joe H. Patrick'], 'custom_text' => ['Text added when issuing', 'In recognition of an outstanding contribution.']];
+    $emp = ['employee_name' => ['Employee name', 'Aline Uwase'], 'department' => ['Department', 'Operations'], 'position' => ['Position / role', 'Customer Service Officer']];
+    return [
+        'recognition' => ['label' => 'Employee recognition certificate', 'prefix' => 'RM-REC', 'legal' => false,
+            'fields' => $emp + ['award' => ['Award / category', 'Best Employee of the Month'], 'period' => ['Month or year', date('F Y')], 'achievement' => ['Achievement information', 'Highest KPI achievement (112%) and every task on time.']] + $org,
+            'blocks' => []],
+        'competency' => ['label' => 'Monthly competency certificate (RM SkillBank)', 'prefix' => 'RM-CMP', 'legal' => false,
+            'fields' => $emp + ['period' => ['Reporting period', date('F Y')], 'proven_skills' => ['Skills demonstrated through actual work', 'Tax declarations'], 'work_summary' => ['Work completed in the period', '18 tasks approved; skills used 9 times'],
+                'achievements' => ['Achievements in the period', 'Best Employee of the Month']] + $org,
+            'blocks' => ['skills_table' => 'Table of VERIFIED skills with proficiency and status']],
+        'recommendation' => ['label' => 'Employment-period competency recommendation', 'prefix' => 'RM-REF', 'legal' => false,
+            'fields' => $emp + ['employment_period' => ['Employment period', 'March 2024 – ' . date('F Y')], 'proven_skills' => ['Workplace-proven competencies', 'Tax declarations, Customer care'],
+                'work_summary' => ['Relevant work completed', '214 tasks approved, 37 high-priority'], 'achievements' => ['Notable achievements', 'Best Employee of the Month (3 times)'],
+                'statement' => ['Recommendation statement (written by RISE MOTIVE when issuing)', 'We recommend her without reservation.']] + $org,
+            'blocks' => ['skills_table' => 'Table of VERIFIED skills with proficiency and status']],
+    ];
+}
+
+function de_ensure(mysqli $conn): void
+{
+    static $done = false;
+    if ($done) { return; }
+    $done = true;
+    $q = function (string $sql) use ($conn) { try { mysqli_query($conn, $sql); } catch (Throwable $e) { error_log('de_ensure: ' . $e->getMessage()); } };
+    $q('CREATE TABLE IF NOT EXISTS doc_settings (k VARCHAR(40) NOT NULL, v TEXT NULL, PRIMARY KEY (k)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $r = null; try { $r = mysqli_fetch_row(mysqli_query($conn, "SELECT v FROM doc_settings WHERE k = 'schema'")); } catch (Throwable $e) { }
+    if ($r && $r[0] === DE_SCHEMA) { return; }
+    $q('CREATE TABLE IF NOT EXISTS doc_templates (id INT(11) NOT NULL AUTO_INCREMENT, doc_type VARCHAR(30) NOT NULL, name VARCHAR(120) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT \'Draft\',
+        settings MEDIUMTEXT NOT NULL, version INT(11) NOT NULL DEFAULT 0, is_default TINYINT(1) NOT NULL DEFAULT 0, approved_by INT(11) NULL, approved_at DATETIME NULL,
+        created_by INT(11) NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, PRIMARY KEY (id), KEY t (doc_type)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $q('CREATE TABLE IF NOT EXISTS doc_template_versions (template_id INT(11) NOT NULL, version INT(11) NOT NULL, settings MEDIUMTEXT NOT NULL, activated_by INT(11) NULL,
+        activated_at DATETIME NULL, PRIMARY KEY (template_id, version)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $q('CREATE TABLE IF NOT EXISTS doc_issues (id INT(11) NOT NULL AUTO_INCREMENT, doc_type VARCHAR(30) NOT NULL, number VARCHAR(40) NULL, template_id INT(11) NULL, template_version INT(11) NULL,
+        subject_type VARCHAR(12) NOT NULL, subject_id INT(11) NOT NULL, title VARCHAR(200) NOT NULL, period_label VARCHAR(60) NULL, ref_type VARCHAR(20) NULL, ref_id INT(11) NULL, ref_period VARCHAR(10) NULL,
+        data MEDIUMTEXT NULL, html MEDIUMTEXT NULL, status VARCHAR(20) NOT NULL DEFAULT \'Pending approval\', source VARCHAR(10) NOT NULL DEFAULT \'manual\', requested_by INT(11) NULL,
+        approved_by INT(11) NULL, approved_at DATETIME NULL, issued_at DATETIME NULL, note TEXT NULL, branch_id INT(11) NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id), UNIQUE KEY num (number), KEY subj (subject_type, subject_id), KEY ref (ref_type, ref_id, ref_period)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $q('CREATE TABLE IF NOT EXISTS doc_log (id INT(11) NOT NULL AUTO_INCREMENT, issue_id INT(11) NULL, template_id INT(11) NULL, user_id INT(11) NULL, action VARCHAR(40) NOT NULL, details TEXT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), KEY i (issue_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    // One active default template per type, so documents work at once (they can be edited and previewed).
+    foreach (array_keys(de_types()) as $type) {
+        if (!mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM doc_templates WHERE doc_type = '$type' LIMIT 1"))) {
+            $s = json_encode(de_default_settings($type), JSON_UNESCAPED_UNICODE);
+            $st = mysqli_prepare($conn, "INSERT INTO doc_templates (doc_type, name, status, settings, version, is_default) VALUES (?, ?, 'Active', ?, 1, 1)");
+            $name = 'Standard — ' . de_types()[$type]['label']; mysqli_stmt_bind_param($st, 'sss', $type, $name, $s); mysqli_stmt_execute($st);
+            $id = (int) mysqli_insert_id($conn); $now = date('Y-m-d H:i:s');
+            $v = mysqli_prepare($conn, 'INSERT INTO doc_template_versions (template_id, version, settings, activated_at) VALUES (?, 1, ?, ?)'); mysqli_stmt_bind_param($v, 'iss', $id, $s, $now); mysqli_stmt_execute($v);
+        }
+    }
+    $q("INSERT INTO doc_settings (k, v) VALUES ('schema', '" . DE_SCHEMA . "') ON DUPLICATE KEY UPDATE v = VALUES(v)");
+}
+
+function de_default_settings(string $type): array
+{
+    $base = ['page' => 'A4', 'orientation' => $type === 'recommendation' ? 'P' : 'L', 'border' => $type === 'recommendation' ? 'classic' : 'gold', 'accent' => '#0B1A8C', 'font' => 'dejavuserif',
+             'show_logo' => 1, 'logo_ref' => null, 'number_prefix' => de_types()[$type]['prefix'], 'footer' => '{organization} · {document_number} · issued {issue_date}',
+             'signatures' => [['name' => '{signatory}', 'title' => 'Managing Director', 'image_ref' => null], ['name' => '', 'title' => '', 'image_ref' => null]],
+             'skills_mode' => 'confirmed', 'show_achievements' => 1, 'min_level' => 1];
+    if ($type === 'recognition') {
+        return $base + ['title' => 'Certificate of Recognition', 'subtitle' => '{award}',
+            'body' => "This certificate is proudly presented to\n\n**{employee_name}**\n\n{department} · {position}\n\nas {award} — {period}.\n\n{achievement}\n\n{custom_text}"];
+    }
+    if ($type === 'competency') {
+        return $base + ['title' => 'Certificate of Competency', 'subtitle' => '{period}',
+            'body' => "RISE MOTIVE Ltd certifies that **{employee_name}** ({position}, {department}) holds the following competencies, assessed and verified by authorised RISE MOTIVE verifiers:\n\n{skills_table}\n\nDemonstrated through actual work: {proven_skills}.\nWork completed in {period}: {work_summary}.\n{achievements}\n\nOnly verified skills are listed. {custom_text}"];
+    }
+    return $base + ['title' => 'Competency Recommendation', 'subtitle' => '{employment_period}',
+        'body' => "To whom it may concern,\n\n**{employee_name}** worked at RISE MOTIVE Ltd as {position} ({department}) during {employment_period}.\n\nDuring this period the following competencies were assessed and verified by RISE MOTIVE:\n\n{skills_table}\n\nCompetencies proven through actual work: {proven_skills}.\nRelevant work: {work_summary}.\nNotable achievements: {achievements}.\n\n{statement}\n\nThis recommendation is based on RISE MOTIVE's records and does not describe skills that were not verified. {custom_text}"];
+}
+
+function de_template(mysqli $conn, int $id): ?array
+{
+    $t = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM doc_templates WHERE id = ' . $id));
+    if (!$t) { return null; }
+    $t['w'] = (json_decode($t['settings'], true) ?: []) + de_default_settings($t['doc_type']);   // working copy (being edited)
+    $v = (int) $t['version'] ? mysqli_fetch_row(mysqli_query($conn, 'SELECT settings FROM doc_template_versions WHERE template_id = ' . $id . ' AND version = ' . (int) $t['version'])) : null;
+    $t['s'] = $v ? (json_decode($v[0], true) ?: []) + de_default_settings($t['doc_type']) : $t['w'];  // what documents are issued with: the last ACTIVATED version
+    $t['changed'] = $v ? json_encode($t['w']) !== json_encode($t['s']) : true;
+    return $t;
+}
+
+/** The template to use for a type: the given one if Active, else the default Active one. */
+function de_pick(mysqli $conn, string $type, ?int $templateId = null): ?array
+{
+    if ($templateId) { $t = de_template($conn, $templateId); if ($t && $t['status'] === 'Active' && $t['doc_type'] === $type) { return $t; } }
+    $r = mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM doc_templates WHERE doc_type = '" . mysqli_real_escape_string($conn, $type) . "' AND status = 'Active' ORDER BY is_default DESC, id LIMIT 1"));
+    return $r ? de_template($conn, (int) $r[0]) : null;
+}
+
+function de_log(mysqli $conn, ?int $issueId, ?int $templateId, ?int $actor, string $action, string $details = ''): void
+{
+    try { $s = mysqli_prepare($conn, 'INSERT INTO doc_log (issue_id, template_id, user_id, action, details) VALUES (?, ?, ?, ?, ?)');
+          mysqli_stmt_bind_param($s, 'iiiss', $issueId, $templateId, $actor, $action, $details); mysqli_stmt_execute($s); } catch (Throwable $e) { error_log('de_log: ' . $e->getMessage()); }
+}
+
+/** Bytes of an image in the evidence store as a data: URI (for logo / signatures). */
+function de_image_uri(mysqli $conn, ?string $ref): ?string
+{
+    if (!$ref || strpos($ref, 'db:') !== 0) { return null; }
+    $id = (int) substr($ref, 3);
+    $f = mysqli_fetch_assoc(mysqli_query($conn, "SELECT ext, content FROM evidence_files WHERE id = $id"));
+    if (!$f) { return null; }
+    $pieces = mysqli_fetch_all(mysqli_query($conn, "SELECT data FROM evidence_file_chunks WHERE file_id = $id ORDER BY seq"), MYSQLI_NUM);
+    $bytes = $pieces ? implode('', array_column($pieces, 0)) : (string) $f['content'];
+    if ($bytes === '' || !in_array($f['ext'], ['png', 'jpg'], true)) { return null; }
+    return de_small_uri($bytes, $f['ext'], 500);
+}
+
+/** An image as a small data: URI (resized to $maxW pixels wide when GD is available), so documents stay light. */
+function de_small_uri(string $bytes, string $ext, int $maxW): string
+{
+    static $cache = [];
+    $k = md5($bytes) . $maxW;
+    if (isset($cache[$k])) { return $cache[$k]; }
+    $mime = $ext === 'png' ? 'png' : 'jpeg';
+    if (function_exists('imagecreatefromstring') && strlen($bytes) > 60000) {
+        $im = @imagecreatefromstring($bytes);
+        if ($im) {
+            $w = imagesx($im); $h = imagesy($im);
+            if ($w > $maxW) {
+                $nh = (int) round($h * $maxW / $w); $dst = imagecreatetruecolor($maxW, $nh);
+                if ($mime === 'png') { imagealphablending($dst, false); imagesavealpha($dst, true); }
+                imagecopyresampled($dst, $im, 0, 0, 0, 0, $maxW, $nh, $w, $h);
+                ob_start(); $mime === 'png' ? imagepng($dst, null, 9) : imagejpeg($dst, null, 85); $bytes = (string) ob_get_clean();
+                imagedestroy($dst);
+            }
+            imagedestroy($im);
+        }
+    }
+    return $cache[$k] = 'data:image/' . $mime . ';base64,' . base64_encode($bytes);
+}
+
+function de_company_logo_uri(): ?string
+{
+    $p = __DIR__ . '/../assets/images/rise.jpg';
+    return is_file($p) ? de_small_uri((string) file_get_contents($p), 'jpg', 400) : null;
+}
+
+/** Replace {placeholders}: values are escaped; blocks (HTML) are inserted as they are. **bold** and line breaks are supported. */
+function de_fill(string $text, array $values, array $blocks = [], bool $paragraphs = false): string
+{
+    $h = de_e($text);
+    $h = preg_replace('/\*\*(.+?)\*\*/s', '<b>$1</b>', $h);
+    $h = preg_replace_callback('/\{([a-z_]+)\}/', function ($m) use ($values, $blocks) {
+        if (isset($blocks[$m[1]])) { return "\x01" . $m[1] . "\x01"; }
+        return array_key_exists($m[1], $values) ? de_e($values[$m[1]]) : $m[0];
+    }, $h);
+    if (!$paragraphs) { return nl2br($h, false); }
+    // Body: an empty line starts a new paragraph, a single line break stays a line break; empty paragraphs (e.g. no {custom_text}) disappear.
+    $out = '';
+    foreach (preg_split('/\R[ \t]*\R/', $h) as $p) {
+        $p = trim($p);
+        if ($p === '') { continue; }
+        $p = preg_replace_callback("/\x01([a-z_]+)\x01/", function ($m) use ($blocks) { return '</p>' . $blocks[$m[1]] . '<p>'; }, nl2br($p, false));
+        $out .= '<p>' . $p . '</p>';
+    }
+    return str_replace('<p></p>', '', $out);
+}
+
+/** The full document page (HTML for mPDF and for the on-screen preview). */
+function de_render(mysqli $conn, array $s, array $values, array $blocks = []): string
+{
+    $font = DE_FONTS[$s['font']][1] ?? DE_FONTS['dejavuserif'][1];
+    $acc = isset(DE_COLORS[$s['accent']]) ? $s['accent'] : '#0B1A8C';
+    $border = ['none' => 'none', 'classic' => '1.5px solid ' . $acc, 'double' => '5px double ' . $acc, 'gold' => '6px double #B8860B'][$s['border']] ?? 'none';
+    $logo = !empty($s['show_logo']) ? (de_image_uri($conn, $s['logo_ref'] ?? null) ?: de_company_logo_uri()) : null;
+    $land = ($s['orientation'] ?? 'P') === 'L';
+    $sig = '';
+    foreach (array_slice($s['signatures'] ?? [], 0, 2) as $g) {
+        if (trim((string) ($g['name'] ?? '')) === '' && trim((string) ($g['title'] ?? '')) === '') { continue; }
+        $img = de_image_uri($conn, $g['image_ref'] ?? null);
+        $sig .= '<td style="width:50%;text-align:center;vertical-align:bottom;padding:0 20px">' . ($img ? '<img src="' . $img . '" style="height:48px">' : '<div style="height:48px"></div>')
+            . '<div style="border-top:1px solid #1E2333;padding-top:4px;font-weight:bold">' . de_fill((string) $g['name'], $values) . '</div><div style="font-size:10pt;color:#5B6275">' . de_fill((string) $g['title'], $values) . '</div></td>';
+    }
+    $css = 'body{font-family:' . $font . ';color:#1E2333;font-size:' . ($land ? '12pt' : '11pt') . '}.frame{border:' . $border . ';padding:' . ($land ? '22px 40px' : '26px 34px') . ';height:' . de_frame_height($s) . 'mm}'
+        . '.t{font-size:' . ($land ? '30pt' : '22pt') . ';color:' . $acc . ';text-align:center;font-weight:bold;margin:6px 0 2px}.st{text-align:center;font-size:13pt;color:#5B6275;margin-bottom:14px}'
+        . '.b{' . ($land ? 'text-align:center;' : '') . 'line-height:1.55}.b p{margin:0 0 9px}table.sk{width:100%;border-collapse:collapse;margin:8px 0;font-size:10pt}table.sk th{background:#EEF3FF;color:' . $acc . ';text-align:left;padding:4px 6px}table.sk td{border-bottom:1px solid #E4E7EF;padding:4px 6px;text-align:left}'
+        . '.f{text-align:center;font-size:8.5pt;color:#8A90A2;margin-top:16px}';
+    return '<html><head><meta charset="utf-8"><style>' . $css . '</style></head><body><div class="frame">'
+        . ($logo ? '<div style="text-align:center"><img src="' . $logo . '" style="height:' . ($land ? '60' : '54') . 'px"></div>' : '')
+        . '<div class="t">' . de_fill((string) $s['title'], $values) . '</div>' . (trim((string) $s['subtitle']) !== '' ? '<div class="st">' . de_fill((string) $s['subtitle'], $values) . '</div>' : '')
+        . '<div class="b">' . de_fill((string) $s['body'], $values, $blocks, true) . '</div>'
+        . ($sig ? '<table style="width:100%;margin-top:28px"><tr>' . $sig . '</tr></table>' : '')
+        . '<div class="f">' . de_fill((string) $s['footer'], $values) . '</div></div></body></html>';
+}
+
+/** Inner frame height in mm, so the border always closes around the page (page height minus margins and border / padding allowance). */
+function de_frame_height(array $s): int
+{
+    $dims = ['A4' => [210, 297], 'A5' => [148, 210], 'Letter' => [216, 279]][$s['page'] ?? 'A4'] ?? [210, 297];
+    $h = ($s['orientation'] ?? 'P') === 'L' ? $dims[0] : $dims[1];
+    return max(80, $h - 20 - 22);
+}
+
+/** Sample values / blocks for previews. */
+function de_sample(string $type): array
+{
+    $v = []; foreach (de_types()[$type]['fields'] as $k => [, $sample]) { $v[$k] = $sample; }
+    $blocks = [];
+    if (isset(de_types()[$type]['blocks']['skills_table'])) { $blocks['skills_table'] = de_skills_table([['name' => 'Tax declarations', 'category' => 'Finance and Accounting', 'level' => 'Advanced', 'status' => 'Workplace Proven'], ['name' => 'Customer care', 'category' => 'Customer Service', 'level' => 'Intermediate', 'status' => 'Verified']]); }
+    return [$v, $blocks];
+}
+
+function de_skills_table(array $rows): string
+{
+    if (!$rows) { return '<p><i>No verified skill in this period.</i></p>'; }
+    $h = '<table class="sk"><tr><th>Competency</th><th>Area</th><th>Proficiency</th><th>Status</th></tr>';
+    foreach ($rows as $r) { $h .= '<tr><td>' . de_e($r['name']) . '</td><td>' . de_e($r['category']) . '</td><td>' . de_e($r['level']) . '</td><td>' . de_e($r['status']) . '</td></tr>'; }
+    return $h . '</table>';
+}
+
+function de_pdf(array $settings, string $html, string $filename, bool $download = true): void
+{
+    require_once __DIR__ . '/../vendor/autoload.php';
+    @set_time_limit(120);
+    @ini_set('pcre.backtrack_limit', '20000000');
+    $fmt = (DE_PAGES[$settings['page'] ?? 'A4'] ?? 'A4') . (($settings['orientation'] ?? 'P') === 'L' ? '-L' : '');
+    $m = new \Mpdf\Mpdf(['format' => $fmt, 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10, 'default_font' => $settings['font'] ?? 'dejavuserif', 'tempDir' => sys_get_temp_dir() . '/mpdf']);
+    $m->SetTitle($filename);
+    $m->WriteHTML($html);
+    while (ob_get_level()) { ob_end_clean(); }
+    $m->Output($filename . '.pdf', $download ? \Mpdf\Output\Destination::DOWNLOAD : \Mpdf\Output\Destination::INLINE);
+    exit;
+}
+
+/** Next document number: PREFIX-YYYY-NNNN (per prefix and year, never reused). */
+function de_next_number(mysqli $conn, string $prefix): string
+{
+    $prefix = preg_replace('/[^A-Z0-9-]/', '', strtoupper($prefix)) ?: 'RM-DOC';
+    $y = date('Y');
+    $n = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM doc_issues WHERE number LIKE '$prefix-$y-%'"))[0];
+    do { $n++; $num = $prefix . '-' . $y . '-' . str_pad((string) $n, 4, '0', STR_PAD_LEFT); } while (mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM doc_issues WHERE number = '$num'")));
+    return $num;
+}
+
+/**
+ * Create a document. $status 'Issued' gives it a number and snapshot now; 'Pending approval' waits for de_approve().
+ * $values: field values (without number / date, which are set when issued); $blocks: HTML blocks.
+ */
+function de_create(mysqli $conn, string $type, string $subjectType, int $subjectId, string $title, ?string $periodLabel, array $values, array $blocks, string $status, string $source, ?int $actor,
+                   ?array $ref = null, ?int $templateId = null): int
+{
+    de_ensure($conn);
+    $t = de_pick($conn, $type, $templateId);
+    if (!$t) { throw new RuntimeException('No active template for "' . (de_types()[$type]['label'] ?? $type) . '". Activate one in Document Templates.'); }
+    $data = json_encode(['values' => $values, 'blocks' => $blocks, 'settings' => $t['s']], JSON_UNESCAPED_UNICODE);
+    $tid = (int) $t['id']; $tv = (int) $t['version'];
+    [$rt, $ri, $rp] = $ref ? [$ref[0], $ref[1], $ref[2]] : [null, null, null];
+    $s = mysqli_prepare($conn, 'INSERT INTO doc_issues (doc_type, template_id, template_version, subject_type, subject_id, title, period_label, ref_type, ref_id, ref_period, data, status, source, requested_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $pend = 'Pending approval';
+    mysqli_stmt_bind_param($s, 'siisisssissssi', $type, $tid, $tv, $subjectType, $subjectId, $title, $periodLabel, $rt, $ri, $rp, $data, $pend, $source, $actor); mysqli_stmt_execute($s);
+    $id = (int) mysqli_insert_id($conn);
+    de_log($conn, $id, $tid, $actor, 'created', $title . ' (' . $source . ')');
+    if ($status === 'Issued') { de_issue($conn, $id, $actor, 'Issued automatically'); }
+    return $id;
+}
+
+function de_get(mysqli $conn, int $id): ?array
+{
+    $r = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM doc_issues WHERE id = ' . $id));
+    if ($r) { $r['d'] = json_decode((string) $r['data'], true) ?: ['values' => [], 'blocks' => [], 'settings' => de_default_settings($r['doc_type'])]; }
+    return $r ?: null;
+}
+
+/** Give the number and issue date, render and freeze the page (snapshot). */
+function de_issue(mysqli $conn, int $id, ?int $actor, string $note = ''): array
+{
+    $r = de_get($conn, $id);
+    if (!$r || $r['status'] !== 'Pending approval') { return [false, 'This document is not waiting.']; }
+    $s = $r['d']['settings'];
+    $num = de_next_number($conn, (string) ($s['number_prefix'] ?? de_types()[$r['doc_type']]['prefix']));
+    $values = $r['d']['values'] + ['document_number' => $num, 'issue_date' => date('d F Y'), 'organization' => 'RISE MOTIVE Ltd'];
+    $values['document_number'] = $num; $values['issue_date'] = date('d F Y');
+    $html = de_render($conn, $s, $values, $r['d']['blocks'] ?? []);
+    $data = json_encode(['values' => $values, 'blocks' => $r['d']['blocks'] ?? [], 'settings' => $s], JSON_UNESCAPED_UNICODE);
+    $now = date('Y-m-d H:i:s');
+    $u = mysqli_prepare($conn, "UPDATE doc_issues SET status = 'Issued', number = ?, html = ?, data = ?, issued_at = ?, approved_by = ?, approved_at = ?, note = COALESCE(NULLIF(?, ''), note) WHERE id = ? AND status = 'Pending approval'");
+    mysqli_stmt_bind_param($u, 'ssssissi', $num, $html, $data, $now, $actor, $now, $note, $id); mysqli_stmt_execute($u);
+    if (mysqli_affected_rows($conn) !== 1) { return [false, 'This document was already decided.']; }
+    de_log($conn, $id, (int) $r['template_id'], $actor, 'issued', $num . ($note !== '' ? ' — ' . $note : ''));
+    return [true, $num];
+}
+
+function de_pill(string $s): string { return '<span class="sb-pill" style="display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;background:' . (DE_STATUSES[$s] ?? '#F1F2F6;color:#5B6275') . '">' . de_e($s) . '</span>'; }

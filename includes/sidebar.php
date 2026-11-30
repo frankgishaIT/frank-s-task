@@ -257,6 +257,12 @@ if ($rmCompactUi) { ?>
         <i class="bi bi-patch-check"></i> RM SkillBank
     </a>
     <?php } ?>
+    <!-- NEW: Document Templates (certificates, letters, agreements) -->
+    <?php if (access_can('doc_templates.view', $conn)) { ?>
+    <a href="../doc_templates/index.php" class="<?= navActive('/doc_templates/', $currentPath) ?>">
+        <i class="bi bi-file-earmark-richtext"></i> Document Templates
+    </a>
+    <?php } ?>
     <!-- NEW: one Audit Trail across the four tasks -->
     <?php if (access_can('audit_trail.view', $conn)) { ?>
     <a href="../audit_trail/index.php" class="<?= navActive('/audit_trail/', $currentPath) ?>">

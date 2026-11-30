@@ -116,7 +116,7 @@ $app = null;
 if ($ref !== '' && !empty($_GET['letter']) && $access($ref)) {
     $s = mysqli_prepare($conn, 'SELECT id FROM lc_applications WHERE ref = ?'); mysqli_stmt_bind_param($s, 's', $ref); mysqli_stmt_execute($s);
     $la = lc_application($conn, (int) (mysqli_fetch_row(mysqli_stmt_get_result($s))[0] ?? 0));
-    if ($la && $la['status'] === 'Accepted') { lc_audit($conn, 'admission_letter_download', 'application', (int) $la['id'], ['tracking' => true], $la['customer_id'] ? (int) $la['customer_id'] : null); lc_pdf_output(lc_admission_letter_html($conn, $la), 'admission-' . $la['ref'] . '.pdf'); exit; }
+    if ($la && $la['status'] === 'Accepted') { lc_audit($conn, 'admission_letter_download', 'application', (int) $la['id'], ['tracking' => true], $la['customer_id'] ? (int) $la['customer_id'] : null); require_once __DIR__ . '/../includes/lc_admission.php'; lc_adm_output($conn, $la, null); /* CHANGED: template-based, numbered letter */ exit; }
 }
 if ($ref !== '' && $access($ref)) {
     $s = mysqli_prepare($conn, 'SELECT id FROM lc_applications WHERE ref = ?'); mysqli_stmt_bind_param($s, 's', $ref); mysqli_stmt_execute($s);

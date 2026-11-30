@@ -62,6 +62,9 @@ $issues = mysqli_fetch_all(mysqli_query($conn, 'SELECT d.*, cu.name, t.name tnam
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 lcs_tabs($conn, 'templates.php', 'Certificate & transcript templates');
+// NEW: the Admission letter is a document type of the shared Document Templates (format, layout, logo, signatures, numbering, preview).
+echo '<div class="alert alert-light border small py-2"><b>Admission letters</b> are designed in <a href="../doc_templates/index.php">Document Templates</a> (type "RM Learning Centre admission letter"): page format, layout, logo, signature, numbering and preview. '
+    . 'They are filled automatically from the application, course, intake and fees, and issued from the application page.</div>';
 ?>
 <div class="row g-3">
 <div class="col-xl-8">

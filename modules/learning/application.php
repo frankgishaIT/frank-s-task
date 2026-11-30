@@ -17,6 +17,11 @@ $course = lc_course($conn, (int) $a['course_id']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!lcs_csrf_ok()) { lcs_go($back, 'error', 'The page had expired.'); }
     $do = $_POST['do'] ?? ''; $note = trim((string) ($_POST['note'] ?? ''));
+    if ($do === 'adm_issue') { // NEW: (re-)issue the admission letter with added information (Document Templates → Admission letter)
+        require_once __DIR__ . '/../../includes/lc_admission.php';
+        try { $d = lc_adm_issue($conn, $a, (int) ($_SESSION['user_id'] ?? 0) ?: null, (string) ($_POST['adm_text'] ?? '')); lcs_go($back, 'success', 'Admission letter ' . $d['number'] . ' issued.'); }
+        catch (RuntimeException $e) { lcs_go($back, 'error', $e->getMessage()); }
+    }
     if ($a['registered_at'] && $do !== 'note') { lcs_go($back, 'error', 'This applicant is registered: the application can no longer change.'); }
     if ($do === 'note') {
         if ($note === '') { lcs_go($back, 'error', 'Write the note.'); }
@@ -161,6 +166,17 @@ $row = function ($l, $v) { if ($v === null || $v === '') { return; } echo '<tr><
             <label class="form-label small fw-semibold">Move to another intake / branch</label><div class="d-flex gap-1"><select name="intake_id" class="form-select form-select-sm"><?php foreach ($ins as $i) { ?><option value="<?= (int) $i['id']; ?>"><?= lc_e($i['name'] . ' · ' . $i['branch_name']); ?></option><?php } ?></select></div>
             <input name="note" class="form-control form-control-sm my-1" placeholder="Reason"><button class="btn btn-sm btn-outline-secondary">Move</button></form>
         <?php } ?>
+    </div></div>
+    <?php } ?>
+    <?php if ($a['status'] === 'Accepted') { require_once __DIR__ . '/../../includes/lc_admission.php'; $adm = lc_adm_current($conn, (int) $a['id']); /* NEW: admission letter (template engine) */ ?>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+        <h6>Admission letter</h6>
+        <div class="small mb-2"><?= $adm ? 'Issued <b>' . lc_e($adm['number']) . '</b> on ' . date('d M Y H:i', strtotime($adm['issued_at'])) . ' · <a href="document.php?type=admission&amp;application=' . (int) $a['id'] . '" target="_blank">open PDF</a>' : 'Not issued yet: it is issued automatically at the first download, or issue it now with additional information.'; ?></div>
+        <form method="POST"><?= lcs_csrf_field(); ?><input type="hidden" name="do" value="adm_issue">
+            <textarea name="adm_text" class="form-control form-control-sm mb-1" rows="2" maxlength="1500" placeholder="Additional information for the letter (optional): conditions, documents to bring, reporting time…"></textarea>
+            <button class="btn btn-sm btn-outline-primary"><?= $adm ? 'Re-issue (replaces ' . lc_e($adm['number']) . ')' : 'Issue the letter'; ?></button>
+            <?php if (access_can('doc_templates.view', $conn)) { ?><a href="../doc_templates/index.php" class="small ms-2">Template</a><?php } ?></form>
+        <div class="small text-muted mt-1">Filled from the application, course, intake, branch and fees. The applicant downloads the same letter in the Customer Portal or on the tracking page.</div>
     </div></div>
     <?php } ?>
     <div class="card border-0 shadow-sm mb-3"><div class="card-body">

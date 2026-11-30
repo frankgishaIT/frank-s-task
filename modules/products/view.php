@@ -13,6 +13,15 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
 <div class="card shadow border-0">
     <div class="card-header bg-white"><h3 class="mb-0"><?= $isService ? 'Service' : 'Item'; ?> Details</h3></div>
     <div class="card-body">
+        <?php /* NEW (RM Offerings images): the product image in its presentation view, with the image page */
+        require_once __DIR__ . '/../../includes/access_control.php'; require_once __DIR__ . '/../../includes/product_images.php';
+        $piUrl = pi_url($conn, (int) $product['id'], rtrim((string) (defined('BASE_URL') ? BASE_URL : ''), '/')); ?>
+        <div class="d-flex gap-3 align-items-center mb-3">
+            <div style="width:120px;height:120px;border-radius:12px;overflow:hidden;flex-shrink:0;<?= $piUrl ? 'background:#EEF3FF' : 'background:linear-gradient(135deg,#1E2FE0,#0B1A8C);display:flex;align-items:center;justify-content:center;color:#fff;font-size:2rem'; ?>">
+                <?= $piUrl ? '<img src="' . htmlspecialchars($piUrl, ENT_QUOTES, 'UTF-8') . '" alt="" style="width:100%;height:100%;object-fit:cover">' : '<i class="bi bi-image"></i>'; ?></div>
+            <div><a href="image.php?id=<?= (int) $product['id']; ?>" class="btn btn-outline-primary btn-sm"><i class="bi bi-image"></i> <?= $piUrl ? 'Image (preview, replace)' : 'Add an image'; ?></a>
+                <div class="small text-muted mt-1">Shown here and on the Dashboard rotating cards — never on invoices or in tables.</div></div>
+        </div>
         <table class="table table-bordered mb-4">
             <tr><th width="220">Type</th><td><span class="badge bg-<?= $isService ? 'info text-dark' : 'primary'; ?>"><?= htmlspecialchars($product['item_type'], ENT_QUOTES, 'UTF-8'); ?></span></td></tr>
             <tr><th>Name</th><td><?= htmlspecialchars($product['product_name'], ENT_QUOTES, 'UTF-8'); ?></td></tr>

@@ -14,12 +14,12 @@
  */
 require_once __DIR__ . '/evidence_store.php';
 
-const DE_SCHEMA = '1';
+const DE_SCHEMA = '2'; // 2: admission letter type
 const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter'];
 const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
 const DE_FONTS = ['dejavuserif' => ['Serif (classic)', "'DejaVu Serif', Georgia, serif"], 'dejavusans' => ['Sans (modern)', "'DejaVu Sans', Arial, sans-serif"]];
 const DE_COLORS = ['#0B1A8C' => 'RISE MOTIVE dark blue', '#1E2FE0' => 'RISE MOTIVE blue', '#0FA968' => 'Green', '#B8860B' => 'Gold', '#1E2333' => 'Ink'];
-const DE_STATUSES = ['Pending approval' => '#FFF4D6;color:#6B4E00', 'Issued' => '#E7F7EF;color:#0A6B43', 'Rejected' => '#FDECEC;color:#9B1C1C', 'Revoked' => '#E9EAEE;color:#5B6275', 'Draft' => '#F1F2F6;color:#5B6275'];
+const DE_STATUSES = ['Pending approval' => '#FFF4D6;color:#6B4E00', 'Issued' => '#E7F7EF;color:#0A6B43', 'Rejected' => '#FDECEC;color:#9B1C1C', 'Revoked' => '#E9EAEE;color:#5B6275', 'Superseded' => '#E9EAEE;color:#5B6275', 'Draft' => '#F1F2F6;color:#5B6275'];
 
 function de_e($v): string { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
 
@@ -37,6 +37,16 @@ function de_types(): array
             'fields' => $emp + ['period' => ['Reporting period', date('F Y')], 'proven_skills' => ['Skills demonstrated through actual work', 'Tax declarations'], 'work_summary' => ['Work completed in the period', '18 tasks approved; skills used 9 times'],
                 'achievements' => ['Achievements in the period', 'Best Employee of the Month']] + $org,
             'blocks' => ['skills_table' => 'Table of VERIFIED skills with proficiency and status']],
+        'admission_letter' => ['label' => 'RM Learning Centre admission letter', 'prefix' => 'LC-ADM', 'legal' => false,
+            'fields' => ['student_name' => ['Applicant / student name', 'Aline Uwase'], 'student_id' => ['Student ID (= Customer ID)', 'RMC000121'], 'application_ref' => ['Application reference', 'RMLC2026-0042'],
+                'centre_name' => ['Learning Centre name', 'RM Learning Centre'], 'course_name' => ['Course title', 'Web Development Fundamentals'], 'course_code' => ['Course code', 'WDF-001'],
+                'intake' => ['Intake', 'January 2027'], 'branch' => ['Branch / training centre', 'RISE MOTIVE – Main Branch'], 'admission_date' => ['Admission date', date('d F Y')],
+                'duration' => ['Training duration', '8 weeks'], 'start_date' => ['Starting date', 'Monday 11 January 2027'], 'end_date' => ['End date', '05 March 2027'], 'training_mode' => ['Training mode', 'In-person'],
+                'schedule' => ['Training schedule', 'Monday – Friday, 08:30 – 12:30'], 'fees_summary' => ['Applicable fees (summary)', 'Tuition RWF 250,000 · registration RWF 10,000'],
+                'payment_terms' => ['Payment terms', 'Two instalments: 60% before the start, 40% at mid-course.'], 'instructions' => ['Instructions given with the offer', 'Bring a copy of your ID on the first day.'],
+                'admission_text' => ['Admission text (Learning Centre settings)', 'We are pleased to offer you a place.'], 'accept_link' => ['Where to accept the offer', 'learn.risemotive.rw/track.php'],
+                'accreditation' => ['Accreditation statement (only when verified)', '']] + $org,
+            'blocks' => ['fees_table' => 'Fees: the applicant\'s invoices with payment plan, or the course fees']],
         'recommendation' => ['label' => 'Employment-period competency recommendation', 'prefix' => 'RM-REF', 'legal' => false,
             'fields' => $emp + ['employment_period' => ['Employment period', 'March 2024 – ' . date('F Y')], 'proven_skills' => ['Workplace-proven competencies', 'Tax declarations, Customer care'],
                 'work_summary' => ['Relevant work completed', '214 tasks approved, 37 high-priority'], 'achievements' => ['Notable achievements', 'Best Employee of the Month (3 times)'],
@@ -92,6 +102,12 @@ function de_default_settings(string $type): array
     if ($type === 'competency') {
         return $base + ['title' => 'Certificate of Competency', 'subtitle' => '{period}',
             'body' => "RISE MOTIVE Ltd certifies that **{employee_name}** ({position}, {department}) holds the following competencies, assessed and verified by authorised RISE MOTIVE verifiers:\n\n{skills_table}\n\nDemonstrated through actual work: {proven_skills}.\nWork completed in {period}: {work_summary}.\n{achievements}\n\nOnly verified skills are listed. {custom_text}"];
+    }
+    if ($type === 'admission_letter') {
+        return ['page' => 'A4', 'orientation' => 'P', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 1, 'logo_ref' => null, 'number_prefix' => 'LC-ADM',
+            'footer' => '{centre_name} · RISE MOTIVE Ltd · {document_number} · {issue_date}', 'signatures' => [['name' => '{signatory}', 'title' => '{centre_name}', 'image_ref' => null], ['name' => '', 'title' => '', 'image_ref' => null]],
+            'skills_mode' => 'confirmed', 'show_achievements' => 1, 'min_level' => 1, 'title' => 'Letter of Admission', 'subtitle' => '{centre_name}',
+            'body' => "Ref. {application_ref} · {admission_date}\n\nDear **{student_name}**,\n\n{admission_text}\n\n**Course:** {course_name} ({course_code})\n**Intake:** {intake} · **Branch:** {branch}\n**Starting date:** {start_date} · **End:** {end_date}\n**Duration:** {duration} · **Mode:** {training_mode}\n**Schedule:** {schedule}\n**Student ID:** {student_id}\n\n**Fees**\n{fees_table}\n{payment_terms}\n\n{instructions}\n\n{custom_text}\n\nPlease accept your offer at {accept_link} or in the RISE MOTIVE Customer Portal.\n\nWelcome to {centre_name}.\n\n{accreditation}"];
     }
     return $base + ['title' => 'Competency Recommendation', 'subtitle' => '{employment_period}',
         'body' => "To whom it may concern,\n\n**{employee_name}** worked at RISE MOTIVE Ltd as {position} ({department}) during {employment_period}.\n\nDuring this period the following competencies were assessed and verified by RISE MOTIVE:\n\n{skills_table}\n\nCompetencies proven through actual work: {proven_skills}.\nRelevant work: {work_summary}.\nNotable achievements: {achievements}.\n\n{statement}\n\nThis recommendation is based on RISE MOTIVE's records and does not describe skills that were not verified. {custom_text}"];
@@ -226,8 +242,18 @@ function de_sample(string $type): array
 {
     $v = []; foreach (de_types()[$type]['fields'] as $k => [, $sample]) { $v[$k] = $sample; }
     $blocks = [];
+    if (isset(de_types()[$type]['blocks']['fees_table'])) { $blocks['fees_table'] = de_table(['Invoice', 'Amount', 'Paid', 'Balance', 'Payment plan'], [['LC-INV-0042', 'RWF 260,000', 'RWF 0', 'RWF 260,000', '15 Dec 2026: RWF 156,000; 15 Feb 2027: RWF 104,000']]); }
     if (isset(de_types()[$type]['blocks']['skills_table'])) { $blocks['skills_table'] = de_skills_table([['name' => 'Tax declarations', 'category' => 'Finance and Accounting', 'level' => 'Advanced', 'status' => 'Workplace Proven'], ['name' => 'Customer care', 'category' => 'Customer Service', 'level' => 'Intermediate', 'status' => 'Verified']]); }
     return [$v, $blocks];
+}
+
+/** A simple table block: $head = column titles, $rows = arrays of cell texts. */
+function de_table(array $head, array $rows, string $empty = ''): string
+{
+    if (!$rows) { return $empty !== '' ? '<p><i>' . de_e($empty) . '</i></p>' : ''; }
+    $h = '<table class="sk"><tr>'; foreach ($head as $c) { $h .= '<th>' . de_e($c) . '</th>'; } $h .= '</tr>';
+    foreach ($rows as $r) { $h .= '<tr>'; foreach ($r as $c) { $h .= '<td>' . de_e($c) . '</td>'; } $h .= '</tr>'; }
+    return $h . '</table>';
 }
 
 function de_skills_table(array $rows): string
@@ -281,7 +307,7 @@ function de_create(mysqli $conn, string $type, string $subjectType, int $subject
     mysqli_stmt_bind_param($s, 'siisisssissssi', $type, $tid, $tv, $subjectType, $subjectId, $title, $periodLabel, $rt, $ri, $rp, $data, $pend, $source, $actor); mysqli_stmt_execute($s);
     $id = (int) mysqli_insert_id($conn);
     de_log($conn, $id, $tid, $actor, 'created', $title . ' (' . $source . ')');
-    if ($status === 'Issued') { de_issue($conn, $id, $actor, 'Issued automatically'); }
+    if ($status === 'Issued') { de_issue($conn, $id, $actor, $source === 'auto' ? 'Issued automatically' : 'Issued when created'); }
     return $id;
 }
 

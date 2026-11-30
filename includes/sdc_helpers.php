@@ -343,6 +343,11 @@ function sdc_card_html(mysqli $conn, array $it, string $base, bool $showPhotos =
     $p = $it['p'];
     $img = sdc_media_url($c['image_ref'] ?? null, $base);
     if ($it['cat'] === 'employee' && !$img && $showPhotos && (int) ($c['show_photo'] ?? 1) && !empty($it['u']['photo'])) { $img = sdc_photo_url($it['u']['photo'], $base); }
+    // NEW (RM Offerings images): a product / service card without its own picture shows the product's image (clean branded fallback otherwise).
+    if (!$img && !empty($p['id']) && is_file(__DIR__ . '/product_images.php')) {
+        require_once __DIR__ . '/product_images.php';
+        $img = $GLOBALS['PI_PREVIEW'][(int) $p['id']] ?? pi_url($conn, (int) $p['id'], $base);
+    }
     // CHANGED (design): one brand style for every category (RISE MOTIVE blue & white) instead of a colour per category.
     $chips = '<span class="sdc-cat"><i class="bi ' . $icon . '"></i> ' . $e($catName) . '</span>';
     if (($it['label'] ?? '') === 'Featured') { $chips .= '<span class="sdc-chip sdc-feat">Featured</span>'; }

@@ -28,9 +28,10 @@ if ($type === 'admission') {
     lcs_require($conn, 'admissions');
     $a = lc_application($conn, (int) ($_GET['application'] ?? 0));
     if (!$a || !lcs_branch_ok($conn, (int) $a['branch_id'] ?: null)) { lcs_deny(); }
-    try { $html = lc_admission_letter_html($conn, $a); } catch (RuntimeException $e) { lcs_go('application.php?id=' . (int) ($a['id'] ?? 0), 'error', $e->getMessage()); }
+    if ($a['status'] !== 'Accepted') { lcs_go('application.php?id=' . (int) $a['id'], 'error', 'The admission letter exists only for admitted applicants.'); }
     lc_audit($conn, 'admission_letter', 'application', (int) $a['id']);
-    lc_pdf_output($html, 'admission-' . $a['ref'] . '.pdf');
+    require_once __DIR__ . '/../../includes/lc_admission.php'; // CHANGED: the issued letter from the Admission letter template (numbered, frozen)
+    lc_adm_output($conn, $a, (int) ($_SESSION['user_id'] ?? 0) ?: null, !empty($_GET['dl']));
     exit;
 }
 lcs_go('index.php', 'error', 'Unknown document.');

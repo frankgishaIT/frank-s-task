@@ -13,7 +13,8 @@ if ($type === 'admission') {
     $aid = (int) (mysqli_fetch_row(mysqli_stmt_get_result($s))[0] ?? 0); $a = $aid ? lc_application($conn, $aid) : null;
     if (!$a || $a['status'] !== 'Accepted') { header('Location: learning.php'); exit; }
     lc_audit($conn, 'admission_letter_download', 'application', $aid, ['portal' => true], $cid);
-    lc_pdf_output(lc_admission_letter_html($conn, $a), 'admission-' . $a['ref'] . '.pdf');
+    require_once __DIR__ . '/../includes/lc_admission.php'; // CHANGED: the issued letter from the Admission letter template (numbered, frozen)
+    lc_adm_output($conn, $a, null);
     exit;
 }
 if ($type === 'internship') {

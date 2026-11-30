@@ -31,6 +31,12 @@ lcp_header($conn, ['url' => lc_public_base($conn) . '/', 'image' => lc_public_ba
     </div></div><?php } ?>
     <div class="d-flex justify-content-between align-items-baseline mb-2 <?= $intakes ? '' : 'pt-3'; ?>"><h2 class="sec mb-0">Courses</h2><a href="courses.php" class="small">All courses <?= lcp_i('arrow-right'); ?></a></div>
     <div class="row g-3 mb-4"><?php foreach ($courses as $c) { lcp_course_card($conn, $c); } ?><?php if (!$courses) { ?><div class="col-12 text-muted">New courses are coming soon.</div><?php } ?></div>
+    <?php /* NEW (RM SkillBank): work opportunities at RISE MOTIVE — shown only while something is open, at most three cards */
+    $jobs = []; try { require_once __DIR__ . '/../includes/sb_recruit.php'; $jobs = sbr_open_list($conn, 'learning', 'opportunities.php?id=%d', 'internships.php?post=%d'); } catch (Throwable $e) { error_log('learn jobs: ' . $e->getMessage()); }
+    if ($jobs) { ?>
+    <div class="d-flex justify-content-between align-items-baseline mb-2"><h2 class="sec mb-0">Work with RISE MOTIVE</h2><a href="opportunities.php" class="small">All opportunities (<?= count($jobs); ?>) <?= lcp_i('arrow-right'); ?></a></div>
+    <div class="row g-3 mb-4"><?php foreach (array_slice($jobs, 0, 3) as $o) { ?><div class="col-md-6 col-lg-4"><?= sbr_card($o, $o['kind'] === 'internship' ? 'See internship' : 'View & apply'); ?></div><?php } ?></div>
+    <?php } ?>
     <div class="row g-3">
         <div class="col-md-6"><div class="card h-100"><div class="card-body"><h2 class="sec">How to join</h2>
             <ol class="lc-steps mb-2"><li>Choose a course and an intake.</li><li>Apply online — no account needed.</li><li>Keep your reference to track your application.</li><li>When admitted, accept your offer and register.</li></ol>

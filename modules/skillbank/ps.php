@@ -10,7 +10,7 @@ $ps = sb_person_skill($conn, (int) ($_GET['id'] ?? 0));
 if (!$ps) { sb_go('profile.php', 'error', 'Skill record not found.'); }
 $isEmp = $ps['person_type'] === 'employee';
 $own = $isEmp && (int) $ps['person_id'] === $SB_ME;
-$staff = sbc($conn, 'profiles') || sbc($conn, 'audit') || sbc($conn, 'assess') || sbc($conn, 'verify');
+$staff = sbc($conn, 'profiles') || sbc($conn, 'audit') || sbc($conn, 'assess') || sbc($conn, 'verify') || (!$isEmp && sbc($conn, 'recruit'));
 if (!$own && !$staff) { http_response_code(403); include __DIR__ . '/../../includes/access_denied.php'; exit; }
 $sk = sb_skill($conn, (int) $ps['skill_id']);
 $psid = (int) $ps['id'];
@@ -26,13 +26,13 @@ $methods = array_filter(explode(',', (string) $sk['methods'])) ?: array_keys(SB_
 $person = sb_person_name($conn, $ps['person_type'], (int) $ps['person_id']);
 $canOpen = $canAssess && !$pending && in_array($ps['status'], ['Declared', 'Not Verified', 'Needs Reassessment', 'Expired', 'Partially Verified'], true);
 $canRecord = $canAssess && !$pending && !in_array($ps['status'], ['Verified', 'Workplace Proven'], true);
-$back = $isEmp ? 'profile.php?user=' . (int) $ps['person_id'] : 'verify.php';
+$back = $isEmp ? 'profile.php?user=' . (int) $ps['person_id'] : 'application.php?id=' . (int) $ps['person_id']; // candidate = recruitment application
 
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
-sb_tabs($conn, $own ? 'profile.php' : 'profiles.php', $ps['skill'] . ' — ' . $person, $sk['category'] . ' · required level ' . SB_LEVELS[(int) $sk['required_level']]);
+sb_tabs($conn, $own ? 'profile.php' : ($isEmp ? 'profiles.php' : 'opportunities.php'), $ps['skill'] . ' — ' . $person, $sk['category'] . ' · required level ' . SB_LEVELS[(int) $sk['required_level']]);
 ?>
-<div class="mb-2"><a href="<?= sb_e($back); ?>" class="small text-decoration-none">← <?= $own ? 'My skills profile' : sb_e($person); ?></a></div>
+<div class="mb-2"><a href="<?= sb_e($back); ?>" class="small text-decoration-none">← <?= $own ? 'My skills profile' : ($isEmp ? sb_e($person) : 'Application of ' . sb_e($person)); ?></a></div>
 <div class="row g-3">
 <div class="col-lg-7">
 <div class="sb-card"><div class="d-flex justify-content-between align-items-start"><h6>Status</h6><?= sb_pill($ps['status']); ?></div>

@@ -8,6 +8,7 @@
  *   assess    record assessments (practical, written, oral, certificate, portfolio, completed work, references)
  *   verify    approve assessments → Verified / Partially Verified / Workplace Proven (also limited by each category's rule)
  *   taxonomy  add, edit, deactivate and reorganise categories and skills
+ *   recruit   publish job opportunities (Customer Portal / Learning Centre), review applications, hire (links to the existing employee)
  *   reports   SkillBank reports (later batches)
  * Nobody may assess or verify their own skills, whatever their permissions.
  */
@@ -31,7 +32,7 @@ function sb_go(string $url, string $type, string $msg): void { header('Location:
 function sb_tabs(mysqli $conn, string $active, string $title, string $sub = ''): void
 {
     $tabs = [['index.php', 'Overview', 'view'], ['profile.php', 'My skills profile', 'view'], ['profiles.php', 'Employee profiles', 'profiles'], ['audit.php', 'Skills audit', 'audit'],
-             ['verify.php', 'Verification Centre', 'assess|verify'], ['skills.php', 'Skills taxonomy', 'view']];
+             ['verify.php', 'Verification Centre', 'assess|verify'], ['opportunities.php', 'Recruitment', 'recruit'], ['skills.php', 'Skills taxonomy', 'view']];
     echo '<style>.sb-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.sb-tabs::-webkit-scrollbar{display:none}
         .sb-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}.sb-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}
         .sb-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}

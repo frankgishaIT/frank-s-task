@@ -120,7 +120,7 @@ function lcp_header(mysqli $conn, array $meta = []): void
     $url = $meta['url'] ?? $base . '/';
     $logoUrl = 'logo.php'; // served from this folder: works on a sub-domain too
     $here = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
-    $nav = [['./', 'Home', ['index.php']], ['courses.php', 'Courses', ['courses.php', 'course.php', 'apply.php']], ['internships.php', 'Internships', ['internships.php']],
+    $nav = [['./', 'Home', ['index.php']], ['courses.php', 'Courses', ['courses.php', 'course.php', 'apply.php']], ['opportunities.php', 'Opportunities', ['opportunities.php', 'internships.php']],
             ['track.php', 'Track application', ['track.php']], ['verify.php', 'Verify certificate', ['verify.php']]];
     ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -217,7 +217,7 @@ function lcp_header(mysqli $conn, array $meta = []): void
         <button class="lc-menu-btn" type="button" aria-expanded="false" aria-controls="lcDrawer" aria-label="Menu" onclick="var d=document.getElementById('lcDrawer'),o=d.classList.toggle('open');this.setAttribute('aria-expanded',o);this.innerHTML=o?<?= lc_e(json_encode(lcp_i('close'))); ?>:<?= lc_e(json_encode(lcp_i('menu'))); ?>;"><?= lcp_i('menu'); ?></button>
     </div>
     <div class="lc-drawer" id="lcDrawer">
-        <?php foreach ([['./', 'Home', 'home', ['index.php']], ['courses.php', 'Courses', 'cap', ['courses.php', 'course.php', 'apply.php']], ['internships.php', 'Internships', 'briefcase', ['internships.php']], ['track.php', 'Track my application', 'search', ['track.php']], ['verify.php', 'Verify a certificate', 'shield', ['verify.php']]] as [$h, $l, $ic, $on]) { ?>
+        <?php foreach ([['./', 'Home', 'home', ['index.php']], ['courses.php', 'Courses', 'cap', ['courses.php', 'course.php', 'apply.php']], ['opportunities.php', 'Opportunities', 'briefcase', ['opportunities.php', 'internships.php']], ['track.php', 'Track my application', 'search', ['track.php']], ['verify.php', 'Verify a certificate', 'shield', ['verify.php']]] as [$h, $l, $ic, $on]) { ?>
         <a href="<?= $h; ?>" class="<?= in_array($here, $on, true) ? 'on' : ''; ?>"><?= lcp_i($ic); ?><?= $l; ?></a><?php } ?>
         <a href="<?= lc_e(lcp_portal_url($conn)); ?>"><?= lcp_i('user'); ?>Customer Portal</a>
         <a href="courses.php?open=1" class="btn btn-light text-primary border-0">Apply for a course</a>
@@ -240,7 +240,7 @@ function lcp_footer(mysqli $conn): void
         <?php if ($wa) { ?><div><a href="https://wa.me/<?= lc_e($wa); ?>" target="_blank" rel="noopener"><?= lcp_i('chat'); ?> WhatsApp</a></div><?php } ?>
         <?php if (lc_setting($conn, 'contact_email')) { ?><div><a href="mailto:<?= lc_e(lc_setting($conn, 'contact_email')); ?>" class="text-break"><?= lcp_i('mail'); ?> <?= lc_e(lc_setting($conn, 'contact_email')); ?></a></div><?php } ?>
         <?php if (lc_setting($conn, 'contact_address')) { ?><div><?= lcp_i('pin'); ?> <?= lc_e(lc_setting($conn, 'contact_address')); ?></div><?php } ?></div>
-    <div class="col-6 col-md-3"><div class="h">Quick links</div><div><a href="courses.php">All courses</a></div><div><a href="internships.php">Internships</a></div><div><a href="verify.php">Verify a certificate</a></div><div><a href="track.php">Track my application</a></div><div><a href="<?= lc_e(lcp_portal_url($conn)); ?>">Customer Portal</a></div></div>
+    <div class="col-6 col-md-3"><div class="h">Quick links</div><div><a href="courses.php">All courses</a></div><div><a href="opportunities.php">Work with us</a></div><div><a href="internships.php">Internships</a></div><div><a href="verify.php">Verify a certificate</a></div><div><a href="track.php">Track my application</a></div><div><a href="<?= lc_e(lcp_portal_url($conn)); ?>">Customer Portal</a></div></div>
 </div><div class="text-center opacity-75 mt-3 pt-3" style="border-top:1px solid rgba(255,255,255,.12);font-size:var(--fs-xs);">© <?= date('Y'); ?> RISE MOTIVE Ltd · Your information is used only to process your application.</div></div></footer>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
 </body></html><?php

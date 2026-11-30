@@ -189,6 +189,75 @@ try {
         [$ok, $msg] = sb_mark_proven($conn, $ps, $me, $txt('note', 500), $file());
         sb_go('ps.php?id=' . (int) $ps['id'], $ok ? 'success' : 'error', $msg);
     }
+    case 'opp_save': {
+        sb_require($conn, 'recruit');
+        require_once __DIR__ . '/../../includes/sb_recruit.php'; sbr_ensure($conn);
+        $id = (int) ($_POST['id'] ?? 0);
+        $cur = $id ? sbr_opp($conn, $id) : null;
+        if ($id && !$cur) { sb_go('opportunities.php', 'error', 'Opportunity not found.'); }
+        $title = $txt('title', 150); $summary = $txt('summary', 300);
+        $type = in_array((string) ($_POST['type'] ?? ''), SBR_TYPES, true) ? $_POST['type'] : 'Other';
+        $date = function (string $k): ?string { $d = (string) ($_POST[$k] ?? ''); return preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : null; };
+        $close = $date('apply_close'); $start = $date('start_date');
+        $publish = !empty($_POST['publish']);
+        if ($title === '' || $summary === '') { sb_go($back, 'error', 'Write the position title and the short description.'); }
+        if ($close && $close < date('Y-m-d') && ($publish || ($cur && in_array($cur['status'], ['Published', 'Paused'], true)))) { sb_go($back, 'error', 'The application deadline is in the past.'); }
+        $show_p = (int) !empty($_POST['show_portal']); $show_l = (int) !empty($_POST['show_learning']);
+        if ($publish && !$show_p && !$show_l) { sb_go($back, 'error', 'Choose where to show it (Customer Portal and/or Learning Centre).'); }
+        $dep = (int) ($_POST['department_id'] ?? 0) ?: null; $br = (int) ($_POST['branch_id'] ?? 0) ?: null; $places = (int) ($_POST['places'] ?? 0) ?: null;
+        $skills = implode(',', array_unique(array_filter(array_map('intval', (array) ($_POST['skill_ids'] ?? [])))));
+        $now = date('Y-m-d H:i:s');
+        $v = [$title, $type, $dep, $br, $summary, $txt('description', 8000), $txt('requirements', 3000), $txt('how_to_apply', 3000), $txt('questions', 3000), $skills, $places, $close, $start, $show_p, $show_l, $now];
+        if ($cur) {
+            $s = mysqli_prepare($conn, 'UPDATE sb_opportunities SET title = ?, type = ?, department_id = ?, branch_id = ?, summary = ?, description = ?, requirements = ?, how_to_apply = ?, questions = ?,
+                skill_ids = ?, places = ?, apply_close = ?, start_date = ?, show_portal = ?, show_learning = ?, updated_at = ? WHERE id = ?');
+            $v[] = $id; mysqli_stmt_bind_param($s, 'ssiissssssissiisi', ...$v);
+        } else {
+            $s = mysqli_prepare($conn, 'INSERT INTO sb_opportunities (title, type, department_id, branch_id, summary, description, requirements, how_to_apply, questions, skill_ids, places, apply_close,
+                start_date, show_portal, show_learning, updated_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $v[] = $me; mysqli_stmt_bind_param($s, 'ssiissssssissiisi', ...$v);
+        }
+        mysqli_stmt_execute($s);
+        $id = $id ?: (int) mysqli_insert_id($conn);
+        sb_log($conn, $me, null, null, null, $cur ? 'Opportunity edited' : 'Opportunity created', $title . ' (' . $type . ')');
+        if ($publish && (!$cur || $cur['status'] === 'Draft')) {
+            mysqli_query($conn, "UPDATE sb_opportunities SET status = 'Published', published_at = '$now' WHERE id = $id");
+            sb_log($conn, $me, null, null, null, 'Opportunity published', $title);
+            sb_go('opportunities.php', 'success', '"' . $title . '" is published' . ($show_p ? ' on the Customer Portal' : '') . ($show_p && $show_l ? ' and' : '') . ($show_l ? ' on the Learning Centre website' : '') . '.');
+        }
+        sb_go('opportunity_edit.php?id=' . $id, 'success', 'Saved.');
+    }
+    case 'opp_status': {
+        sb_require($conn, 'recruit');
+        require_once __DIR__ . '/../../includes/sb_recruit.php'; sbr_ensure($conn);
+        $o = sbr_opp($conn, (int) ($_POST['id'] ?? 0));
+        $to = (string) ($_POST['to'] ?? '');
+        if (!$o || !in_array($to, SBR_OPP_MOVES[$o['status']] ?? [], true)) { sb_go('opportunities.php', 'error', 'This change is not possible.'); }
+        if ($to === 'Published') {
+            if ($o['apply_close'] && $o['apply_close'] < date('Y-m-d')) { sb_go('opportunity_edit.php?id=' . (int) $o['id'], 'error', 'Set a new "apply by" date first: the deadline has passed.'); }
+            if (!(int) $o['show_portal'] && !(int) $o['show_learning']) { sb_go('opportunity_edit.php?id=' . (int) $o['id'], 'error', 'Choose where to show it first.'); }
+        }
+        $now = date('Y-m-d H:i:s');
+        mysqli_query($conn, "UPDATE sb_opportunities SET status = '$to', updated_at = '$now'" . ($to === 'Published' && !$o['published_at'] ? ", published_at = '$now'" : '') . ' WHERE id = ' . (int) $o['id']);
+        sb_log($conn, $me, null, null, null, 'Opportunity ' . strtolower($to), $o['title'] . ' (was ' . $o['status'] . ')');
+        sb_go('opportunities.php', 'success', '"' . $o['title'] . '" is now ' . $to . '.');
+    }
+    case 'app_status': {
+        sb_require($conn, 'recruit');
+        require_once __DIR__ . '/../../includes/sb_recruit.php'; sbr_ensure($conn);
+        $a = sbr_app($conn, (int) ($_POST['id'] ?? 0));
+        if (!$a) { sb_go('applications.php', 'error', 'Application not found.'); }
+        [$ok, $msg] = sbr_set_status($conn, $a, (string) ($_POST['to'] ?? ''), $me, $txt('note', 1500), !empty($_POST['public']));
+        sb_go('application.php?id=' . (int) $a['id'], $ok ? 'success' : 'error', $msg);
+    }
+    case 'app_hire': {
+        sb_require($conn, 'recruit');
+        require_once __DIR__ . '/../../includes/sb_recruit.php'; sbr_ensure($conn);
+        $a = sbr_app($conn, (int) ($_POST['id'] ?? 0));
+        if (!$a) { sb_go('applications.php', 'error', 'Application not found.'); }
+        [$ok, $msg] = sbr_hire($conn, $a, (int) ($_POST['user'] ?? 0), $me, $txt('note', 500));
+        sb_go('application.php?id=' . (int) $a['id'], $ok ? 'success' : 'error', $msg);
+    }
     case 'evidence': {
         $ps = $psOr();
         if (!$isOwn($ps) && !$isStaff()) { sb_go($back, 'error', 'You cannot add evidence to this profile.'); }

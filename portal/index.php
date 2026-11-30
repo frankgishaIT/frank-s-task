@@ -42,6 +42,14 @@ $tiles = [
     <?php } ?>
 </div>
 <style>.p-tile { transition: transform .15s ease, box-shadow .15s ease; } .p-tile:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(16,24,64,.18); color: #fff; }</style>
+<?php /* NEW (RM SkillBank): one slim card, only while RISE MOTIVE is recruiting */ if (!empty($GLOBALS['PORTAL_JOBS'])) {
+    $jobs = []; try { require_once __DIR__ . '/../includes/sb_recruit.php'; $jobs = array_values(array_filter(sbr_open_list($conn, 'portal', 'opportunities.php?id=%d', 'learning.php?tab=internships&post=%d', 3), function ($o) { return $o['kind'] === 'job'; })); } catch (Throwable $e) { } ?>
+<a href="opportunities.php" class="card mb-3 text-decoration-none" style="border:1px solid #CFE0FF;background:linear-gradient(90deg,#F5F8FF,#fff)"><div class="card-body d-flex align-items-center gap-3">
+    <div class="p-card-ico flex-shrink-0 d-flex align-items-center justify-content-center rounded-4" style="width:54px; height:54px; background:#1E2FE0;"><i class="bi bi-briefcase-fill" style="font-size:1.5rem; color:#fff;"></i></div>
+    <div class="min-w-0"><div class="fw-bold" style="color:#0B1A8C;">We're hiring — <?= (int) $GLOBALS['PORTAL_JOBS']; ?> opportunit<?= (int) $GLOBALS['PORTAL_JOBS'] === 1 ? 'y' : 'ies'; ?> at RISE MOTIVE</div>
+        <div class="small text-muted text-truncate"><?= portal_e(implode(' · ', array_map(function ($o) { return $o['title'] . ' (' . $o['type'] . ')'; }, $jobs))); ?></div></div>
+    <span class="ms-auto fw-semibold small text-nowrap" style="color:#1E2FE0;">View &amp; apply <i class="bi bi-chevron-right"></i></span></div></a>
+<?php } ?>
 <a href="#" data-bs-toggle="modal" data-bs-target="#pricesModal" class="card mb-4 text-decoration-none"><div class="card-body d-flex align-items-center gap-3">
     <div class="p-card-ico flex-shrink-0 d-flex align-items-center justify-content-center rounded-4" style="width:54px; height:54px; background:#EEF3FF;"><i class="bi bi-tags-fill" style="font-size:1.6rem; color:#1E2FE0;"></i></div>
     <div><div class="fw-bold" style="color:#0B1A8C;">Tariff Schedule</div><div class="small text-muted">Check the latest prices of all RISE MOTIVE services and products before you buy or request anything.</div></div>

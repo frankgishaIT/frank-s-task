@@ -51,6 +51,7 @@ function access_catalog(): array
         'staff_cards'       => ['Staff Dashboard Cards (carousel)', ['manage', 'approve', 'settings']], // NEW (Task 4)
         'delegations'       => ['Delegations & RM Taskers', ['view', 'create', 'approve', 'taskers', 'finance', 'quality', 'reports', 'settings']], // NEW
         'audit_trail'       => ['Audit Trail (Market Insights, Financial Accounts, Customer First, carousel)', ['view']], // NEW (cross-task)
+        'finance_recon'     => ['Financial Reconciliation & Data Integrity', ['view', 'correct']], // NEW: compare Balance Sheet, funds and accounts; controlled corrections
         'fin_accounts'      => ['Financial Accounts', ['view', 'manage', 'transfer', 'adjust', 'reconcile', 'approve', 'identifiers']],
         'portal'            => ['RM Customer Portal (staff side)', ['view', 'edit', 'manage']],
         'forecasting'       => ['RM Business Forecasting', ['view', 'reports', 'manage']],
@@ -106,6 +107,7 @@ const ACCESS_NEW_DEFAULTS = [
     // NEW: RM Customer First (every employee records customer requests; managers monitor all of them)
     'customer_first.record' => ['admin', 'manager', 'employee'], 'customer_first.manage' => ['admin', 'manager'],
     // NEW: Staff Dashboard Cards — everyone sees the carousel; these are for managing it.
+    'finance_recon.view' => ['admin'], 'finance_recon.correct' => ['admin'], // NEW: financial corrections are Admin-only by default
     'audit_trail.view' => ['admin', 'manager'], // NEW: each line is still shown only to those who may see its module
     // NEW: Delegations — staff delegate and compare; managers approve; admins manage Taskers, rates and settings; finance records payments.
     'delegations.view' => ['admin', 'manager', 'employee'], 'delegations.create' => ['admin', 'manager', 'employee'], 'delegations.approve' => ['admin', 'manager'],
@@ -366,6 +368,7 @@ function access_page_permission(string $script): ?string
     // NEW (Task 10): SMS Management. Template / log / usage pages need sms.view; each page checks sms.templates, sms.essential, sms.test itself.
     if ($module === 'sms' && in_array($f, ['index', 'template', 'log', 'usage', 'settings'], true)) { return $f === 'settings' ? 'sms.templates' : 'sms.view'; }
     if ($module === 'audit_trail') { return 'audit_trail.view'; } // NEW
+    if ($module === 'finance_recon') { return 'finance_recon.view'; } // NEW: corrections check finance_recon.correct inside
     if ($module === 'delegations') { return '*'; } // NEW: each Delegations page checks its own permission
     if ($module === 'staff_cards') { return '*'; } // NEW: the carousel feed is for everyone; each management page checks its own permission
     if ($module === 'customer_first') { return '*'; } // NEW: every Customer First page checks its own permission

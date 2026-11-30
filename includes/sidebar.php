@@ -257,6 +257,12 @@ if ($rmCompactUi) { ?>
         <i class="bi bi-journal-check"></i> Audit Trail
     </a>
     <?php } ?>
+    <!-- NEW: Financial Reconciliation (Balance Sheet, funds and accounts compared record by record) -->
+    <?php if (access_can('finance_recon.view', $conn)) { ?>
+    <a href="../finance_recon/index.php" class="<?= navActive('/finance_recon/', $currentPath) ?>">
+        <i class="bi bi-clipboard2-check"></i> Financial Reconciliation
+    </a>
+    <?php } ?>
     <!-- NEW: RM Market Insights (customer requests, demand analysis, new product discovery) -->
     <?php require_once __DIR__ . '/access_control.php'; if (access_can('market.view', $conn)) { ?>
     <a href="../market/index.php" class="<?= navActive('/market/', $currentPath) ?>">

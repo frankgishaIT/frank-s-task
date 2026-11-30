@@ -151,7 +151,7 @@ function capital_loan_summary(mysqli $conn): array {
     $inFund = mysqli_fetch_assoc(mysqli_query($conn, "SELECT
             COALESCE(SUM(CASE WHEN m.direction = 'IN' THEN m.amount ELSE -m.amount END), 0) AS v
         FROM fund_movements m JOIN funds f ON f.id = m.fund_id AND f.code = 'CAPITAL'
-        WHERE m.ref_type = 'loan'"));
+        WHERE BINARY m.ref_type = 'loan'"));
 
     // Manual "Business Loan" entries still active (not deleted or corrected away).
     $manual = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS n, COALESCE(SUM(m.amount), 0) AS v
@@ -171,7 +171,7 @@ function capital_loan_summary(mysqli $conn): array {
     $details = mysqli_fetch_all(mysqli_query($conn, "SELECT l.id, l.lender, l.loan_type, l.loan_amount, l.loan_start_date, l.status,
             l.outstanding_balance,
             COALESCE((SELECT SUM(CASE WHEN m.direction = 'IN' THEN m.amount ELSE -m.amount END)
-                      FROM fund_movements m WHERE m.ref_type = 'loan' AND m.ref_id = l.id), 0) AS in_fund
+                      FROM fund_movements m WHERE BINARY m.ref_type = 'loan' AND m.ref_id = l.id), 0) AS in_fund
         FROM loans l WHERE l.status <> 'Cancelled' ORDER BY l.loan_start_date, l.id"), MYSQLI_ASSOC);
 
     $expected = 0.0; $expectedInFund = 0.0; $beforeCount = 0; $beforeAmount = 0.0; $missingCount = 0;

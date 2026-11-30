@@ -104,7 +104,7 @@ $incomeUnallocated = round($incomeCash - $incomeAllocated, 2);
 // e) Loans received through the Loans module that never went into the Capital Fund.
 $loansIn = $pos['cash_parts']['loans_in'] ?? 0.0;
 $loansInFund = $q("SELECT COALESCE(SUM($signed), 0) FROM fund_movements m JOIN funds f ON f.id = m.fund_id AND f.code = 'CAPITAL'
-    WHERE m.ref_type = 'loan' AND m.ref_id IN (SELECT l.id FROM loans l JOIN transactions t ON t.id = l.received_transaction_id
+    WHERE BINARY m.ref_type = 'loan' AND m.ref_id IN (SELECT l.id FROM loans l JOIN transactions t ON t.id = l.received_transaction_id
                                                WHERE t.status = 'approved' AND t.category = 'Loan Received')");
 $loansOutside = round($loansIn - $loansInFund - $q("SELECT COALESCE(SUM($signed), 0) FROM fund_movements m WHERE m.ref_type = 'LOAN_TX'"), 2);
 // f) Money paid out WITHOUT a fund (e.g. expenses recorded before the funds existed): lowers the cash, not the funds.

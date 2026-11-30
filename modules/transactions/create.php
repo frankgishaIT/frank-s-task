@@ -68,6 +68,16 @@ if (isset($_POST['save'])) {
         $error = 'Please choose the Expense Category.';
     } elseif ($type === 'Expense' && !category_is_valid($conn, 'expense', $expenseCategory)) {
         $error = 'Please choose an Expense Category from the list.';
+    } elseif (empty($_POST['not_duplicate']) && ($dupRow = (function () use ($conn, $type, $category, $amount, $transactionDate) {
+        // NEW (Financial Reconciliation): the same type, category, amount and date already recorded (approved or pending) = possible duplicate.
+        $d = mysqli_prepare($conn, "SELECT id, description, status FROM transactions WHERE transaction_type = ? AND category = ? AND amount = ? AND transaction_date = ? AND status IN ('approved', 'pending') ORDER BY id DESC LIMIT 1");
+        mysqli_stmt_bind_param($d, 'ssds', $type, $category, $amount, $transactionDate);
+        mysqli_stmt_execute($d);
+        return mysqli_fetch_assoc(mysqli_stmt_get_result($d)) ?: null;
+    })())) {
+        $dupFound = true;
+        $error = 'Possible duplicate: TX-' . str_pad((string) $dupRow['id'], 6, '0', STR_PAD_LEFT) . ' (' . $dupRow['status'] . ') already records ' . strtolower($type) . ' of RWF ' . number_format((float) $amount, 2) . ' in ' . $category . ' on this date'
+            . ($dupRow['description'] ? ' ("' . mb_substr($dupRow['description'], 0, 80) . '")' : '') . '. Nothing was saved. If this is a different payment, tick "This is not a duplicate" and save again.';
     } else {
         if ($type === 'Income') { $fundId = null; $expenseCategory = null; }
         if ($expenseCategory === '') { $expenseCategory = null; }
@@ -275,6 +285,7 @@ $modal_subtitle = $isAdmin ? 'Record a new income or expense entry.' : 'Submit a
                     <textarea name="description" class="form-control rm-input" rows="4" style="height:auto;"><?= htmlspecialchars($description ?? '', ENT_QUOTES, 'UTF-8'); ?></textarea>
                 </div>
 
+                <?php if (!empty($dupFound)) { ?><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="not_duplicate" value="1" id="notDup"><label class="form-check-label small" for="notDup">This is not a duplicate: it is a different payment (NEW: duplicate check)</label></div><?php } ?>
                 <div class="d-grid gap-2 d-md-flex justify-content-end mt-4">
                     <button type="submit" name="save" class="rm-btn rm-btn-primary">
                         <i class="bi bi-check-circle-fill me-2"></i><?= $isAdmin ? 'Save Transaction' : 'Submit for Approval'; ?>

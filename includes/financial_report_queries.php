@@ -368,14 +368,17 @@ function fin_position(mysqli $conn, string $asOf): array
         FROM fund_movements m JOIN funds f ON f.id = m.fund_id AND f.code = 'CAPITAL'
         WHERE DATE(m.created_at) <= ?
           AND (m.ref_type = 'LOAN_TX'
-               OR (m.ref_type = 'loan' AND m.ref_id IN (SELECT l.id FROM loans l JOIN transactions t ON t.id = l.received_transaction_id
+               OR (BINARY m.ref_type = 'loan' AND m.ref_id IN (SELECT l.id FROM loans l JOIN transactions t ON t.id = l.received_transaction_id
                                                          WHERE t.status = 'approved' AND t.category = 'Loan Received')))", 's', [$asOf]);
+    // FIXED (Financial Reconciliation, root cause A): BINARY above. MySQL compares text without case, so the query
+    // also matched the loan REPAYMENTS paid from the Capital Fund (ref 'LOAN') and added them back to cash.
     // CHANGED: the cost of goods returned to the Capital Fund by paid sales (SALE_COST) is not new money:
     // the sale's cash is already counted above, so it is left out here.
+    // FIXED (root cause B): transfers between funds (FUND_TRANSFER) move money already counted: not capital put in or taken out.
     $capitalIn = fin_value($conn, "SELECT COALESCE(SUM($signed), 0) $capitalBase AND $cat = 'contrib'
-        AND (m.ref_type IS NULL OR m.ref_type <> 'SALE_COST')", 's', [$asOf]);
+        AND (m.ref_type IS NULL OR m.ref_type NOT IN ('SALE_COST', 'FUND_TRANSFER'))", 's', [$asOf]);
     $loanIn = fin_value($conn, "SELECT COALESCE(SUM($signed), 0) $capitalBase AND $cat = 'contrib'
-        AND (m.ref_type IN ('loan', 'LOAN_TX') OR m.source_type = 'Business Loan')", 's', [$asOf]);
+        AND (BINARY m.ref_type IN ('loan', 'LOAN_TX') OR m.source_type = 'Business Loan')", 's', [$asOf]);
     $refundIn = fin_value($conn, "SELECT COALESCE(SUM($signed), 0) $capitalBase AND $cat = 'contrib' AND m.ref_type = 'ASSET_REFUND'", 's', [$asOf]);
     $assetSaleIn = fin_value($conn, "SELECT COALESCE(SUM($signed), 0) $capitalBase AND $cat = 'contrib' AND m.ref_type = 'ASSET_SALE'", 's', [$asOf]);
     $paidOut = fin_value($conn, "SELECT COALESCE(SUM(amount), 0) FROM transactions
@@ -496,7 +499,7 @@ function fin_report_build(mysqli $conn, string $type, array $req): array
         }
         $report['filters'][] = ['As of', date('d M Y', strtotime($asOf))];
         $pos = fin_position($conn, $asOf);
-        return $type === 'balance' ? fin_report_balance($report, $pos) : fin_report_position($conn, $report, $pos);
+        return $type === 'balance' ? fin_report_balance($report, $pos, $conn) : fin_report_position($conn, $report, $pos);
     }
 
     $period = report_period_from_request($req);
@@ -590,7 +593,7 @@ function fin_report_pnl(mysqli $conn, array $report, string $s, string $e): arra
 /* ---------------------------------------------------------------------------------------- */
 // 2. Balance Sheet
 
-function fin_report_balance(array $report, array $p): array
+function fin_report_balance(array $report, array $p, ?mysqli $conn = null): array
 {
     $L = function ($sec, $item, $amount) { return ['section' => $sec, 'item' => $item, 'amount' => $amount]; };
     $rows = [
@@ -638,6 +641,19 @@ function fin_report_balance(array $report, array $p): array
         ['Cash: Paid Out', report_money($p['cash_parts']['paid_out'])],
     ];
     $report['notes'][] = 'Total assets always equal liabilities + equity. "Opening balances & reconciling items" holds what existed before the system recorded it (opening stock, assets and loans taken before the system, cash on hand at the start) and the estimated service cost rule. If Cash is negative, record the business\'s starting cash once with Add Capital (source: Initial Share Capital or Owner Funding).';
+    // NEW (Financial Reconciliation): today's cash compared with the money in the funds and the Financial Accounts.
+    if ($p['as_of'] >= date('Y-m-d') && is_file(__DIR__ . '/recon_helpers.php')) {
+        try {
+            require_once __DIR__ . '/recon_helpers.php';
+            $fr = fr_reconcile($conn ?? $GLOBALS['conn']);
+            $errs = array_filter($fr['items'], function ($i) { return $i['kind'] === 'error'; });
+            $report['footer_summary'][] = ['Money in the funds', report_money($fr['ledger_cash'])];
+            if ($fr['accounts']['exists']) { $report['footer_summary'][] = ['Money in Financial Accounts', report_money($fr['accounts']['total'])]; }
+            $report['notes'][] = 'Reconciliation: cash per the records ' . report_money($p['cash']) . ' vs money in the funds ' . report_money($fr['ledger_cash'])
+                . ($fr['accounts']['exists'] ? ' and in the Financial Accounts ' . report_money($fr['accounts']['total']) : '') . '. '
+                . ($errs ? count($errs) . ' record(s) still to correct (' . report_money(array_sum(array_column($errs, 'diff'))) . '): see Financial Reconciliation.' : 'Every remaining difference is explained (part-payments and the service cost rule).');
+        } catch (Throwable $e) { error_log('fin_report_balance reconciliation: ' . $e->getMessage()); }
+    }
     if ($p['as_of'] < date('Y-m-d')) {
         $report['notes'][] = 'For a past date, customer credit and purchase orders are shown as they stand today for invoices and orders dated on or before that date.';
     }

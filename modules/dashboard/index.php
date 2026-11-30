@@ -159,6 +159,8 @@ $activityFeed = array_slice($activityFeed, 0, 6);
 try { require_once '../../includes/sdc_helpers.php'; sdc_carousel($conn); } catch (Throwable $e) { error_log('staff carousel: ' . $e->getMessage()); }
 // NEW (Delegations): follow-ups when an RM Tasker has not answered, deadline reminders, missed-deadline alerts (every 10 min at most).
 try { if (is_file(__DIR__ . '/../../includes/dl_workflow.php')) { require_once __DIR__ . '/../../includes/dl_workflow.php'; dl_monitor($conn); } } catch (Throwable $e) { error_log('dl_monitor: ' . $e->getMessage()); }
+// NEW (Financial Reconciliation): once a day, compare the Balance Sheet, the funds and the accounts; alert on a discrepancy.
+try { if (is_file(__DIR__ . '/../../includes/recon_helpers.php')) { require_once __DIR__ . '/../../includes/recon_helpers.php'; fr_daily_check($conn); } } catch (Throwable $e) { error_log('fr_daily_check: ' . $e->getMessage()); }
 ?>
 
 <div class="row g-3 mb-4">

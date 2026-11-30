@@ -89,7 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <a href="ledger.php?id=<?= (int) $id; ?>" class="small">details</a></p>
             <?php } ?>
             <p class="mb-3"><strong>Total Balance Due:</strong> RWF <?= number_format($balance, 2); ?></p>
-            <?php if ($chargesOut > 0.009) { ?><p class="small text-muted">A payment pays the overdue charges first, then the invoice amount.</p><?php } ?>
+            <?php require_once __DIR__ . '/../../includes/installment_helpers.php'; $instRows = inst_schedule($conn, (int) $id); if ($instRows) { // NEW (Installments) ?>
+            <div class="mb-3"><div class="small fw-semibold mb-1">Installments (the payment goes to the oldest open installment first: its charges, then its amount)</div><?= inst_table_html($instRows); ?></div>
+            <?php } elseif ($chargesOut > 0.009) { ?><p class="small text-muted">A payment pays the overdue charges first, then the invoice amount.</p><?php } ?>
 
             <?php if ($canPay && $deadlineTs) { ?>
                 <!-- NEW (72-hour rule) -->

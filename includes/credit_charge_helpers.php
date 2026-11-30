@@ -86,6 +86,9 @@ function credit_accrue(mysqli $conn, int $saleId, ?int $userId = null): float
             if (!$on || $on[0] !== '1') { return 0.0; }
         }
     } catch (Throwable $e) { /* Learning Centre not installed */ }
+    // NEW (Installments): a sale with an installment agreement is charged per installment, each from its own due date.
+    require_once __DIR__ . '/installment_helpers.php';
+    if (inst_has_plan($conn, $saleId)) { return inst_accrue($conn, $sale, $userId); }
     $due = mysqli_fetch_row(mysqli_query($conn, "SELECT GREATEST(0, FLOOR(TIMESTAMPDIFF(SECOND, '"
         . mysqli_real_escape_string($conn, $sale['payment_deadline']) . "', NOW()) / 86400))"))[0];
     $due = (int) $due;
@@ -120,6 +123,14 @@ function credit_accrue_all(mysqli $conn): array
 {
     $ids = mysqli_fetch_all(mysqli_query($conn, "SELECT id FROM sales
         WHERE status IN ('Credit', 'Partially Paid') AND payment_deadline IS NOT NULL AND payment_deadline < NOW()"), MYSQLI_ASSOC);
+    // NEW (Installments): an installment sale is due before its final date as soon as ONE installment is overdue.
+    try {
+        $seen = array_flip(array_column($ids, 'id'));
+        foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT DISTINCT i.sale_id id FROM sale_installments i JOIN sales s ON s.id = i.sale_id
+            WHERE s.status IN ('Credit', 'Partially Paid') AND i.due_date < CURDATE() AND i.amount - i.paid_principal + i.charges_accrued - i.charges_paid > 0.009"), MYSQLI_ASSOC) as $r) {
+            if (!isset($seen[$r['id']])) { $ids[] = $r; }
+        }
+    } catch (Throwable $e) { /* installments not set up yet */ }
     $invoices = 0; $total = 0.0;
     foreach ($ids as $r) {
         mysqli_begin_transaction($conn);
@@ -159,10 +170,17 @@ function credit_apply_payment(mysqli $conn, array $sale, float $amount, int $pay
     $chargesOut = round((float) $sale['charges_accrued'] - (float) $sale['charges_paid'], 2);
     $toCharges = round(min($amount, max(0, $chargesOut)), 2);
     $toPrincipal = round($amount - $toCharges, 2);
+    // NEW (Installments): the payment goes to the oldest open installment first (its charges, then its amount).
+    require_once __DIR__ . '/installment_helpers.php';
+    $instDetail = '';
+    if (inst_has_plan($conn, (int) $sale['id'])) {
+        $split = inst_allocate($conn, (int) $sale['id'], $amount);
+        $toCharges = $split['to_charges']; $toPrincipal = $split['to_principal']; $instDetail = ' (' . $split['detail'] . ')';
+    }
 
     if ($toCharges > 0) {
         $sale['charges_paid'] = round((float) $sale['charges_paid'] + $toCharges, 2);
-        credit_ledger_add($conn, $sale, 'PAYMENT_CHARGE', $toCharges, null, null, $paymentId, 'Payment applied to overdue charges', $userId);
+        credit_ledger_add($conn, $sale, 'PAYMENT_CHARGE', $toCharges, null, null, $paymentId, mb_substr('Payment applied to overdue charges' . $instDetail, 0, 255), $userId);
 
         $desc = 'Overdue charges paid on invoice RM' . str_pad((string) $sale['id'], 6, '0', STR_PAD_LEFT);
         $tx = mysqli_prepare($conn, "INSERT INTO transactions (category, transaction_type, amount, transaction_date, description, recorded_by, status, is_automatic)
@@ -174,7 +192,7 @@ function credit_apply_payment(mysqli $conn, array $sale, float $amount, int $pay
     }
     if ($toPrincipal > 0) {
         $sale['amount_paid'] = round((float) $sale['amount_paid'] + $toPrincipal, 2);
-        credit_ledger_add($conn, $sale, 'PAYMENT_PRINCIPAL', $toPrincipal, null, null, $paymentId, 'Payment applied to the invoice amount', $userId);
+        credit_ledger_add($conn, $sale, 'PAYMENT_PRINCIPAL', $toPrincipal, null, null, $paymentId, mb_substr('Payment applied to the invoice amount' . $instDetail, 0, 255), $userId);
     }
 
     $principalOut = round((float) $sale['total_amount'] - (float) $sale['amount_paid'], 2);
@@ -203,6 +221,8 @@ function credit_waive(mysqli $conn, int $saleId, ?float $amount, string $reason,
     if ($w <= 0.009) { return 0.0; }
     $sale['charges_accrued'] = round((float) $sale['charges_accrued'] - $w, 2);
     credit_ledger_add($conn, $sale, 'WAIVER', $w, null, null, null, $reason, $userId);
+    require_once __DIR__ . '/installment_helpers.php'; // NEW (Installments): the waiver is taken off the installments' charges too
+    if (inst_has_plan($conn, $saleId)) { inst_waive($conn, $saleId, $w); }
     $u = mysqli_prepare($conn, 'UPDATE sales SET charges_accrued = ? WHERE id = ?');
     $acc = (float) $sale['charges_accrued'];
     mysqli_stmt_bind_param($u, 'di', $acc, $saleId);

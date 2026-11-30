@@ -21,6 +21,7 @@ $query   = http_build_query(array_filter([
 ], function ($v) { return $v !== ''; }));
 
 include '../../includes/header.php'; include '../../includes/sidebar.php';
+include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">

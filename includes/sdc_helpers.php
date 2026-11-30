@@ -343,7 +343,8 @@ function sdc_card_html(mysqli $conn, array $it, string $base, bool $showPhotos =
     $p = $it['p'];
     $img = sdc_media_url($c['image_ref'] ?? null, $base);
     if ($it['cat'] === 'employee' && !$img && $showPhotos && (int) ($c['show_photo'] ?? 1) && !empty($it['u']['photo'])) { $img = sdc_photo_url($it['u']['photo'], $base); }
-    $chips = '<span class="sdc-cat" style="color:' . $col . '"><i class="bi ' . $icon . '"></i> ' . $e($catName) . '</span>';
+    // CHANGED (design): one brand style for every category (RISE MOTIVE blue & white) instead of a colour per category.
+    $chips = '<span class="sdc-cat"><i class="bi ' . $icon . '"></i> ' . $e($catName) . '</span>';
     if (($it['label'] ?? '') === 'Featured') { $chips .= '<span class="sdc-chip sdc-feat">Featured</span>'; }
     if (in_array('demand', $it['flags'], true)) { $chips .= '<span class="sdc-chip sdc-new">New · requested by customers</span>'; }
     if (in_array('season', $it['flags'], true)) { $chips .= '<span class="sdc-chip">In season</span>'; }
@@ -404,7 +405,7 @@ function sdc_card_html(mysqli $conn, array $it, string $base, bool $showPhotos =
             $sub = $e($c['title'] ?: 'Best Employee of the Month') . ' &middot; ' . $e(date('F Y', strtotime(($c['month'] ?: date('Y-m')) . '-01'))) . (!empty($u['department']) ? ' &middot; ' . $e($u['department']) : '');
             $big = '<div class="sdc-text">' . nl2br($e($c['body'])) . '</div>';
             if (in_array('kpi', $it['flags'], true)) { $rows[] = '<div class="sdc-row text-muted small">Chosen from approved KPI results.</div>'; }
-            if ((int) ($_SESSION['user_id'] ?? 0) === (int) $u['id']) { $rows[] = '<div class="sdc-row" style="color:#C27803;font-weight:600">Congratulations, this is you!</div>'; }
+            if ((int) ($_SESSION['user_id'] ?? 0) === (int) $u['id']) { $rows[] = '<div class="sdc-row sdc-congrats"><i class="bi bi-stars"></i> Congratulations, this is you!</div>'; }
             break;
         case 'announcement':
             $title = $c['title'];
@@ -417,42 +418,53 @@ function sdc_card_html(mysqli $conn, array $it, string $base, bool $showPhotos =
     }
     if (in_array('out', $it['flags'], true) && $it['cat'] !== 'product') { $chips .= '<span class="sdc-chip sdc-out">Out of stock</span>'; }
     $media = $img ? '<img src="' . $e($img) . '" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'sdc-ph\');this.remove()">' : '';
-    return '<div class="sdc-card" data-key="' . $e($it['key']) . '"><div class="sdc-media' . ($img ? '' : ' sdc-ph') . ($it['cat'] === 'employee' ? ' sdc-round' : '') . '" style="--c:' . $col . '"><i class="bi ' . $icon . '"></i>' . $media . '</div>'
+    return '<div class="sdc-card sdc-k-' . $e($it['cat']) . '" data-key="' . $e($it['key']) . '"><div class="sdc-media' . ($img ? '' : ' sdc-ph') . ($it['cat'] === 'employee' ? ' sdc-round' : '') . '"><i class="bi ' . $icon . '"></i>' . $media . '</div>'
         . '<div class="sdc-body"><div class="sdc-chips">' . $chips . '</div><div class="sdc-title">' . $e($title) . '</div>' . ($sub ? '<div class="sdc-sub">' . $sub . '</div>' : '') . $big . implode('', $rows) . '</div></div>';
 }
 
 function sdc_css(): string
 {
+    // CHANGED (design, spec "Dashboard Design Improvements – Rotation Cards"): RISE MOTIVE blue (#1E2FE0 / navy #0B1A8C)
+    // and white as the primary colours; green only for positive states (in stock, congratulations); red only for
+    // out-of-stock / urgent. Clearer hierarchy (category → title → key facts → details), more breathing room, larger
+    // touch targets, and a thin progress bar showing when the next card comes. Content and rotation are unchanged.
     return '<style>
-.sdc{position:relative;background:#fff;border:1px solid #EEF1F8;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04);margin-bottom:16px;overflow:hidden}
-.sdc-stage{position:relative;min-height:168px}
+.sdc{position:relative;background:#fff;border:1px solid #E3E8F7;border-radius:16px;box-shadow:0 2px 10px rgba(11,26,140,.06);margin-bottom:18px;overflow:hidden}
+.sdc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#1E2FE0,#0B1A8C)}
+.sdc-stage{position:relative;min-height:176px}
 .sdc-slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .6s ease,visibility .6s}
 .sdc-slide.on{position:relative;opacity:1;visibility:visible}
-.sdc-card{display:flex;gap:14px;padding:14px 16px 10px;align-items:flex-start}
-.sdc-media{position:relative;flex:0 0 112px;width:112px;height:112px;border-radius:12px;overflow:hidden;background:#F3F5FB;display:flex;align-items:center;justify-content:center}
-.sdc-media>i{display:none;font-size:34px;color:var(--c)}
-.sdc-media.sdc-ph{background:linear-gradient(135deg,#F3F5FB,#E8EDFD)}.sdc-media.sdc-ph>i{display:block;opacity:.8}
+.sdc-card{display:flex;gap:18px;padding:18px 20px 12px 24px;align-items:flex-start}
+.sdc-media{position:relative;flex:0 0 120px;width:120px;height:120px;border-radius:14px;overflow:hidden;background:#EEF1FD;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(30,47,224,.08)}
+.sdc-media>i{display:none;font-size:38px;color:#fff}
+.sdc-media.sdc-ph{background:linear-gradient(135deg,#1E2FE0,#0B1A8C)}.sdc-media.sdc-ph>i{display:block}
 .sdc-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.sdc-media.sdc-round{border-radius:50%}
+.sdc-media.sdc-round{border-radius:50%;box-shadow:0 0 0 3px #fff,0 0 0 5px #1E2FE0}
 .sdc-body{min-width:0;flex:1}
-.sdc-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:2px}
-.sdc-cat{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
-.sdc-chip{font-size:10.5px;font-weight:600;padding:1px 8px;border-radius:20px;background:#F1F2F6;color:#4B5263}
-.sdc-feat{background:#FFF4D6;color:#8A5A00}.sdc-new{background:#E8EDFD;color:#1E2FE0}.sdc-ok{background:#E1F7EE;color:#0B7A50}.sdc-low{background:#FFF1E0;color:#A04D00}.sdc-out{background:#FCEAEA;color:#B42318}
-.sdc-title{font-size:15.5px;font-weight:700;color:#1E2333;line-height:1.25}
-.sdc-sub{font-size:12.5px;color:#6B7280;margin:2px 0 4px}
-.sdc-price{font-weight:700;color:#1E2333}
-.sdc-quote{font-size:16px;font-weight:600;color:#0B1A8C;line-height:1.35;margin-top:4px}
-.sdc-text{font-size:13px;color:#1E2333;margin:2px 0 4px}
-.sdc-row{font-size:12.5px;color:#374151;margin:1px 0}.sdc-row b{color:#1E2333;font-weight:600}
-.sdc-nav{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:0 12px 8px}
-.sdc-nav button{border:1px solid #E4E7EF;background:#fff;border-radius:8px;width:26px;height:24px;font-size:12px;line-height:1;color:#4B5263;padding:0}
-.sdc-nav button:hover{border-color:#1E2FE0;color:#1E2FE0}
-.sdc-dots{display:flex;gap:4px;margin-right:auto;padding-left:4px;flex-wrap:wrap}
-.sdc-dots span{width:6px;height:6px;border-radius:50%;background:#D5DAE6}.sdc-dots span.on{background:#1E2FE0}
-.sdc-count{font-size:11px;color:#8A90A3}
-@media (max-width:576px){.sdc-card{gap:10px;padding:12px 12px 8px}.sdc-media{flex-basis:64px;width:64px;height:64px}.sdc-media>i{font-size:24px}.sdc-title{font-size:14.5px}.sdc-quote{font-size:14.5px}}
-@media (prefers-reduced-motion:reduce){.sdc-slide{transition:none}}
+.sdc-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.sdc-cat{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#fff;background:#1E2FE0;padding:3px 10px;border-radius:20px}
+.sdc-chip{font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px;background:#F2F4FA;color:#3D4560;border:1px solid #E3E8F7}
+.sdc-feat{background:#fff;color:#1E2FE0;border-color:#1E2FE0}.sdc-new{background:#EEF1FD;color:#1E2FE0;border-color:#D5DCFB}
+.sdc-ok{background:#E7F7EF;color:#0A6B43;border-color:#BFE8D3}.sdc-low{background:#FFF6E5;color:#7A4E00;border-color:#F5DFA6}.sdc-out{background:#FDECEC;color:#B42318;border-color:#F6C9C9}
+.sdc-title{font-size:18px;font-weight:700;color:#0B1A8C;line-height:1.25;letter-spacing:-.01em}
+.sdc-sub{font-size:13px;color:#5B6275;margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sdc-price{font-weight:700;color:#0B1A8C;background:#EEF1FD;padding:1px 8px;border-radius:6px}
+.sdc-quote{font-size:17px;font-weight:600;color:#0B1A8C;line-height:1.4;margin-top:6px;padding-left:12px;border-left:3px solid #1E2FE0}
+.sdc-text{font-size:13.5px;color:#1E2333;line-height:1.5;margin:2px 0 6px}
+.sdc-row{font-size:13px;color:#3D4560;margin:3px 0;line-height:1.45}.sdc-row b{color:#0B1A8C;font-weight:600}
+.sdc-row a{color:#1E2FE0;font-weight:600}
+.sdc-congrats{color:#0A6B43;font-weight:700;background:#E7F7EF;display:inline-block;padding:3px 10px;border-radius:8px}
+.sdc-nav{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:4px 16px 12px 24px}
+.sdc-nav button{border:1px solid #D5DCFB;background:#fff;border-radius:10px;width:32px;height:30px;font-size:13px;line-height:1;color:#1E2FE0;padding:0;transition:background .15s,color .15s}
+.sdc-nav button:hover,.sdc-nav button:focus-visible{background:#1E2FE0;color:#fff;border-color:#1E2FE0;outline:none}
+.sdc-dots{display:flex;gap:5px;margin-right:auto;flex-wrap:wrap}
+.sdc-dots span{width:7px;height:7px;border-radius:50%;background:#D5DCFB;transition:width .2s}.sdc-dots span.on{background:#1E2FE0;width:18px;border-radius:4px}
+.sdc-count{font-size:11.5px;color:#5B6275;font-weight:600;margin-right:4px}
+.sdc-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:#EEF1FD}.sdc-progress>span{display:block;height:100%;width:0;background:#1E2FE0}
+.sdc-progress>span.run{animation:sdcbar var(--sec,120s) linear forwards}.sdc.paused .sdc-progress>span{animation-play-state:paused}
+@keyframes sdcbar{from{width:0}to{width:100%}}
+@media (max-width:576px){.sdc-card{gap:12px;padding:14px 14px 8px 18px}.sdc-media{flex-basis:72px;width:72px;height:72px;border-radius:12px}.sdc-media>i{font-size:26px}.sdc-title{font-size:16px}.sdc-quote{font-size:15px}.sdc-nav{padding:2px 12px 10px 18px}}
+@media (prefers-reduced-motion:reduce){.sdc-slide{transition:none}.sdc-progress{display:none}}
 </style>';
 }
 
@@ -489,6 +501,7 @@ function sdc_carousel(mysqli $conn): void
         <button type="button" data-a="prev" aria-label="Previous"><i class="bi bi-chevron-left"></i></button>
         <button type="button" data-a="pause" aria-label="Pause"><i class="bi bi-pause"></i></button>
         <button type="button" data-a="next" aria-label="Next"><i class="bi bi-chevron-right"></i></button></div>
+    <div class="sdc-progress" aria-hidden="true"><span></span></div><!-- NEW (design): time until the next card -->
 </div>
 <script>
 (function () {
@@ -503,7 +516,13 @@ function sdc_carousel(mysqli $conn): void
         count.textContent = (i + 1) + ' / ' + s.length;
         if (s[i]) { logShown(s[i].dataset.key); }
     }
-    function restart() { clearTimeout(timer); if (!paused) { timer = setTimeout(function () { go(1); }, sec * 1000); } }
+    var bar = box.querySelector('.sdc-progress > span');
+    function restart() {
+        clearTimeout(timer);
+        if (bar) { bar.classList.remove('run'); void bar.offsetWidth; box.style.setProperty('--sec', sec + 's'); if (!paused) { bar.classList.add('run'); } } // NEW (design): progress bar
+        box.classList.toggle('paused', paused);
+        if (!paused) { timer = setTimeout(function () { go(1); }, sec * 1000); }
+    }
     function refresh() {
         if (loading) { return; } loading = true;
         fetch(feed, {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {

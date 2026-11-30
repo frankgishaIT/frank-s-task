@@ -43,6 +43,7 @@ if (isset($_POST['save'])) {
 
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
+include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 
 $modal_icon = 'bi-send-check-fill';
 $modal_title = 'Submit Task';

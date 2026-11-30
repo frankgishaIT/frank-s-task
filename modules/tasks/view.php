@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../includes/branch_helpers.php'; br_guard_record($co
 $statement = mysqli_prepare($conn, 'SELECT tasks.*, projects.project_name, users.names AS assignee_name, reviewer.names AS reviewer_name FROM tasks INNER JOIN projects ON tasks.project_id = projects.id LEFT JOIN users ON tasks.assigned_to = users.id LEFT JOIN users reviewer ON tasks.reviewed_by = reviewer.id WHERE tasks.id = ?');
 mysqli_stmt_bind_param($statement, 'i', $id); mysqli_stmt_execute($statement); $task = mysqli_fetch_assoc(mysqli_stmt_get_result($statement)); if (!$task) { header('Location: index.php?success=Task not found.'); exit; }
 include '../../includes/header.php'; include '../../includes/sidebar.php';
+include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 ?>
 <div class="card shadow border-0">
     <div class="card-header bg-white"><h3 class="mb-0">Task Details</h3></div>

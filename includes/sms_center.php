@@ -61,6 +61,11 @@ function sms_catalog(): array
         'SALE_CREDIT' => ['name' => 'Invoice: sale on credit', 'module' => 'Sales', 'trigger' => 'A sale is given on credit (also Learning Centre fee invoices)', 'to' => ['customer'], 'kind' => 'transactional',
             'vars' => $cust + $sale, 'rules' => ['dedupe' => 'once', 'interval' => 0], 'targets' => ['branch', 'customer_group'], 'legacy' => 'SALE_CREATED',
             'default' => "Kuri {customer_name}, Invoice No: {invoice_number}. Itegereje kwishyurwa: {amount}FRW, Ideni risigaye: {balance}FRW. Kanda *182*8*1*{momo_code}# kugira ngo wishyure.\n\nSura: {portal_url} winjire muri konti yawe umenye amakuru yose ari kuri Invoice. Ubufasha: {help_phone}\nMurakoze guhitamo RISE MOTIVE!"],
+        // NEW (Proforma): a quotation, never a payment request or a debt. Editable in SMS Management.
+        'PROFORMA_ISSUED' => ['name' => 'Proforma (quotation) issued', 'module' => 'Sales', 'trigger' => 'A proforma is issued, or re-sent by staff', 'to' => ['customer'], 'kind' => 'transactional',
+            'vars' => $cust + ['proforma_number' => ['Proforma number', 'PF000012'], 'amount' => ['Proforma total (RWF)', '200,000'], 'valid_until' => ['Valid until', date('d M Y', strtotime('+14 days'))]],
+            'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => ['branch', 'customer_group'],
+            'default' => "Kuri {customer_name}, RISE MOTIVE yaguteguriye PROFORMA No: {proforma_number} y'amafaranga {amount}FRW, ifite agaciro kugeza {valid_until}. Iyi ni PROFORMA (ibiciro twaguhaye), si fagitire: nta bwishyu cyangwa ideni bisabwa kugeza wemeje kugura. Ubufasha: {help_phone}. Murakoze guhitamo RISE MOTIVE!"],
         'PAYMENT_RECEIVED' => ['name' => 'Payment received', 'module' => 'Sales', 'trigger' => 'A payment is recorded on a credit invoice (cash, MoMo, digital payment)', 'to' => ['customer'], 'kind' => 'transactional',
             'vars' => $cust + $sale, 'rules' => ['dedupe' => 'once', 'interval' => 0], 'targets' => ['branch', 'customer_group'],
             'default' => "Kuri {customer_name}, twakiriye {amount} FRW wishyuye kuri Invoice No: {invoice_number}. Ideni risigaye: {balance} FRW. Sura: {portal_url} winjire muri konti yawe umenye amakuru yose ari kuri Invoice, uhakure Facture ya EBM, unahasabire ibihembo (Loyalty Rewards) wemerewe! Murakoze guhitamo RISE MOTIVE!"],

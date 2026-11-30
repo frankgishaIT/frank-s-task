@@ -38,7 +38,7 @@ function access_catalog(): array
         'purchase_orders'   => ['Purchase Orders', ['view', 'create', 'edit', 'approve', 'delete', 'reports']],
         'business_parties'  => ['Business Parties', ['view', 'create', 'edit', 'delete', 'reports']],
         'customers'         => ['Customers', ['view', 'create', 'edit', 'delete', 'reports']],
-        'sales'             => ['Sales', $std],
+        'sales'             => ['Sales', array_merge($std, ['proforma_convert'])], // CHANGED: + convert a proforma into an invoice
         'loans'             => ['Loans', ['view', 'create', 'edit', 'delete', 'reports', 'executive_delete']],
         'asset_management'  => ['Assets', ['view', 'create', 'edit', 'delete', 'reports', 'executive_delete']],
         'financial_reports' => ['Financial Reports (sensitive)', ['view']],
@@ -107,6 +107,7 @@ const ACCESS_NEW_DEFAULTS = [
     // NEW: RM Customer First (every employee records customer requests; managers monitor all of them)
     'customer_first.record' => ['admin', 'manager', 'employee'], 'customer_first.manage' => ['admin', 'manager'],
     // NEW: Staff Dashboard Cards — everyone sees the carousel; these are for managing it.
+    'sales.proforma_convert' => ['admin', 'manager'], // NEW (Proforma): convert a quotation into a credit / paid invoice
     'finance_recon.view' => ['admin'], 'finance_recon.correct' => ['admin'], // NEW: financial corrections are Admin-only by default
     'audit_trail.view' => ['admin', 'manager'], // NEW: each line is still shown only to those who may see its module
     // NEW: Delegations — staff delegate and compare; managers approve; admins manage Taskers, rates and settings; finance records payments.
@@ -378,6 +379,7 @@ function access_page_permission(string $script): ?string
     if (($module === 'loans' || $module === 'asset_management') && strpos($f, 'executive') !== false) { return $module . '.executive_delete'; }
     if ($module === 'asset_management' && in_array($f, ['valuation', 'valuation_evidence', 'refund_receive', 'sync_capital_fund'], true)) { return 'asset_management.edit'; }
     if ($module === 'sales' && in_array($f, ['ledger', 'invoice', 'receipt'], true)) { return 'sales.view'; }
+    if ($module === 'sales' && in_array($f, ['proformas', 'proforma'], true)) { return '*'; } // NEW (Proforma): the pages check sales.view / sales.create themselves
     if ($module === 'sales' && in_array($f, ['pay_credit', 'record_payment'], true)) { return 'sales.create'; }
     if ($module === 'sales' && in_array($f, ['category_profit', 'category_profit_pdf'], true)) { return 'sales.reports'; }
     if ($module === 'customers' && in_array($f, ['analytics', 'registrations'], true)) { return 'customers.reports'; } // CHANGED: + Registration branches report // NEW (Task 2): Customer Analytics

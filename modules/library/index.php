@@ -79,7 +79,7 @@ $tree = function ($parent, $depth) use (&$tree, $folders, $allowed, $folderId, $
         $tree($id, $depth + 1);
     }
 };
-include '../../includes/header.php'; include '../../includes/sidebar.php';
+include '../../includes/header.php'; include '../../includes/sidebar.php'; include __DIR__ . '/../../includes/library_theme.php'; // NEW (UI): RISE MOTIVE blue and white in the Library
 ?>
 <?php if (isset($_GET['success'])) { ?><div class="alert alert-success alert-dismissible fade show"><?= $e($_GET['success']); ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php } ?>
 <?php if (isset($_GET['error'])) { ?><div class="alert alert-danger alert-dismissible fade show"><?= $e($_GET['error']); ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php } ?>

@@ -79,7 +79,7 @@ $e = function ($v) { return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'U
 $ordered = [];
 $walk = function ($parent, $depth) use (&$walk, &$ordered, $all) { foreach ($all as $id => $f) { if ((int) $f['parent_id'] === $parent) { $ordered[] = [$id, $depth]; $walk($id, $depth + 1); } } };
 $walk(0, 0);
-include '../../includes/header.php'; include '../../includes/sidebar.php';
+include '../../includes/header.php'; include '../../includes/sidebar.php'; include __DIR__ . '/../../includes/library_theme.php'; // NEW (UI): RISE MOTIVE blue and white in the Library
 ?>
 <?php if (isset($_GET['success'])) { ?><div class="alert alert-success"><?= $e($_GET['success']); ?></div><?php } ?>
 <?php if (isset($error)) { ?><div class="alert alert-danger"><?= $e($error); ?></div><?php } ?>

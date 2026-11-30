@@ -77,6 +77,11 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
         <div class="small text-muted"><?= (int) $sale['charge_days']; ?> charge day(s) so far</div></div></div></div>
 </div>
 
+<?php require_once __DIR__ . '/../../includes/installment_helpers.php'; $instRows = inst_schedule($conn, (int) $id); $instPlan = $instRows ? inst_plan($conn, (int) $id) : null; if ($instRows) { // NEW (Installments) ?>
+<div class="card border-0 shadow-sm mb-4"><div class="card-body"><h6 class="mb-1">Installment agreement · <?= count($instRows); ?> <?= htmlspecialchars(strtolower($instPlan['frequency'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> installments</h6>
+    <div class="small text-muted mb-2">Each installment is charged 1% a day only after its own due date, on its own unpaid part. Payments go to the oldest installment first. Charge rows below show the installment they belong to.</div>
+    <?= inst_table_html($instRows); ?></div></div>
+<?php } ?>
 <div class="card border-0 shadow-sm mb-4"><div class="card-body p-0"><div class="table-responsive">
 <table class="table table-bordered bg-white mb-0 align-middle" style="font-size:13px;">
     <tr><th>When</th><th>Entry</th><th>Day</th><th class="text-end">Amount (RWF)</th><th class="text-end">Invoice Balance</th><th class="text-end">Charges Balance</th><th>Notes</th><th>By</th></tr>
@@ -85,7 +90,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
     <tr>
         <td class="text-nowrap"><?= date('d M Y H:i', strtotime($r['created_at'])); ?><?= $r['charge_date'] ? '<div class="small text-muted">for ' . date('d M Y', strtotime($r['charge_date'])) . '</div>' : ''; ?></td>
         <td><?= $e($labels[$r['entry_type']] ?? $r['entry_type']); ?></td>
-        <td><?= $r['charge_day_no'] ? (int) $r['charge_day_no'] : ''; ?></td>
+        <td><?= $r['charge_day_no'] ? ((int) $r['charge_day_no'] >= 100000 ? 'Inst. ' . intdiv((int) $r['charge_day_no'], 100000) . ' · day ' . ((int) $r['charge_day_no'] % 100000) : (int) $r['charge_day_no']) : ''; ?></td><!-- CHANGED (Installments) -->
         <td class="text-end <?= in_array($r['entry_type'], ['PAYMENT_PRINCIPAL', 'PAYMENT_CHARGE', 'WAIVER'], true) ? 'text-success' : ''; ?>">
             <?= in_array($r['entry_type'], ['PAYMENT_PRINCIPAL', 'PAYMENT_CHARGE', 'WAIVER'], true) ? '&minus; ' : ''; ?><?= number_format((float) $r['amount'], 2); ?></td>
         <td class="text-end"><?= number_format((float) $r['principal_balance'], 2); ?></td>

@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $e = function ($v) { return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8'); };
 $modal_icon = 'bi-upload'; $modal_title = 'Upload documents'; $modal_subtitle = 'One file, or several at once (each becomes its own document).';
-include '../../includes/header.php'; include '../../includes/sidebar.php';
+include '../../includes/header.php'; include '../../includes/sidebar.php'; include __DIR__ . '/../../includes/library_theme.php'; // NEW (UI): RISE MOTIVE blue and white in the Library
 ?>
 <div class="rm-modal-backdrop"><div class="rm-modal">
 <?php include '../../includes/model_header.php'; ?>

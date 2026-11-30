@@ -35,6 +35,7 @@ $src = [
     'price'     => ['Below-set-price approvals', in_array($_SESSION['user_role'] ?? '', ['Admin', 'Manager'], true)],
     'cards'     => ['Staff Dashboard Cards', access_can('staff_cards.manage', $conn) || access_can('staff_cards.approve', $conn) || access_can('staff_cards.settings', $conn)],
     'access'    => ['Roles & Permissions', access_can('access.manage', $conn)],
+    'proforma'  => ['Proformas (quotations)', access_can('sales.view', $conn) || access_can('sales.proforma_convert', $conn)], // NEW
     'deleg'     => ['Delegations & RM Taskers', access_can('delegations.approve', $conn) || access_can('delegations.finance', $conn) || access_can('delegations.quality', $conn) || access_can('delegations.reports', $conn)], // NEW
 ];
 $only = isset($src[$_GET['m'] ?? '']) ? $_GET['m'] : '';
@@ -87,6 +88,11 @@ if ($want('access')) {
     }
 }
 
+if ($want('proforma') && (function () use ($conn) { try { return (bool) mysqli_query($conn, 'SELECT 1 FROM proforma_events LIMIT 1'); } catch (Throwable $e) { return false; } })()) { // NEW: proformas — issued, SMS, converted (exactly once), cancelled
+    foreach (at_rows($conn, "SELECT * FROM proforma_events WHERE created_at BETWEEN $a AND $b ORDER BY id DESC LIMIT $L") as $r) {
+        $add('proforma', $r['created_at'], str_replace('_', ' ', $r['event']), 'PF' . str_pad((string) $r['proforma_id'], 6, '0', STR_PAD_LEFT), $r['details'], null, $r['user_id'], '../sales/proformas.php?id=' . (int) $r['proforma_id']);
+    }
+}
 if ($want('deleg')) { // NEW: Delegations & RM Taskers
     $dlRef = function ($p, $id, $n) { return $p . str_pad((string) $id, $n, '0', STR_PAD_LEFT); };
     $lk = ['tasker' => ['tasker.php?id=', 'RM Tasker #'], 'offering' => ['offering.php?id=', 'Offering #'], 'issue' => ['issue.php?id=', 'QI', 5], 'dispute' => ['dispute.php?id=', 'PD', 5],

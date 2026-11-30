@@ -26,13 +26,16 @@ if ($leave['status'] === 'Pending') {
     $stage = 'hr'; // Admin (HR) only
 }
 
-// CHANGED: nobody decides their OWN leave request.
-$canAct = !$isOwnRequest && (($stage === 'manager' && in_array(current_user_role(), ['Manager', 'Admin'], true))
+// CHANGED: nobody decides their OWN leave request — except the business owner (no self-approval requirement).
+require_once __DIR__ . '/../../includes/owner_helpers.php';
+$ownerSelf = $isOwnRequest && is_owner($conn, $userId);
+$canAct = (!$isOwnRequest || $ownerSelf) && (($stage === 'manager' && in_array(current_user_role(), ['Manager', 'Admin'], true))
     || ($stage === 'hr' && current_user_role() === 'Admin'));
 
 if ($canAct && isset($_POST['decision'])) {
     $decision = $_POST['decision'];
     $comment = mb_substr(trim($_POST['comment'] ?? ''), 0, 1000);
+    if ($ownerSelf) { $comment = trim($comment . ' (' . OWNER_NOTE . ')'); }
 
     if (!in_array($decision, ['approve', 'reject'], true)) {
         $error = 'Invalid decision.';
@@ -165,7 +168,7 @@ $modal_subtitle = htmlspecialchars($leave['employee_name'], ENT_QUOTES, 'UTF-8')
             </form>
             <?php } else { ?>
             <div class="alert alert-secondary" style="border-radius:10px;">
-                <?php if ($isOwnRequest && $stage) { ?>
+                <?php if ($isOwnRequest && $stage && !$ownerSelf) { ?>
                     This is your own request: it must be decided by someone else.
                 <?php } else { ?>
                     This request is <?= $leave['status'] === 'Pending' || $leave['status'] === 'Manager Approved' ? 'awaiting a decision from someone else' : 'already ' . strtolower($leave['status']); ?>.

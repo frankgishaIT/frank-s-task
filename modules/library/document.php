@@ -128,7 +128,7 @@ $sharedWith = array_map('intval', array_column(mysqli_fetch_all(mysqli_query($co
 if (!$_POST && $current && !isset($_GET['success'])) { lib_log($conn, $id, (int) $doc['folder_id'], 'opened', ''); }
 $e = function ($v) { return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8'); };
 $size = function ($b) { $b = (int) $b; return $b >= 1048576 ? number_format($b / 1048576, 1) . ' MB' : max(1, (int) round($b / 1024)) . ' KB'; };
-include '../../includes/header.php'; include '../../includes/sidebar.php';
+include '../../includes/header.php'; include '../../includes/sidebar.php'; include __DIR__ . '/../../includes/library_theme.php'; // NEW (UI): RISE MOTIVE blue and white in the Library
 ?>
 <?php if (isset($_GET['success'])) { ?><div class="alert alert-success alert-dismissible fade show"><?= $e($_GET['success']); ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php } ?>
 <?php if (isset($error)) { ?><div class="alert alert-danger"><?= $e($error); ?></div><?php } ?>

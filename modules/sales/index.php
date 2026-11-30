@@ -101,6 +101,7 @@ function sale_pending_reason_badges($row) {
             <a href="reports.php" class="btn btn-outline-primary">Reports</a>
             <!-- NEW (Task 6B) --><a href="category_profit.php" class="btn btn-outline-primary">Profit by Category</a>
         <?php } ?>
+        <a href="proformas.php" class="btn btn-outline-primary">Proformas</a><!-- NEW (Proforma) -->
         <a href="create.php" class="btn btn-primary">+ New Sale</a>
     </div>
 </div>

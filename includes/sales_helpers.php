@@ -289,6 +289,12 @@ function sales_finalize($conn, $saleId, $userId = null) {
     // amount paid at checkout).
     if ($newStatus !== 'Paid') {
         credit_issue_invoice($conn, (int) $saleId, $userId !== null ? (int) $userId : null);
+        // NEW (Installments): with an installment agreement the invoice runs to the LAST due date, not 72 hours
+        // (loyalty points stay pending until then; each installment carries its own due date and charges).
+        require_once __DIR__ . '/installment_helpers.php';
+        if (inst_has_plan($conn, (int) $saleId)) {
+            mysqli_query($conn, "UPDATE sales SET payment_deadline = (SELECT CONCAT(MAX(due_date), ' 23:59:59') FROM sale_installments WHERE sale_id = " . (int) $saleId . ') WHERE id = ' . (int) $saleId);
+        }
     }
 
     // NEW (spec section 1): a fully Paid sale puts its profit into the Funds right now.

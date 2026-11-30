@@ -19,6 +19,20 @@ while ($p = mysqli_fetch_assoc($catalog)) { $catalogList[] = $p; }
 // NEW (Delegations): how each offering is fulfilled (Internal / Delegatable / External Only / Not Available).
 $dlFulfil = []; try { $dlR = mysqli_query($conn, 'SELECT product_id, fulfilment, delegation_allowed FROM dl_offering_settings'); if ($dlR) { foreach (mysqli_fetch_all($dlR, MYSQLI_ASSOC) as $dlX) { $dlFulfil[(int) $dlX['product_id']] = $dlX['fulfilment'] === 'Delegatable' && !(int) $dlX['delegation_allowed'] ? 'Internal' : $dlX['fulfilment']; } } } catch (Throwable $e) { $dlFulfil = []; }
 
+// NEW (Proforma): a proforma is a quotation kept outside `sales`; converting one fills this form and records the real sale once.
+require_once __DIR__ . '/../../includes/proforma_helpers.php';
+pf_ensure($conn);
+require_once __DIR__ . '/../../includes/installment_helpers.php'; // NEW (Installments)
+inst_ensure($conn);
+$pfConvertId = (int) ($_POST['from_proforma'] ?? $_GET['from_proforma'] ?? 0);
+$pfConvert = null; $pfConvertItems = [];
+if ($pfConvertId) {
+    if (!access_can('sales.proforma_convert', $conn)) { header('Location: proformas.php?error=' . urlencode('Only authorized users can convert a proforma into an invoice.')); exit; }
+    $pfConvert = pf_get($conn, $pfConvertId);
+    if (!$pfConvert || !in_array($pfConvert['status'], ['Open', 'Expired'], true)) { header('Location: proformas.php?error=' . urlencode('This proforma can no longer be converted (already converted or cancelled).')); exit; }
+    $pfConvertItems = pf_items($conn, $pfConvertId);
+}
+
 $itemProductIds = array_map(function ($p) { return $p['id']; }, array_filter($catalogList, function ($p) { return $p['item_type'] === 'Item'; }));
 $unitsMap = product_units_map($conn, $itemProductIds);
 
@@ -26,6 +40,11 @@ if (isset($_POST['save'])) {
     $customerId = filter_input(INPUT_POST, 'customer_id', FILTER_VALIDATE_INT) ?: null;
     $saleDate = $_POST['sale_date'] ?? date('Y-m-d');
     $paymentMethod = $_POST['payment_method'] ?? '';
+    $isProforma = $paymentMethod === 'Proforma'; // NEW (Proforma): saved as a quotation, not as a sale
+    $isInstallment = !$isProforma && ($_POST['payment_option'] ?? 'full') === 'installment'; // NEW (Installments)
+    $instFrequency = (string) ($_POST['inst_frequency'] ?? '');
+    $instRows = $isInstallment ? inst_rows_from_post($_POST) : [];
+    $pfPayRef = mb_substr(trim((string) ($_POST['payment_reference'] ?? '')), 0, 120); // NEW (Proforma conversion to a paid invoice)
     $digitalPaymentId = (int) filter_input(INPUT_POST, 'digital_payment_id', FILTER_VALIDATE_INT); // NEW: the CONFIRMED Digital Payment of this sale
     $discountAmount = filter_input(INPUT_POST, 'discount_amount', FILTER_VALIDATE_FLOAT);
     $discountAmount = $discountAmount === false || $discountAmount === null ? 0 : $discountAmount;
@@ -80,7 +99,7 @@ if (isset($_POST['save'])) {
             // CHANGED: check the running total for this product, not just this line.
             $baseUnitsRequested = $qty * $packSize;
             $requestedBaseUnits[$catalogId] = ($requestedBaseUnits[$catalogId] ?? 0) + $baseUnitsRequested;
-            if ($requestedBaseUnits[$catalogId] > (int) $found['quantity']) {
+            if (!$isProforma && $requestedBaseUnits[$catalogId] > (int) $found['quantity']) { // a proforma (quotation) does not take stock
                 $lineError = 'Not enough stock for "' . $found['product_name'] . '" (only ' . $found['quantity'] . ' ' . ($found['unit'] ?: 'units') . ' available, all lines for this product need ' . $requestedBaseUnits[$catalogId] . ').';
                 break;
             }
@@ -116,7 +135,7 @@ if (isset($_POST['save'])) {
     $brBranch = br_write_branch($conn);
     if (($brBlock = br_operation_block($conn, $brBranch, 'sales')) !== null) {
         $error = $brBlock;
-    } elseif (!$validDate || $validDate->format('Y-m-d') !== $saleDate || !in_array($paymentMethod, ['Cash', 'Mobile Money', 'Bank Transfer', 'Credit', 'Digital Payment'], true)) {
+    } elseif (!$validDate || $validDate->format('Y-m-d') !== $saleDate || !in_array($paymentMethod, ['Cash', 'Mobile Money', 'Bank Transfer', 'Credit', 'Digital Payment', 'Proforma'], true)) {
         $error = 'Please provide a valid sale date and payment method.';
     } elseif (empty($lineItems)) {
         $error = 'Add at least one item or service with a valid quantity.';
@@ -128,6 +147,36 @@ if (isset($_POST['save'])) {
         $error = 'Credit sales need a registered customer. Please select a customer instead of Walk-in.';
     } elseif ($discountAmount < 0 || $discountAmount > $subtotal) {
         $error = 'Discount cannot be negative or greater than the subtotal.';
+    } elseif ($isProforma && $pfConvertId) {
+        $error = 'Choose how the customer is paying: a proforma is converted into a credit invoice or a paid invoice.';
+    } elseif ($isProforma) {
+        // NEW (Proforma): saved in its own tables. No stock, no cash / bank / MoMo, no sale, no income, no receivable, no fund.
+        $pfValid = (string) ($_POST['valid_until'] ?? '');
+        $pfName = mb_substr(trim((string) ($_POST['prospect_name'] ?? '')), 0, 150);
+        $pfPhone = preg_replace('/[^0-9+]/', '', (string) ($_POST['prospect_phone'] ?? ''));
+        $pfNotes = mb_substr(trim((string) ($_POST['proforma_notes'] ?? '')), 0, 2000);
+        $vd = DateTime::createFromFormat('Y-m-d', $pfValid);
+        if (!$vd || $vd->format('Y-m-d') !== $pfValid || $pfValid < $saleDate || $pfValid > date('Y-m-d', strtotime($saleDate . ' +180 days'))) {
+            $error = 'Give the date until which the proforma prices are valid (from the proforma date, at most 180 days).';
+        } elseif (!$customerId && $pfName === '') {
+            $error = 'Choose the customer, or give the name of the person the proforma is for.';
+        } else {
+            try {
+                mysqli_begin_transaction($conn);
+                $pfId = pf_create($conn, $customerId, $customerId ? '' : $pfName, $customerId ? '' : $pfPhone, $saleDate, $pfValid, $subtotal, $discountAmount, $lineItems, $pfNotes, $brBranch, (int) current_user_id());
+                mysqli_commit($conn);
+                $sent = !empty($_POST['proforma_sms']) ? pf_sms($conn, $pfId, (int) current_user_id()) : false;
+                header('Location: proformas.php?id=' . $pfId . '&success=' . urlencode('Proforma ' . pf_ref($pfId) . ' saved. It is not a sale: nothing was added to cash, income, receivables or stock.' . ($sent ? ' SMS sent to the customer.' : '')));
+                exit;
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                error_log('proforma save failed: ' . $e->getMessage());
+                $error = 'Unable to save the proforma. Nothing was saved.' . (current_user_role() === 'Admin' ? ' [' . $e->getMessage() . ']' : '');
+            }
+        }
+    } elseif ($pfConvertId && !in_array($paymentMethod, ['Credit', 'Digital Payment'], true) && mb_strlen($pfPayRef) < 3) {
+        // NEW (Proforma): a conversion into a PAID invoice needs the actual payment details.
+        $error = 'Converting into a paid invoice: give the payment details (MoMo / bank reference, or who received the cash and the receipt number).';
     } elseif ($paymentMethod === 'Digital Payment' && ($digitalProblem = dp_validate_for_sale($conn, $digitalPaymentId, (int) current_user_id(), (float) $amountPaidInput)) !== null) {
         // NEW: a Digital Payment sale can only be recorded with a payment that XentriPay has CONFIRMED (and that was not used before).
         $error = $digitalProblem;
@@ -137,6 +186,10 @@ if (isset($_POST['save'])) {
             $error = 'Please enter the Amount Paid. It can only be zero when the payment method is Credit.';
         } elseif ($amountPaidInput < 0 || $amountPaidInput > $totalAmount + 0.01) {
             $error = 'Amount paid cannot be negative or greater than the total.';
+        } elseif ($isInstallment && !$customerId) {
+            $error = 'Installment payment needs a registered customer (choose the customer instead of Walk-in).';
+        } elseif ($isInstallment && ($instProblem = inst_validate($instRows, (float) $totalAmount, $saleDate, (float) $amountPaidInput, $instFrequency)) !== null) {
+            $error = $instProblem; // NEW (Installments): the agreement must add up exactly to the total payable
         } else {
             $userId = current_user_id();
             $role = current_user_role();
@@ -155,7 +208,7 @@ if (isset($_POST['save'])) {
             // Loyalty Points cannot complete a Credit sale without
             // Manager/Admin approval (see approve_discount.php).
             $needsCreditApproval = false;
-            if ($paymentMethod === 'Credit' && $customerId) {
+            if (($paymentMethod === 'Credit' || $isInstallment) && $customerId) { // CHANGED: an installment agreement is credit too
                 $customerPointsStatement = mysqli_prepare($conn, 'SELECT loyalty_points FROM customers WHERE id = ?');
                 mysqli_stmt_bind_param($customerPointsStatement, 'i', $customerId);
                 mysqli_stmt_execute($customerPointsStatement);
@@ -198,6 +251,17 @@ if (isset($_POST['save'])) {
                     $siId = (int) mysqli_insert_id($conn); mysqli_query($conn, 'UPDATE sale_items SET set_price = ' . (float) $item['set_price'] . ' WHERE id = ' . $siId); // NEW (3.5)
                 }
 
+                if ($isInstallment) {
+                    // NEW (Installments): the agreement, with the money paid now applied to the first installments.
+                    inst_create($conn, (int) $saleId, $instFrequency, $instRows, mb_substr(trim((string) ($_POST['inst_notes'] ?? '')), 0, 500), $userId ? (int) $userId : null);
+                }
+                if ($pfConvertId) {
+                    // NEW (Proforma): exactly once — if another person converted it meanwhile, this throws and NOTHING is saved.
+                    pf_mark_converted($conn, $pfConvertId, (int) $saleId, $paymentMethod === 'Credit' ? 'credit' : 'paid', (int) $userId);
+                    $pfDiff = round($totalAmount - (float) $pfConvert['total_amount'], 2);
+                    pf_event($conn, $pfConvertId, 'conversion_details', 'Payment method ' . $paymentMethod . ($pfPayRef !== '' ? ' · payment details: ' . $pfPayRef : '') . ' · amount paid RWF ' . number_format((float) $amountPaidInput, 2)
+                        . (abs($pfDiff) >= 0.01 ? ' · invoice total RWF ' . number_format($totalAmount, 2) . ' differs from the proforma by RWF ' . number_format($pfDiff, 2) : ' · same total as the proforma'), (int) $userId);
+                }
                 if ($paymentMethod === 'Digital Payment') {
                     // NEW: attach the CONFIRMED digital payment to this sale, once. If it was already used, nothing is saved.
                     dp_consume_for_sale($conn, $digitalPaymentId, (int) $saleId, (int) $userId, (float) $amountPaidInput);
@@ -236,7 +300,7 @@ if (isset($_POST['save'])) {
                     sms_notify_sale_created($conn, (int) $saleId, $userId ? (int) $userId : null);
                 }
 
-                $successMessage = 'Sale recorded successfully.';
+                $successMessage = $pfConvertId ? 'Proforma ' . pf_ref($pfConvertId) . ' converted into invoice RM' . str_pad((string) $saleId, 6, '0', STR_PAD_LEFT) . '.' : 'Sale recorded successfully.';
                 if ($needsApproval) {
                     if ($needsDiscountApproval && $needsCreditApproval) {
                         $successMessage = 'Sale saved. Waiting for manager approval — this customer has fewer than 500 Loyalty Points and a discount was requested.';
@@ -306,7 +370,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2>New Sale</h2>
+    <h2><?= $pfConvert ? 'Convert proforma ' . pf_e($pfConvert['ref']) . ' into an invoice' : 'New Sale'; ?></h2>
     <a href="index.php" class="rm-btn rm-btn-light">Back to Sales</a>
 </div>
 
@@ -321,6 +385,12 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
     <div class="card-body p-4">
         <form method="POST" id="saleForm">
             <input type="hidden" name="digital_payment_id" id="digitalPaymentId" value=""><!-- NEW: set when the customer has paid by Digital Payment -->
+            <?php if ($pfConvert) { ?>
+            <input type="hidden" name="from_proforma" value="<?= (int) $pfConvert['id']; ?>">
+            <div class="alert py-2 small mb-3" style="background:#EEF1FD;color:#1E2FE0;border:none;border-radius:10px"><i class="bi bi-file-earmark-arrow-up me-1"></i>
+                Converting <b><?= pf_e($pfConvert['ref']); ?></b> (<?= pf_e($pfConvert['display_name']); ?>, RWF <?= number_format((float) $pfConvert['total_amount'], 2); ?>, issued <?= pf_e(date('d M Y', strtotime($pfConvert['issue_date']))); ?><?= $pfConvert['status'] === 'Expired' ? ', <b>validity passed</b> – confirm the prices with the customer' : ''; ?>).
+                Choose <b>Credit</b> for a credit invoice (the customer pays later) or the method the customer <b>already paid</b> with. The sale, payment or receivable and stock are recorded once; the proforma stays linked to the invoice.</div>
+            <?php } ?>
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold text-muted">Customer</label>
@@ -333,15 +403,30 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold text-muted">Payment Method</label>
                     <select name="payment_method" class="form-select rm-input" required>
+                        <?php if ($pfConvert) { ?><option value="" selected disabled>Choose: credit or how it was paid</option><?php } ?>
                         <option value="Cash">Cash</option>
                         <option value="Mobile Money">Mobile Money</option>
                         <option value="Bank Transfer">Bank Transfer</option>
                         <option value="Credit">Credit</option>
                         <?php $dpReady = xentripay_configured(); ?>
                         <option value="Digital Payment"<?= $dpReady ? '' : ' disabled'; ?>>Digital Payment<?= $dpReady ? '' : ' (not set up yet)'; ?></option>
+                        <?php if (!$pfConvert) { ?><option value="Proforma"<?= ($_POST['payment_method'] ?? '') === 'Proforma' ? ' selected' : ''; ?>>Proforma (quotation only)</option><?php } ?><!-- NEW (Proforma) -->
                     </select>
                 </div>
             </div>
+            <!-- NEW (Proforma): only for a proforma. It is a quotation: no stock, payment, income or receivable. -->
+            <div id="proformaBox" class="p-3 mb-3" style="display:none;background:#F5F7FF;border:1px solid #DCE2FB;border-radius:10px">
+                <div class="small mb-2" style="color:#1E2FE0"><i class="bi bi-info-circle me-1"></i><b>Proforma</b>: a quotation for the customer to decide. It is not a sale and not a debt: nothing is added to cash, income, receivables or stock until it is converted into an invoice.</div>
+                <div class="row g-2">
+                    <div class="col-md-3"><label class="form-label small fw-semibold text-muted mb-0">Prices valid until</label><input type="date" name="valid_until" class="form-control rm-input" value="<?= pf_e($_POST['valid_until'] ?? date('Y-m-d', strtotime('+' . PF_DEFAULT_VALID_DAYS . ' days'))); ?>"></div>
+                    <div class="col-md-3 pf-prospect"><label class="form-label small fw-semibold text-muted mb-0">Name (if not a registered customer)</label><input name="prospect_name" maxlength="150" class="form-control rm-input" value="<?= pf_e($_POST['prospect_name'] ?? ''); ?>"></div>
+                    <div class="col-md-2 pf-prospect"><label class="form-label small fw-semibold text-muted mb-0">Phone</label><input name="prospect_phone" maxlength="30" class="form-control rm-input" value="<?= pf_e($_POST['prospect_phone'] ?? ''); ?>"></div>
+                    <div class="col-md-4"><label class="form-label small fw-semibold text-muted mb-0">Notes on the proforma (optional)</label><input name="proforma_notes" maxlength="2000" class="form-control rm-input" value="<?= pf_e($_POST['proforma_notes'] ?? ''); ?>" placeholder="e.g. delivery in 5 days after confirmation"></div>
+                </div>
+                <label class="small mt-2 d-block"><input type="checkbox" name="proforma_sms" value="1" checked> Send the proforma SMS to the customer</label>
+            </div>
+            <?php if ($pfConvert) { ?><div id="payRefBox" class="mb-3" style="display:none"><label class="form-label small fw-semibold text-muted mb-0">Payment details (paid invoice)</label>
+                <input name="payment_reference" maxlength="120" class="form-control rm-input" value="<?= pf_e($_POST['payment_reference'] ?? ''); ?>" placeholder="MoMo / bank reference, or cash receipt number and who received it"></div><?php } ?>
 
             <label class="form-label small fw-semibold text-muted">Items</label>
             <table class="table table-bordered bg-white align-middle" id="itemsTable">
@@ -371,6 +456,27 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                 </div>
             </div>
 
+            <!-- NEW (Installments): Full payment or an installment agreement with its schedule -->
+            <div class="mb-3" id="payOptionRow">
+                <label class="form-label small fw-semibold text-muted mb-0">Payment option</label>
+                <select name="payment_option" id="payOption" class="form-select rm-input" style="max-width:260px">
+                    <option value="full">Full payment</option>
+                    <option value="installment"<?= ($_POST['payment_option'] ?? '') === 'installment' ? ' selected' : ''; ?>>Installment payment</option>
+                </select>
+            </div>
+            <div id="instBox" class="p-3 mb-3" style="display:none;background:#F4FBF7;border:1px solid #CDEBDC;border-radius:10px">
+                <div class="small mb-2" style="color:#0A6B43"><i class="bi bi-calendar-check me-1"></i><b>Installment agreement.</b> Any amount paid now goes to the first installment(s). Each installment has its own due date; the overdue charge (1% a day) applies to an installment only after ITS due date, on what is unpaid of it.</div>
+                <div class="row g-2 align-items-end mb-2">
+                    <div class="col-6 col-md-3"><label class="form-label small text-muted mb-0">Frequency</label><select name="inst_frequency" id="instFreq" class="form-select form-select-sm"><?php foreach (INST_FREQUENCIES as $f) { ?><option <?= ($_POST['inst_frequency'] ?? 'Monthly') === $f ? 'selected' : ''; ?>><?= $f; ?></option><?php } ?></select></div>
+                    <div class="col-6 col-md-2"><label class="form-label small text-muted mb-0">Installments</label><input type="number" id="instCount" min="2" max="<?= INST_MAX; ?>" value="<?= (int) ($_POST['inst_count'] ?? 2); ?>" name="inst_count" class="form-control form-control-sm"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small text-muted mb-0">First due date</label><input type="date" id="instFirst" value="<?= htmlspecialchars((string) ($_POST['inst_first'] ?? date('Y-m-d', strtotime('+1 month'))), ENT_QUOTES, 'UTF-8'); ?>" name="inst_first" class="form-control form-control-sm"></div>
+                    <div class="col-6 col-md-2"><button type="button" id="instBuild" class="btn btn-success btn-sm w-100">Build schedule</button></div>
+                </div>
+                <table class="table table-sm bg-white mb-1" style="font-size:13px"><thead><tr><th style="width:40px">#</th><th>Due date</th><th style="width:120px">% of total</th><th style="width:160px">Amount (RWF)</th></tr></thead><tbody id="instRows"></tbody></table>
+                <div class="small" id="instCheck"></div>
+                <input name="inst_notes" maxlength="500" class="form-control form-control-sm mt-2" placeholder="Agreement notes (optional)" value="<?= htmlspecialchars((string) ($_POST['inst_notes'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+            </div>
+
             <!-- NEW (3.5): selling below the set price — visible, with the reason, and approval for Employees -->
             <div id="belowSetBox" class="alert alert-warning small py-2 mb-3" style="display:none; border-radius:10px;">
                 <div><i class="bi bi-shield-exclamation me-1"></i><strong>Below the set price.</strong> Set price <strong id="bsSet"></strong> · proposed <strong id="bsProp"></strong> · difference <strong id="bsDiff" class="text-danger"></strong></div>
@@ -385,7 +491,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
             </div>
 
             <div class="d-grid gap-2 d-md-flex justify-content-end">
-                <button type="submit" name="save" class="rm-btn rm-btn-primary"><i class="bi bi-check-circle-fill me-2"></i>Record Sale</button>
+                <button type="submit" name="save" id="saveBtn" class="rm-btn rm-btn-primary"><i class="bi bi-check-circle-fill me-2"></i><?= $pfConvert ? 'Convert into invoice' : 'Record Sale'; ?></button>
                 <a href="index.php" class="rm-btn rm-btn-secondary">
                     <i class="bi bi-x-circle-fill me-2"></i>Cancel
                 </a>
@@ -413,6 +519,8 @@ const CUSTOMERS = <?= json_encode(array_map(function ($c) {
 
 const UNITS_MAP = <?= json_encode($unitsMap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>; // { productId: [ {unit_name, pack_size, is_base}, ... ] }, Items only
 
+const PF_CONVERT = <?= $pfConvert ? json_encode(['customer_id' => $pfConvert['customer_id'] ? (int) $pfConvert['customer_id'] : null, 'customer_name' => $pfConvert['customer_name'], 'discount' => (float) $pfConvert['discount_amount'],
+    'lines' => array_map(function ($i) { return ['type' => $i['item_type'] === 'Service' ? 'Service' : 'Item', 'product_id' => (int) $i['product_id'], 'unit' => $i['pack_label'], 'qty' => (float) $i['quantity'], 'price' => (float) $i['unit_price']]; }, $pfConvertItems)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : 'null'; ?>; // NEW (Proforma conversion)
 const itemsBody = document.querySelector('#itemsTable tbody');
 const discountInput = document.getElementById('discountInput');
 const amountPaidInput = document.getElementById('amountPaidInput');
@@ -422,6 +530,14 @@ let currentTotal = 0;
 // Credit may be left empty; every other method needs an amount above zero.
 function syncAmountPaidRule() {
     const isCredit = paymentMethodSelect.value === 'Credit';
+    // NEW (Proforma): a proforma takes no payment
+    const isPf = paymentMethodSelect.value === 'Proforma';
+    const pfBox = document.getElementById('proformaBox'); if (pfBox) { pfBox.style.display = isPf ? '' : 'none'; }
+    amountPaidInput.closest('.col-md-4').style.display = isPf ? 'none' : '';
+    if (isPf) { amountPaidInput.value = ''; amountPaidInput.required = false; amountPaidInput.min = '0'; }
+    const sb = document.getElementById('saveBtn'); if (sb && !PF_CONVERT) { sb.innerHTML = isPf ? '<i class="bi bi-file-earmark-text me-2"></i>Save proforma' : '<i class="bi bi-check-circle-fill me-2"></i>Record Sale'; }
+    const prb = document.getElementById('payRefBox'); if (prb) { const paid = paymentMethodSelect.value && !isCredit && paymentMethodSelect.value !== 'Digital Payment'; prb.style.display = paid ? '' : 'none'; prb.querySelector('input').required = paid; }
+    if (isPf) { return; }
     const mustPay = !isCredit && currentTotal > 0;
     amountPaidInput.required = mustPay;
     amountPaidInput.min = mustPay ? '0.01' : '0';
@@ -524,7 +640,7 @@ function createSearchable(wrapper, options) {
 }
 
 // --- Customer field ---
-createSearchable(document.getElementById('customerField'), {
+const customerWidget = createSearchable(document.getElementById('customerField'), {
     items: [{ id: '', label: 'Walk-in Customer' }].concat(CUSTOMERS.map(function (c) { return { id: c.id, label: c.name }; })),
     hiddenName: 'customer_id',
     placeholder: 'Search or select customer',
@@ -660,6 +776,18 @@ function bindRow(row) {
     });
 
     initCatalogField();
+
+    // NEW (Proforma conversion): fill this row from a proforma line.
+    row._prefill = function (l) {
+        typeSelect.value = l.type; initCatalogField();
+        const it = catalogItemsFor(l.type).find(function (x) { return x.id === l.product_id; });
+        if (!it) { return false; }
+        catalogWidget.reset(it.label, it.id); handleSelect(it);
+        const us = unitCell.querySelector('select');
+        if (us && l.unit) { for (let k = 0; k < us.options.length; k++) { if (us.options[k].value === l.unit) { us.selectedIndex = k; } } us.dispatchEvent(new Event('change')); }
+        qty.value = l.qty; priceInput.value = Number(l.price).toFixed(2); updateTotal();
+        return true;
+    };
 }
 
 function recalcTotals() {
@@ -690,6 +818,77 @@ discountInput.addEventListener('input', recalcTotals);
 
 // Start with one row.
 document.getElementById('addRow').click();
+// NEW (Installments): schedule builder. Amount = percentage × total; editing either keeps the other in step.
+(function () {
+    const opt = document.getElementById('payOption'), box = document.getElementById('instBox'), body = document.getElementById('instRows'), chk = document.getElementById('instCheck');
+    const freq = document.getElementById('instFreq'), cnt = document.getElementById('instCount'), first = document.getElementById('instFirst');
+    const fmt = function (v) { return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    const addDue = function (d0, i, f) {
+        const d = new Date(d0 + 'T00:00:00');
+        if (f === 'Weekly') { d.setDate(d.getDate() + 7 * i); }
+        else if (f === 'Annually') { d.setFullYear(d.getFullYear() + i); }
+        else { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + i); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); }
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
+    function check() {
+        let sa = 0, sp = 0; body.querySelectorAll('tr').forEach(function (tr) { sa += parseFloat(tr.querySelector('.ia').value || 0); sp += parseFloat(tr.querySelector('.ip').value || 0); });
+        const ok = Math.abs(sa - currentTotal) < 0.01 && Math.abs(sp - 100) < 0.1;
+        chk.innerHTML = body.children.length ? (ok ? '<span style="color:#0A6B43">✓ ' + body.children.length + ' installments add up to the total payable RWF ' + fmt(currentTotal) + ' (100%).</span>'
+            : '<span class="text-danger">Installments: RWF ' + fmt(sa) + ' (' + sp.toFixed(2) + '%) — total payable RWF ' + fmt(currentTotal) + '. Adjust so they match.</span>') : '';
+    }
+    function amountFromPct(tr) { tr.querySelector('.ia').value = (Math.round(currentTotal * parseFloat(tr.querySelector('.ip').value || 0)) / 100).toFixed(2); }
+    function build() {
+        const n = Math.max(2, Math.min(<?= INST_MAX; ?>, parseInt(cnt.value || 2))); cnt.value = n;
+        const base = Math.floor(10000 / n) / 100; body.innerHTML = '';
+        let used = 0, usedA = 0;
+        for (let i = 0; i < n; i++) {
+            const pct = i === n - 1 ? Math.round((100 - used) * 100) / 100 : base; used += pct;
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td>' + (i + 1) + '</td><td><input type="date" name="inst_due[]" class="form-control form-control-sm id" value="' + addDue(first.value, i, freq.value) + '"' + (freq.value === 'Custom' ? '' : '') + ' required></td>'
+                + '<td><input type="number" step="0.01" min="0.01" max="100" name="inst_pct[]" class="form-control form-control-sm ip" value="' + pct.toFixed(2) + '"></td>'
+                + '<td><input type="number" step="0.01" min="0.01" name="inst_amount[]" class="form-control form-control-sm ia"></td>';
+            body.appendChild(tr);
+            if (i === n - 1) { tr.querySelector('.ia').value = (Math.round((currentTotal - usedA) * 100) / 100).toFixed(2); } else { amountFromPct(tr); usedA += parseFloat(tr.querySelector('.ia').value); }
+            tr.querySelector('.ip').addEventListener('input', function () { amountFromPct(tr); check(); });
+            tr.querySelector('.ia').addEventListener('input', function () { tr.querySelector('.ip').value = currentTotal > 0 ? (parseFloat(this.value || 0) / currentTotal * 100).toFixed(2) : '0'; check(); });
+            tr.querySelector('.id').addEventListener('change', check);
+        }
+        check();
+    }
+    function sync() {
+        const on = opt.value === 'installment' && paymentMethodSelect.value !== 'Proforma';
+        box.style.display = on ? '' : 'none';
+        document.getElementById('payOptionRow').style.display = paymentMethodSelect.value === 'Proforma' ? 'none' : '';
+        body.querySelectorAll('input').forEach(function (i) { i.disabled = !on; });
+        if (on && !body.children.length) { build(); }
+        if (on) { // with Credit nothing is paid now; with another method, the amount paid now goes to the first installment(s)
+            const cr = paymentMethodSelect.value === 'Credit';
+            amountPaidInput.required = !cr; amountPaidInput.min = cr ? '0' : '0.01'; amountPaidInput.placeholder = cr ? '0 (nothing paid now)' : 'Paid now (goes to installment 1)';
+        }
+    }
+    document.getElementById('instBuild').addEventListener('click', build);
+    opt.addEventListener('change', sync); paymentMethodSelect.addEventListener('change', sync);
+    // when the total changes, the amounts follow the percentages
+    const tdisp = document.getElementById('totalDisplay'); new MutationObserver(function () { if (opt.value === 'installment') { body.querySelectorAll('tr').forEach(amountFromPct); const rows = body.querySelectorAll('tr'); if (rows.length) { let s = 0; rows.forEach(function (tr, i) { if (i < rows.length - 1) { s += parseFloat(tr.querySelector('.ia').value); } }); rows[rows.length - 1].querySelector('.ia').value = (Math.round((currentTotal - s) * 100) / 100).toFixed(2); } check(); } sync(); }).observe(tdisp, { childList: true });
+    sync();
+})();
+// NEW (Proforma): the customer / prospect fields; and a conversion starts with the proforma's customer, lines and discount.
+(function () {
+    const cust = document.querySelector('[name="customer_id"]');
+    const syncProspect = function () { document.querySelectorAll('.pf-prospect').forEach(function (el) { el.style.display = cust && cust.value ? 'none' : ''; }); };
+    if (cust) { document.getElementById('customerField').addEventListener('mousedown', function () { setTimeout(syncProspect, 50); }); }
+    syncProspect(); setInterval(syncProspect, 800);
+    if (!PF_CONVERT) { syncAmountPaidRule(); return; }
+    if (PF_CONVERT.customer_id) { customerWidget.reset(PF_CONVERT.customer_name, PF_CONVERT.customer_id); }
+    let first = true;
+    PF_CONVERT.lines.forEach(function (l) {
+        let row = itemsBody.querySelector('.item-row');
+        if (!first) { document.getElementById('addRow').click(); const rows = itemsBody.querySelectorAll('.item-row'); row = rows[rows.length - 1]; }
+        first = false;
+        row._prefill(l);
+    });
+    discountInput.value = PF_CONVERT.discount; recalcTotals();
+})();
 </script>
 <?php include '../../includes/digital_payment_ui.php'; ?>
 <script>

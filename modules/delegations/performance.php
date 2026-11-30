@@ -40,7 +40,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($act === 'decide') {
         if (!$appr || !$inc || $inc['status'] !== 'Proposed') { dl_go('performance.php', 'error', 'Not possible now.'); }
-        if ((int) $inc['proposed_by'] === $u) { dl_go('performance.php', 'error', 'You proposed it: another approver must decide.'); }
+        require_once __DIR__ . '/../../includes/owner_helpers.php'; // NEW (Owner approval): the business owner may decide their own proposal
+        $ownerSelf = (int) $inc['proposed_by'] === $u && is_owner($conn, $u);
+        if ((int) $inc['proposed_by'] === $u && !$ownerSelf) { dl_go('performance.php', 'error', 'You proposed it: another approver must decide.'); }
+        if ($ownerSelf) { $note = trim($note . ' (' . OWNER_NOTE . ')'); }
         $ok = ($_POST['decision'] ?? '') === 'approve';
         if (!$ok && $note === '') { dl_go('performance.php', 'error', 'Give the reason for rejecting it.'); }
         $st = $ok ? 'Approved' : 'Rejected';
@@ -70,6 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     dl_go('performance.php', 'error', 'Unknown action.');
 }
 
+require_once __DIR__ . '/../../includes/owner_helpers.php';
 $all = dlq_all_ratings($conn);
 $incs = mysqli_fetch_all(mysqli_query($conn, 'SELECT * FROM dl_incentives ORDER BY id DESC LIMIT 100'), MYSQLI_ASSOC);
 $tkName = []; foreach ($all as $t) { $tkName[(int) $t['id']] = $t['display']; }
@@ -116,7 +120,7 @@ $fmt = function ($v, $d = 1) { return $v === null ? '—' : number_format((float
 <tr><td class="small"><?= dl_e($tkName[(int) $x['party_id']] ?? '#' . $x['party_id']); ?></td><td class="small"><?= dl_e($x['kind']); ?><?= $x['amount'] ? ' · ' . dl_money($x['amount']) : ''; ?></td><td class="small"><?= dl_e($x['period']); ?></td>
     <td class="small" style="min-width:200px"><?= dl_e($x['note']); ?><div class="text-muted">proposed by <?= dl_e($names[(int) $x['proposed_by']] ?? '—'); ?><?= $x['decided_by'] ? ' · decided by ' . dl_e($names[(int) $x['decided_by']] ?? '') . ($x['decision_note'] ? ': ' . dl_e($x['decision_note']) : '') : ''; ?></div></td>
     <td><span class="dl-st <?= ['Approved' => 'dl-ok', 'Paid' => 'dl-ok', 'Rejected' => 'dl-bad', 'Proposed' => 'dl-gold'][$x['status']] ?? ''; ?>"><?= dl_e($x['status']); ?></span></td>
-    <td class="small"><?php if ($appr && $x['status'] === 'Proposed' && (int) $x['proposed_by'] !== dl_uid()) { ?><form method="post" class="d-flex gap-1"><?= dl_csrf_field(); ?><input type="hidden" name="act" value="decide"><input type="hidden" name="incentive" value="<?= (int) $x['id']; ?>"><input name="note" class="form-control form-control-sm" style="width:110px" placeholder="Note"><button name="decision" value="approve" class="btn btn-success btn-sm py-0">Approve</button><button name="decision" value="reject" class="btn btn-outline-danger btn-sm py-0">Reject</button></form><?php } ?>
+    <td class="small"><?php if ($appr && $x['status'] === 'Proposed' && ((int) $x['proposed_by'] !== dl_uid() || is_owner($conn))) { ?><form method="post" class="d-flex gap-1"><?= dl_csrf_field(); ?><input type="hidden" name="act" value="decide"><input type="hidden" name="incentive" value="<?= (int) $x['id']; ?>"><input name="note" class="form-control form-control-sm" style="width:110px" placeholder="Note"><button name="decision" value="approve" class="btn btn-success btn-sm py-0">Approve</button><button name="decision" value="reject" class="btn btn-outline-danger btn-sm py-0">Reject</button></form><?php } ?>
         <?php if ($fin && $x['status'] === 'Approved' && $x['kind'] === 'Performance bonus') { require_once __DIR__ . '/../../includes/fund_helpers.php'; ?><form method="post" class="d-flex flex-wrap gap-1"><?= dl_csrf_field(); ?><input type="hidden" name="act" value="pay_bonus"><input type="hidden" name="incentive" value="<?= (int) $x['id']; ?>">
             <select name="fund_id" class="form-select form-select-sm" style="width:120px"><?php foreach (funds_all($conn) as $f) { ?><option value="<?= (int) $f['id']; ?>"><?= dl_e($f['name']); ?></option><?php } ?></select><input type="date" name="paid_on" value="<?= date('Y-m-d'); ?>" class="form-control form-control-sm" style="width:130px"><input name="reference" class="form-control form-control-sm" style="width:100px" placeholder="Reference"><button class="btn btn-primary btn-sm py-0">Pay</button></form><?php } ?></td></tr>
 <?php } ?>

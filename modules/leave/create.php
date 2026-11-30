@@ -53,7 +53,19 @@ if (isset($_POST['save'])) {
             $statement = mysqli_prepare($conn, "INSERT INTO leave_requests (user_id, leave_type, start_date, end_date, start_time, end_time, reason) VALUES (?, ?, ?, ?, ?, ?, ?)");
             mysqli_stmt_bind_param($statement, 'issssss', $userId, $leaveType, $startDate, $endDate, $startTimeToStore, $endTimeToStore, $reason);
             mysqli_stmt_execute($statement);
-            require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'leave_requests', (int) mysqli_insert_id($conn), br_enabled($conn) ? br_primary_id($conn, (int) $userId) : null); // NEW (Multi-branch): employee's primary branch
+            $leaveId = (int) mysqli_insert_id($conn);
+            require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'leave_requests', $leaveId, br_enabled($conn) ? br_primary_id($conn, (int) $userId) : null); // NEW (Multi-branch): employee's primary branch
+            // NEW (Owner approval): the business owner's own leave is complete at once — no manager or HR approval —
+            // and the record keeps who did it and when (both stages filled by the owner, marked as such).
+            require_once __DIR__ . '/../../includes/owner_helpers.php';
+            if (is_owner($conn, (int) $userId)) {
+                $oc = 'Business owner\'s own leave (' . OWNER_NOTE . ')';
+                $ou = mysqli_prepare($conn, "UPDATE leave_requests SET status = 'Approved', manager_id = ?, manager_comment = ?, manager_acted_at = NOW(), hr_id = ?, hr_comment = ?, hr_acted_at = NOW() WHERE id = ?");
+                mysqli_stmt_bind_param($ou, 'isisi', $userId, $oc, $userId, $oc, $leaveId);
+                mysqli_stmt_execute($ou);
+                header('Location: index.php?success=' . urlencode('Leave recorded and approved (business owner: no approval needed).'));
+                exit;
+            }
             header('Location: index.php?success=' . urlencode('Leave request submitted successfully.'));
             exit;
         } catch (Throwable $e) {

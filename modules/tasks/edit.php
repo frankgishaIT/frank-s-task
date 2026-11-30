@@ -19,6 +19,7 @@ if (isset($_POST['update'])) {
     $task = array_merge($task, ['project_id' => $projectId, 'title' => $title, 'description' => $description, 'assigned_to' => $assignedTo, 'priority' => $priority, 'due_date' => $dueDate]);
 }
 $projects = mysqli_query($conn, 'SELECT id, project_name FROM projects ORDER BY project_name'); $employees = mysqli_query($conn, 'SELECT id, names FROM users WHERE is_active = 1 ORDER BY names'); include '../../includes/header.php'; include '../../includes/sidebar.php';
+include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 
 $modal_icon = 'bi-pencil-square';
 $modal_title = 'Edit Task';

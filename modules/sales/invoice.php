@@ -95,6 +95,10 @@ try {
     if ($lcq) { $lcPlan = mysqli_fetch_all($lcq, MYSQLI_ASSOC); }
     if ($lcPlan) { $lcs = mysqli_fetch_row(mysqli_query($conn, "SELECT value FROM lc_settings WHERE name = 'fee_overdue_charges'")); $lcCharges = $lcs && $lcs[0] === '1'; }
 } catch (Throwable $e) { $lcPlan = []; }
+// NEW (Installments): a sale with an installment agreement shows its schedule; overdue = any installment past its date.
+require_once __DIR__ . '/../../includes/installment_helpers.php';
+$instRows = inst_schedule($conn, (int) $id);
+if ($instRows && $isUnpaidInvoice) { $isOverdue = (bool) array_filter($instRows, function ($r) { return strpos($r['status'], 'Overdue') === 0; }); }
 
 $customerLocationParts = array_filter([$sale['customer_sector'] ?? '', $sale['customer_district'] ?? '', $sale['customer_province'] ?? '']);
 $customerLocation = $customerLocationParts ? implode(', ', $customerLocationParts) : null;
@@ -196,12 +200,18 @@ ob_start();
     <td><span class="label"><strong>Amount Paid:&nbsp;</strong></span>RWF <?= money($sale['amount_paid']); ?></td>
     <td><?php if ($sale['customer_id']) { ?><span class="label"><strong>Customer ID:&nbsp;</strong></span>RMC<?= str_pad((string) $sale['customer_id'], 6, '0', STR_PAD_LEFT); ?><?php } ?></td>
   </tr>
+  <?php if (!empty($sale['proforma_id'])) { ?><tr><td colspan="2"><span class="label"><strong>Proforma:&nbsp;</strong></span>Issued from proforma PF<?= str_pad((string) $sale['proforma_id'], 6, '0', STR_PAD_LEFT); ?> (NEW: the quotation the customer confirmed)</td></tr><?php } ?>
 </table>
 
 <?php if ($isUnpaidInvoice) { ?>
 <!-- NEW: payment deadline (72 hours after the invoice was created) -->
 <div class="deadline" style="background:<?= $isOverdue ? '#FCE9E9' : '#FFF8E6'; ?>; border:1px solid <?= $isOverdue ? '#F3C1C1' : '#F5DFA6'; ?>;">
-  <?php if ($lcPlan) { // NEW (RM Learning Centre): instalment plan ?>
+  <?php if ($instRows) { // NEW (Installments) ?>
+  <strong>Installment agreement (<?= count($instRows); ?> installments):</strong>
+  <table width="100%" style="font-size:9px; margin:4px 0; white-space:normal; border-collapse:collapse;"><tr style="font-weight:700;"><td>#</td><td>Due date</td><td style="text-align:right">%</td><td style="text-align:right">Amount</td><td style="text-align:right">Paid</td><td style="text-align:right">Charges</td><td style="text-align:right">Outstanding</td><td>Status</td></tr>
+  <?php foreach ($instRows as $ir) { ?><tr><td><?= (int) $ir['inst_no']; ?></td><td><?= date('d M Y', strtotime($ir['due_date'])); ?></td><td style="text-align:right"><?= rtrim(rtrim(number_format((float) $ir['percent'], 2), '0'), '.'); ?>%</td><td style="text-align:right"><?= money($ir['amount']); ?></td><td style="text-align:right"><?= money((float) $ir['paid_principal'] + (float) $ir['charges_paid']); ?></td><td style="text-align:right"><?= money($ir['charges_accrued']); ?></td><td style="text-align:right"><?= money($ir['outstanding']); ?></td><td><?= htmlspecialchars($ir['status'], ENT_QUOTES, 'UTF-8'); ?></td></tr><?php } ?>
+  </table>
+  <?php } elseif ($lcPlan) { // NEW (RM Learning Centre): instalment plan ?>
   <strong>Payment plan:</strong> <?= htmlspecialchars(implode(' · ', array_map(function ($t) { return date('d M Y', strtotime($t['due_date'])) . ': RWF ' . number_format((float) $t['amount'], 0); }, $lcPlan)), ENT_QUOTES, 'UTF-8'); ?>.
   <?php } else { ?>
   <strong>Payment due by: <?= date('d M Y, H:i', $deadlineTs); ?></strong>
@@ -210,7 +220,7 @@ ob_start();
   <?php if ($isOverdue) { ?>
     <strong style="color:#E24B4A;">This invoice is overdue.</strong>
   <?php } else { ?>
-    <?= $lcPlan && !$lcCharges ? 'Please pay each instalment by its date.' : 'Pay in full to avoid overdue charges.'; ?>
+    <?= $instRows ? 'Pay each installment by its due date to avoid overdue charges on it.' : ($lcPlan && !$lcCharges ? 'Please pay each instalment by its date.' : 'Pay in full to avoid overdue charges.'); ?>
   <?php } ?>
 </div>
 <?php } ?>
@@ -286,7 +296,7 @@ ob_start();
   <tr><td>Amount Paid</td><td class="val">&minus; RWF <?= money($sale['amount_paid']); ?></td></tr>
   <?php if ($chargesDue > 0.009 || $chargesPaid > 0.009) { ?>
   <!-- NEW: overdue charges (1% per day, compounded, after the 72-hour deadline) -->
-  <tr><td>Overdue Charges (<?= (int) ($sale['charge_days'] ?? 0); ?> day<?= (int) ($sale['charge_days'] ?? 0) === 1 ? '' : 's'; ?>)</td><td class="val">+ RWF <?= money($chargesDue + $chargesPaid); ?></td></tr>
+  <tr><td>Overdue Charges (<?= $instRows ? 'per installment, see above' : (int) ($sale['charge_days'] ?? 0) . ' day' . ((int) ($sale['charge_days'] ?? 0) === 1 ? '' : 's'); ?>)</td><td class="val">+ RWF <?= money($chargesDue + $chargesPaid); ?></td></tr>
   <?php if ($chargesPaid > 0.009) { ?><tr><td>Charges Paid</td><td class="val">&minus; RWF <?= money($chargesPaid); ?></td></tr><?php } ?>
   <?php } ?>
   <tr class="due"><td>Balance Due</td><td class="val">RWF <?= money($balanceDue); ?></td></tr>
@@ -328,7 +338,8 @@ ob_start();
   <div style="margin-bottom:3px;">By Accepting This Invoice, The Customer Agrees That:</div>
   <ol>
     <li>This is not an official RRA/EBM tax invoice. Request an EBM Receipt after payment via <?= INVOICE_HELP_PHONE; ?>.</li>
-    <?php if ($lcPlan) { ?><li>RM Learning Centre fees are paid according to the payment plan above<?= $lcCharges ? '; after the last date, a ' . INVOICE_DAILY_CHARGE_PERCENT . '% daily compound charge applies' : ''; ?>.</li>
+    <?php if ($instRows) { ?><li>Each installment must be paid by its due date. After that date, a <?= INVOICE_DAILY_CHARGE_PERCENT; ?>% daily compound charge applies to the unpaid part of THAT installment only; installments not yet due are not charged. Payments go to the oldest installment first.</li>
+    <?php } elseif ($lcPlan) { ?><li>RM Learning Centre fees are paid according to the payment plan above<?= $lcCharges ? '; after the last date, a ' . INVOICE_DAILY_CHARGE_PERCENT . '% daily compound charge applies' : ''; ?>.</li>
     <?php } else { ?><li>Credit invoices must be paid within <?= INVOICE_PAYMENT_HOURS; ?> hours. Thereafter, a <?= INVOICE_DAILY_CHARGE_PERCENT; ?>% daily compound charge applies.</li><?php } ?>
     <li>Rise Motive Ltd is not responsible for delays caused by incomplete information or late customer responses.</li>
     <li>Additional work or changes after confirmation may incur extra charges.</li>

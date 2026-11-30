@@ -28,7 +28,7 @@ $e = function ($v) { return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'U
 $counts = [];
 foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT audience, COUNT(*) n FROM lib_documents WHERE deleted_at IS NULL GROUP BY audience'), MYSQLI_ASSOC) as $r) { $counts[$r['audience']] = (int) $r['n']; }
 $log = mysqli_fetch_all(mysqli_query($conn, "SELECT a.*, u.names FROM lib_activity a LEFT JOIN users u ON u.id = a.user_id WHERE a.action IN ('access_settings', 'access_changed') ORDER BY a.id DESC LIMIT 25"), MYSQLI_ASSOC);
-include '../../includes/header.php'; include '../../includes/sidebar.php';
+include '../../includes/header.php'; include '../../includes/sidebar.php'; include __DIR__ . '/../../includes/library_theme.php'; // NEW (UI): RISE MOTIVE blue and white in the Library
 ?>
 <?php if (isset($_GET['success'])) { ?><div class="alert alert-success py-2"><?= $e($_GET['success']); ?></div><?php } ?>
 <a href="index.php" class="small text-muted text-decoration-none"><i class="bi bi-arrow-left"></i> RM Digital Library</a>

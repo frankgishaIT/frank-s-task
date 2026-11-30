@@ -6,6 +6,7 @@ require_role(['Admin', 'Manager', 'Employee']);
 require '../../includes/pagination.php';
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
+include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 
 const PER_PAGE = 10;
 $role = current_user_role();

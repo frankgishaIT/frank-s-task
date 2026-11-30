@@ -27,8 +27,20 @@ mysqli_stmt_bind_param($r, 'iss', $cid, $from, $to);
 mysqli_stmt_execute($r);
 $reqs = mysqli_fetch_all(mysqli_stmt_get_result($r), MYSQLI_ASSOC);
 $totals = ['total' => array_sum(array_column($sales, 'total_amount')), 'paid' => array_sum(array_column($sales, 'amount_paid')), 'balance' => array_sum(array_map('portal_sale_balance', $sales))];
+// NEW (Proforma): quotations prepared for the customer — shown apart: they are not invoices and nothing is owed on them.
+require_once __DIR__ . '/../includes/proforma_helpers.php';
+$proformas = pf_for_customer($conn, (int) $cid);
 portal_header('My history', $me);
 ?>
+<?php if ($proformas) { ?>
+<div class="card mb-3"><div class="card-body"><h2 class="h6 mb-1">My proformas (quotations)</h2>
+    <div class="small text-muted mb-2">A proforma is a quotation, not an invoice: nothing is owed on it. It becomes an invoice only when you confirm the purchase.</div>
+    <div class="table-responsive"><table class="table table-sm mb-0"><tr><th>Proforma</th><th>Date</th><th>Valid until</th><th class="text-end">Amount</th><th>Status</th><th></th></tr>
+    <?php foreach ($proformas as $p) { $st = ['Open' => 'Waiting for your decision', 'Expired' => 'Validity passed – ask for new prices', 'Converted' => 'Confirmed: see invoice RM' . str_pad((string) $p['converted_sale_id'], 6, '0', STR_PAD_LEFT)][$p['status']] ?? $p['status']; ?>
+    <tr><td><?= portal_e(pf_ref((int) $p['id'])); ?></td><td><?= date('d M Y', strtotime($p['issue_date'])); ?></td><td><?= date('d M Y', strtotime($p['valid_until'])); ?></td><td class="text-end"><?= portal_money($p['total_amount']); ?></td>
+        <td class="small"><?= portal_e($st); ?></td><td class="text-end"><a href="proforma_pdf.php?id=<?= portal_e(pf_ref((int) $p['id'])); ?>" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3">Open</a></td></tr>
+    <?php } ?></table></div></div></div>
+<?php } ?>
 <form class="card mb-3"><div class="card-body row g-2 align-items-end">
     <div class="col-5 col-md-3"><label class="form-label small text-muted mb-1">From</label><input type="date" name="from" class="form-control form-control-sm" value="<?= portal_e($from); ?>"></div>
     <div class="col-5 col-md-3"><label class="form-label small text-muted mb-1">To</label><input type="date" name="to" class="form-control form-control-sm" value="<?= portal_e($to); ?>"></div>

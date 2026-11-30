@@ -8,7 +8,7 @@ if (!access_can('access.manage', $conn)) { http_response_code(403); include '../
 $me = (int) current_user_id();
 $e = function ($v) { return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8'); };
 function access_tabs(string $active): void {
-    $tabs = ['index.php' => 'Employees', 'roles.php' => 'Roles', 'audit.php' => 'Change history'];
+    $tabs = ['index.php' => 'Employees', 'roles.php' => 'Roles', 'owner.php' => 'Business owner', 'audit.php' => 'Change history']; // CHANGED: + Business owner
     echo '<ul class="nav nav-tabs mb-3">';
     foreach ($tabs as $f => $l) { echo '<li class="nav-item"><a class="nav-link' . ($active === $f ? ' active' : '') . '" href="' . $f . '">' . $l . '</a></li>'; }
     echo '</ul>';

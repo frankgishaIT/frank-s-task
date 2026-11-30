@@ -134,7 +134,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             dl_go($back, 'success', 'Recovery proposed. Another approver must authorize it; nothing is deducted until then.');
         case 'recovery_decide':
             $need($canApprove && $i['recovery_status'] === 'Proposed', 'Not possible now.');
-            $need((int) $i['recovery_by'] !== $u, 'You proposed this recovery: another approver must decide.');
+            require_once __DIR__ . '/../../includes/owner_helpers.php'; // NEW (Owner approval)
+            $ownerSelf = (int) $i['recovery_by'] === $u && is_owner($conn, $u);
+            $need((int) $i['recovery_by'] !== $u || $ownerSelf, 'You proposed this recovery: another approver must decide.');
+            if ($ownerSelf) { $note = trim($note . ' (' . OWNER_NOTE . ')'); }
             $ok = ($_POST['decision'] ?? '') === 'approve';
             $need($ok || $note !== '', 'Give the reason for rejecting it.');
             $upd(['recovery_status' => $ok ? 'Approved' : 'Rejected', 'recovery_approved_by' => $u]);
@@ -211,7 +214,7 @@ $csrf = dl_csrf_field();
         <input name="recovery_amount" type="number" min="1" max="<?= (float) $i['impact_amount']; ?>" class="form-control form-control-sm mb-1" placeholder="Up to <?= dl_money($i['impact_amount']); ?>">
         <textarea name="note" rows="2" class="form-control form-control-sm mb-1" placeholder="Basis: evidence, agreement with the Tasker…"></textarea><button class="btn btn-outline-danger btn-sm">Propose</button></div></form>
 <?php } ?>
-<?php if ($canApprove && $i['recovery_status'] === 'Proposed' && (int) $i['recovery_by'] !== dl_uid()) { ?>
+<?php require_once __DIR__ . '/../../includes/owner_helpers.php'; if ($canApprove && $i['recovery_status'] === 'Proposed' && ((int) $i['recovery_by'] !== dl_uid() || is_owner($conn))) { ?>
     <form method="post" class="card mb-2"><div class="card-body py-2"><?= $csrf; ?><input type="hidden" name="id" value="<?= $id; ?>"><input type="hidden" name="act" value="recovery_decide">
         <div class="fw-semibold small mb-1">Authorize the recovery of <?= dl_money($i['recovery_amount']); ?>?</div><input name="note" class="form-control form-control-sm mb-1" placeholder="Note (required to reject)">
         <button name="decision" value="approve" class="btn btn-success btn-sm">Authorize</button> <button name="decision" value="reject" class="btn btn-outline-danger btn-sm">Reject</button></div></form>

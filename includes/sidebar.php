@@ -251,6 +251,12 @@ if ($rmCompactUi) { ?>
         <i class="bi bi-people"></i> Delegations
     </a>
     <?php } ?>
+    <!-- NEW: RM SkillBank (skills profiles, verification, workforce capability) -->
+    <?php if (access_can('skillbank.view', $conn)) { ?>
+    <a href="../skillbank/index.php" class="<?= navActive('/skillbank/', $currentPath) ?>">
+        <i class="bi bi-patch-check"></i> RM SkillBank
+    </a>
+    <?php } ?>
     <!-- NEW: one Audit Trail across the four tasks -->
     <?php if (access_can('audit_trail.view', $conn)) { ?>
     <a href="../audit_trail/index.php" class="<?= navActive('/audit_trail/', $currentPath) ?>">

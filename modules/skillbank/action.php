@@ -1,0 +1,207 @@
+<?php
+/** NEW FILE: modules/skillbank/action.php — every RM SkillBank change (POST, CSRF-protected, permission-checked, logged). */
+require __DIR__ . '/common.php';
+require_once __DIR__ . '/../../includes/evidence_store.php';
+sb_require($conn, 'view');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: index.php'); exit; }
+$do = (string) ($_POST['do'] ?? '');
+$back = (string) ($_SERVER['HTTP_REFERER'] ?? '') !== '' && preg_match('#/skillbank/([a-z_]+\.php(\?[^\#]*)?)$#', (string) $_SERVER['HTTP_REFERER'], $m) ? $m[1] : 'index.php';
+$back = preg_replace('/[?&](success|error)=[^&]*/', '', $back);
+if (!sb_csrf_ok()) { sb_go($back, 'error', 'Your session expired. Please try again.'); }
+$me = $SB_ME;
+$txt = function (string $k, int $max = 1000): string { return mb_substr(trim((string) ($_POST[$k] ?? '')), 0, $max); };
+$file = function () use ($conn, $me): ?string { return evidence_save($conn, $_FILES['evidence'] ?? null, $me); };
+$psOr = function () use ($conn, $back): array { $ps = sb_person_skill($conn, (int) ($_POST['ps'] ?? 0)); if (!$ps) { sb_go($back, 'error', 'Skill record not found.'); } return $ps; };
+$isOwn = function (array $ps) use ($me): bool { return $ps['person_type'] === 'employee' && (int) $ps['person_id'] === $me; };
+$isStaff = function () use ($conn): bool { return sbc($conn, 'profiles') || sbc($conn, 'audit') || sbc($conn, 'assess') || sbc($conn, 'verify'); };
+
+try {
+    switch ($do) {
+    case 'cat_save': {
+        sb_require($conn, 'taxonomy');
+        $id = (int) ($_POST['id'] ?? 0);
+        $name = $txt('name', 100);
+        $parent = (int) ($_POST['parent_id'] ?? 0) ?: null;
+        $vb = array_key_exists((string) ($_POST['verify_by'] ?? ''), SB_VERIFY_BY) ? (string) $_POST['verify_by'] : 'any';
+        $vids = implode(',', array_unique(array_filter(array_map('intval', (array) ($_POST['verifier_ids'] ?? [])))));
+        $order = (int) ($_POST['sort_order'] ?? 100);
+        $active = $id ? (int) !empty($_POST['is_active']) : 1;
+        if ($name === '') { sb_go($back, 'error', 'Write the category name.'); }
+        if ($vb === 'listed' && $vids === '') { sb_go($back, 'error', 'Choose at least one verifier for a "listed verifiers" category.'); }
+        if ($parent) {
+            $p = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, parent_id FROM sb_categories WHERE id = ' . $parent));
+            if (!$p || (int) $p['parent_id'] || $parent === $id) { sb_go($back, 'error', 'A sub-category must belong to a top-level category.'); }
+            if ($id && (int) mysqli_fetch_row(mysqli_query($conn, 'SELECT COUNT(*) FROM sb_categories WHERE parent_id = ' . $id))[0] > 0) { sb_go($back, 'error', 'This category has sub-categories, so it must stay top-level.'); }
+        }
+        $dup = mysqli_prepare($conn, 'SELECT id FROM sb_categories WHERE name = ? AND COALESCE(parent_id, 0) = ? AND id <> ?');
+        $pp = (int) $parent; mysqli_stmt_bind_param($dup, 'sii', $name, $pp, $id); mysqli_stmt_execute($dup);
+        if (mysqli_fetch_row(mysqli_stmt_get_result($dup))) { sb_go($back, 'error', 'A category with this name already exists there.'); }
+        if ($id) {
+            $s = mysqli_prepare($conn, 'UPDATE sb_categories SET name = ?, parent_id = ?, verify_by = ?, verifier_ids = ?, sort_order = ?, is_active = ? WHERE id = ?');
+            mysqli_stmt_bind_param($s, 'sissiii', $name, $parent, $vb, $vids, $order, $active, $id);
+        } else {
+            $s = mysqli_prepare($conn, 'INSERT INTO sb_categories (name, parent_id, verify_by, verifier_ids, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?)');
+            mysqli_stmt_bind_param($s, 'sissii', $name, $parent, $vb, $vids, $order, $active);
+        }
+        mysqli_stmt_execute($s);
+        sb_log($conn, $me, null, null, null, $id ? 'Category edited' : 'Category added', $name . ' · verify: ' . $vb . ($active ? '' : ' · inactive'));
+        sb_go('skills.php', 'success', 'Category "' . $name . '" saved.');
+    }
+    case 'skill_save': {
+        sb_require($conn, 'taxonomy');
+        $id = (int) ($_POST['id'] ?? 0);
+        $name = $txt('name', 120);
+        $cat = (int) ($_POST['category_id'] ?? 0);
+        $lvl = (int) ($_POST['required_level'] ?? 2);
+        $methods = array_values(array_intersect((array) ($_POST['methods'] ?? []), array_keys(SB_METHODS)));
+        if ($name === '' || !$cat || !mysqli_fetch_row(mysqli_query($conn, 'SELECT id FROM sb_categories WHERE id = ' . $cat))) { sb_go($back, 'error', 'Write the skill name and choose its category.'); }
+        if (!isset(SB_LEVELS[$lvl])) { sb_go($back, 'error', 'Choose the required level.'); }
+        if (!$methods) { sb_go($back, 'error', 'Choose at least one assessment method.'); }
+        $cert = (int) !empty($_POST['cert_required']);
+        if ($cert && !in_array('certificate', $methods, true)) { $methods[] = 'certificate'; }
+        $dup = mysqli_prepare($conn, 'SELECT id FROM sb_skills WHERE name = ? AND category_id = ? AND id <> ?');
+        mysqli_stmt_bind_param($dup, 'sii', $name, $cat, $id); mysqli_stmt_execute($dup);
+        if (mysqli_fetch_row(mysqli_stmt_get_result($dup))) { sb_go($back, 'error', 'This category already has a skill with this name.'); }
+        $ids = function (string $k): string { return implode(',', array_unique(array_filter(array_map('intval', (array) ($_POST[$k] ?? []))))); };
+        $v = [$cat, $name, $txt('description', 3000), $lvl, implode(',', $methods), $txt('verification_req', 3000), $ids('product_ids'), $txt('applicable_tasks', 300), $cert,
+              max(0, min(120, (int) ($_POST['reassess_months'] ?? 0))), max(0, min(240, (int) ($_POST['expiry_months'] ?? 0))), $ids('course_ids'), $ids('library_ids'), (int) !empty($_POST['is_active']), date('Y-m-d H:i:s')];
+        if ($id) {
+            $s = mysqli_prepare($conn, 'UPDATE sb_skills SET category_id = ?, name = ?, description = ?, required_level = ?, methods = ?, verification_req = ?, product_ids = ?, applicable_tasks = ?,
+                cert_required = ?, reassess_months = ?, expiry_months = ?, course_ids = ?, library_ids = ?, is_active = ?, updated_at = ? WHERE id = ?');
+            $v[] = $id; mysqli_stmt_bind_param($s, 'ississssiiissisi', ...$v);
+        } else {
+            $s = mysqli_prepare($conn, 'INSERT INTO sb_skills (category_id, name, description, required_level, methods, verification_req, product_ids, applicable_tasks, cert_required,
+                reassess_months, expiry_months, course_ids, library_ids, is_active, updated_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $v[] = $me; mysqli_stmt_bind_param($s, 'ississssiiissisi', ...$v);
+        }
+        mysqli_stmt_execute($s);
+        $sid = $id ?: (int) mysqli_insert_id($conn);
+        sb_log($conn, $me, null, null, $sid, $id ? 'Skill edited' : 'Skill added', $name . ' · required ' . SB_LEVELS[$lvl] . ' · ' . implode(', ', $methods));
+        sb_go('skills.php', 'success', 'Skill "' . $name . '" saved.');
+    }
+    case 'declare': {
+        $uid = (int) ($_POST['user'] ?? $me) ?: $me;
+        if ($uid !== $me) { sb_require($conn, 'audit'); }
+        $source = $uid === $me ? 'self' : 'audit';
+        $ref = $file();
+        [$ok, $msg, $psid] = sb_declare($conn, 'employee', $uid, (int) ($_POST['skill_id'] ?? 0), (int) ($_POST['level'] ?? 0), $txt('note', 500), $source, $me);
+        if ($ok && $ref) { sb_add_evidence($conn, sb_person_skill($conn, $psid), $me, 'document', $ref, null, 'Attached when declaring'); }
+        if ($ok && $source === 'audit') {
+            mysqli_query($conn, "INSERT IGNORE INTO sb_audits (user_id, status, started_by, started_at) VALUES ($uid, 'In progress', $me, '" . date('Y-m-d H:i:s') . "')");
+        }
+        sb_go('profile.php' . ($uid !== $me ? '?user=' . $uid : ''), $ok ? 'success' : 'error', $msg);
+    }
+    case 'audit_bulk': {
+        sb_require($conn, 'audit');
+        $uid = (int) ($_POST['user'] ?? 0);
+        if (!$uid || $uid === $me) { sb_go('audit.php', 'error', $uid === $me ? 'Your own profile is audited by someone else; declare your skills from My skills profile.' : 'Choose the employee.'); }
+        $n = 0; $errs = [];
+        foreach ((array) ($_POST['lvl'] ?? []) as $sid => $lvl) {
+            $lvl = (int) $lvl; if (!$lvl) { continue; }
+            [$ok, $msg] = sb_declare($conn, 'employee', $uid, (int) $sid, $lvl, mb_substr(trim((string) ($_POST['note'][$sid] ?? '')), 0, 500), 'audit', $me);
+            if ($ok) { $n++; } else { $errs[] = $msg; }
+        }
+        mysqli_query($conn, "INSERT IGNORE INTO sb_audits (user_id, status, started_by, started_at) VALUES ($uid, 'In progress', $me, '" . date('Y-m-d H:i:s') . "')");
+        sb_log($conn, $me, 'employee', $uid, null, 'Skills audit: skills recorded', $n . ' skill(s)');
+        sb_go('audit.php?user=' . $uid, $errs && !$n ? 'error' : 'success', $n . ' skill(s) recorded as Declared.' . ($errs ? ' Skipped: ' . implode(' ', array_slice($errs, 0, 3)) : ''));
+    }
+    case 'audit_status': {
+        sb_require($conn, 'audit');
+        $uid = (int) ($_POST['user'] ?? 0);
+        $st = (string) ($_POST['status'] ?? '');
+        if (!$uid || !in_array($st, ['In progress', 'Completed'], true)) { sb_go('audit.php', 'error', 'Choose the employee and status.'); }
+        $now = date('Y-m-d H:i:s'); $note = $txt('notes', 1000);
+        mysqli_query($conn, "INSERT IGNORE INTO sb_audits (user_id, status, started_by, started_at) VALUES ($uid, 'In progress', $me, '$now')");
+        $s = mysqli_prepare($conn, 'UPDATE sb_audits SET status = ?, completed_by = ?, completed_at = ?, notes = ? WHERE user_id = ?');
+        $cb = $st === 'Completed' ? $me : null; $ca = $st === 'Completed' ? $now : null;
+        mysqli_stmt_bind_param($s, 'sissi', $st, $cb, $ca, $note, $uid); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', $uid, null, 'Skills audit ' . strtolower($st), $note);
+        if ($st === 'Completed') { @notifyUser($conn, $uid, 'Skills audit completed', 'Your initial skills audit is complete. Open RM SkillBank → My skills profile to review it and request corrections if needed.'); }
+        sb_go('audit.php?user=' . $uid, 'success', 'Skills audit marked ' . $st . '.');
+    }
+    case 'training': {
+        $uid = (int) ($_POST['user'] ?? $me) ?: $me;
+        if ($uid !== $me) { sb_require($conn, 'audit'); }
+        $title = $txt('title', 200);
+        if ($title === '') { sb_go($back, 'error', 'Write the training title.'); }
+        $on = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['completed_on'] ?? '')) ? $_POST['completed_on'] : null;
+        if ($on && $on > date('Y-m-d')) { sb_go($back, 'error', 'The completion date cannot be in the future.'); }
+        $ref = $file();
+        $skill = (int) ($_POST['skill_id'] ?? 0) ?: null; $course = (int) ($_POST['lc_course_id'] ?? 0) ?: null; $prov = $txt('provider', 150);
+        $s = mysqli_prepare($conn, 'INSERT INTO sb_training (user_id, skill_id, title, provider, lc_course_id, completed_on, evidence_ref, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        mysqli_stmt_bind_param($s, 'iississi', $uid, $skill, $title, $prov, $course, $on, $ref, $me); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', $uid, $skill, 'Training recorded', $title . ($on ? ' · ' . $on : ''));
+        sb_go('profile.php' . ($uid !== $me ? '?user=' . $uid : ''), 'success', 'Training recorded. It does not verify a skill by itself; an assessment does.');
+    }
+    case 'request': {
+        $kind = (string) ($_POST['kind'] ?? '') === 'assessment' ? 'assessment' : 'correction';
+        $ps = (int) ($_POST['ps'] ?? 0) ? sb_person_skill($conn, (int) $_POST['ps']) : null;
+        if ($ps && !$isOwn($ps)) { sb_go($back, 'error', 'You can only make requests about your own profile.'); }
+        if ($kind === 'assessment' && !$ps) { sb_go($back, 'error', 'Choose the skill.'); }
+        $body = $txt('body', 1500);
+        if ($body === '') { sb_go($back, 'error', 'Write your request.'); }
+        $pid = $ps ? (int) $ps['id'] : null;
+        $s = mysqli_prepare($conn, 'INSERT INTO sb_requests (user_id, person_skill_id, kind, body) VALUES (?, ?, ?, ?)');
+        mysqli_stmt_bind_param($s, 'iiss', $me, $pid, $kind, $body); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', $me, $ps ? (int) $ps['skill_id'] : null, $kind === 'assessment' ? 'Assessment requested' : 'Correction requested', $body);
+        @notify_admins_and_managers($conn, 'SkillBank: ' . ($kind === 'assessment' ? 'assessment requested' : 'profile correction requested'), sb_person_name($conn, 'employee', $me) . ($ps ? ' — ' . $ps['skill'] : '') . '. Open RM SkillBank → Verification Centre.');
+        sb_go($ps ? 'ps.php?id=' . (int) $ps['id'] : 'profile.php', 'success', 'Request sent. You will be notified of the answer.');
+    }
+    case 'request_answer': {
+        if (!(sbc($conn, 'audit') || sbc($conn, 'assess') || sbc($conn, 'verify'))) { sb_require($conn, 'verify'); }
+        $id = (int) ($_POST['id'] ?? 0);
+        $r = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM sb_requests WHERE id = $id AND status = 'Open'"));
+        if (!$r) { sb_go('verify.php', 'error', 'This request was already answered.'); }
+        if ((int) $r['user_id'] === $me) { sb_go('verify.php', 'error', 'Someone else must answer your own request.'); }
+        $st = (string) ($_POST['status'] ?? '') === 'Rejected' ? 'Rejected' : 'Resolved';
+        $resp = $txt('response', 1500);
+        if ($resp === '') { sb_go('verify.php', 'error', 'Write the answer.'); }
+        $now = date('Y-m-d H:i:s');
+        $s = mysqli_prepare($conn, "UPDATE sb_requests SET status = ?, response = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'Open'");
+        mysqli_stmt_bind_param($s, 'ssisi', $st, $resp, $me, $now, $id); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', (int) $r['user_id'], null, 'Request ' . strtolower($st), $resp);
+        @notifyUser($conn, (int) $r['user_id'], 'SkillBank request ' . strtolower($st), $resp);
+        sb_go('verify.php', 'success', 'Answer sent.');
+    }
+    case 'open': {
+        $ps = $psOr();
+        [$ok, $why] = sb_can_assess($conn, $me, $ps);
+        if (!$ok) { sb_go($back, 'error', $why); }
+        [$ok, $msg] = sb_start_assessment($conn, $ps, $me, (int) ($_POST['assessor'] ?? 0) ?: null, $txt('note', 500));
+        if ($ok) { mysqli_query($conn, "UPDATE sb_requests SET status = 'Resolved', response = 'Assessment opened', decided_by = $me, decided_at = '" . date('Y-m-d H:i:s') . "' WHERE person_skill_id = " . (int) $ps['id'] . " AND kind = 'assessment' AND status = 'Open'"); }
+        sb_go('ps.php?id=' . (int) $ps['id'], $ok ? 'success' : 'error', $msg);
+    }
+    case 'assess': {
+        $ps = $psOr();
+        $ref = $file();
+        [$ok, $msg] = sb_record_assessment($conn, $ps, $me, $_POST, $ref, !empty($_POST['approve_now']));
+        if ($ok) { mysqli_query($conn, "UPDATE sb_requests SET status = 'Resolved', response = 'Assessed', decided_by = $me, decided_at = '" . date('Y-m-d H:i:s') . "' WHERE person_skill_id = " . (int) $ps['id'] . " AND kind = 'assessment' AND status = 'Open'"); }
+        sb_go('ps.php?id=' . (int) $ps['id'], $ok ? 'success' : 'error', $msg);
+    }
+    case 'decide': {
+        $aid = (int) ($_POST['assessment'] ?? 0);
+        [$ok, $msg] = sb_decide($conn, $aid, $me, (string) ($_POST['decision'] ?? '') === 'approve', $txt('note', 1000));
+        $psid = (int) (mysqli_fetch_row(mysqli_query($conn, 'SELECT person_skill_id FROM sb_assessments WHERE id = ' . $aid))[0] ?? 0);
+        sb_go($psid ? 'ps.php?id=' . $psid : 'verify.php', $ok ? 'success' : 'error', $msg);
+    }
+    case 'proven': {
+        $ps = $psOr();
+        [$ok, $msg] = sb_mark_proven($conn, $ps, $me, $txt('note', 500), $file());
+        sb_go('ps.php?id=' . (int) $ps['id'], $ok ? 'success' : 'error', $msg);
+    }
+    case 'evidence': {
+        $ps = $psOr();
+        if (!$isOwn($ps) && !$isStaff()) { sb_go($back, 'error', 'You cannot add evidence to this profile.'); }
+        $kind = in_array((string) ($_POST['kind'] ?? ''), ['document', 'certificate', 'portfolio', 'reference'], true) ? $_POST['kind'] : 'document';
+        $note = $txt('note', 500); $link = $txt('link', 300);
+        if ($link !== '' && !preg_match('#^https?://#i', $link)) { sb_go($back, 'error', 'The link must start with http:// or https://'); }
+        $ref = $file();
+        if ($note === '' || (!$ref && $link === '')) { sb_go($back, 'error', 'Describe the evidence and attach a file or a link.'); }
+        sb_add_evidence($conn, $ps, $me, $kind, $ref, $link ?: null, $note);
+        sb_go('ps.php?id=' . (int) $ps['id'], 'success', 'Evidence added. It does not change the status; a verifier reviews it.');
+    }
+    }
+} catch (RuntimeException $e) {
+    sb_go($back, 'error', $e->getMessage());
+}
+sb_go($back, 'error', 'Unknown action.');

@@ -36,6 +36,7 @@ $src = [
     'cards'     => ['Staff Dashboard Cards', access_can('staff_cards.manage', $conn) || access_can('staff_cards.approve', $conn) || access_can('staff_cards.settings', $conn)],
     'access'    => ['Roles & Permissions', access_can('access.manage', $conn)],
     'proforma'  => ['Proformas (quotations)', access_can('sales.view', $conn) || access_can('sales.proforma_convert', $conn)], // NEW
+    'skillbank' => ['RM SkillBank', access_can('skillbank.profiles', $conn) || access_can('skillbank.verify', $conn)], // NEW: declarations, assessments, verifications, status changes
     'deleg'     => ['Delegations & RM Taskers', access_can('delegations.approve', $conn) || access_can('delegations.finance', $conn) || access_can('delegations.quality', $conn) || access_can('delegations.reports', $conn)], // NEW
 ];
 $only = isset($src[$_GET['m'] ?? '']) ? $_GET['m'] : '';
@@ -88,6 +89,13 @@ if ($want('access')) {
     }
 }
 
+if ($want('skillbank') && (function () use ($conn) { try { return (bool) mysqli_query($conn, 'SELECT 1 FROM sb_log LIMIT 1'); } catch (Throwable $e) { return false; } })()) { // NEW: RM SkillBank
+    foreach (at_rows($conn, "SELECT * FROM sb_log WHERE created_at BETWEEN $a AND $b ORDER BY id DESC LIMIT $L") as $r) {
+        $sk = $r['skill_id'] ? (string) (mysqli_fetch_row(mysqli_query($conn, 'SELECT name FROM sb_skills WHERE id = ' . (int) $r['skill_id']))[0] ?? '') : '';
+        $who = $r['person_type'] === 'employee' && $r['person_id'] ? (string) (mysqli_fetch_row(mysqli_query($conn, 'SELECT names FROM users WHERE id = ' . (int) $r['person_id']))[0] ?? '') : '';
+        $add('skillbank', $r['created_at'], $r['action'], trim($who . ($sk !== '' ? ' — ' . $sk : '')), $r['details'], null, $r['user_id'], $r['person_type'] === 'employee' && $r['person_id'] ? '../skillbank/profile.php?user=' . (int) $r['person_id'] : '../skillbank/skills.php');
+    }
+}
 if ($want('proforma') && (function () use ($conn) { try { return (bool) mysqli_query($conn, 'SELECT 1 FROM proforma_events LIMIT 1'); } catch (Throwable $e) { return false; } })()) { // NEW: proformas — issued, SMS, converted (exactly once), cancelled
     foreach (at_rows($conn, "SELECT * FROM proforma_events WHERE created_at BETWEEN $a AND $b ORDER BY id DESC LIMIT $L") as $r) {
         $add('proforma', $r['created_at'], str_replace('_', ' ', $r['event']), 'PF' . str_pad((string) $r['proforma_id'], 6, '0', STR_PAD_LEFT), $r['details'], null, $r['user_id'], '../sales/proformas.php?id=' . (int) $r['proforma_id']);

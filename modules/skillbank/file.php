@@ -1,0 +1,18 @@
+<?php
+/** NEW FILE: modules/skillbank/file.php — opens a SkillBank evidence file, only for the person it belongs to and authorised staff. */
+require __DIR__ . '/common.php';
+require_once __DIR__ . '/../../includes/evidence_store.php';
+sb_require($conn, 'view');
+$ref = (string) ($_GET['ref'] ?? '');
+if (!preg_match('/^db:\d+$/', $ref)) { http_response_code(404); exit('Not found'); }
+$owner = null;
+foreach (["SELECT ps.person_type, ps.person_id FROM sb_evidence e JOIN sb_person_skills ps ON ps.id = e.person_skill_id WHERE e.ref = ?",
+          "SELECT ps.person_type, ps.person_id FROM sb_assessments a JOIN sb_person_skills ps ON ps.id = a.person_skill_id WHERE a.evidence_ref = ?",
+          "SELECT 'employee' person_type, user_id person_id FROM sb_training WHERE evidence_ref = ?"] as $sql) {
+    $s = mysqli_prepare($conn, $sql); mysqli_stmt_bind_param($s, 's', $ref); mysqli_stmt_execute($s);
+    if ($owner = mysqli_fetch_assoc(mysqli_stmt_get_result($s))) { break; }
+}
+if (!$owner) { http_response_code(404); exit('Not found'); }
+$own = $owner['person_type'] === 'employee' && (int) $owner['person_id'] === $SB_ME;
+if (!$own && !(sbc($conn, 'profiles') || sbc($conn, 'audit') || sbc($conn, 'assess') || sbc($conn, 'verify'))) { http_response_code(403); exit('You may not open this file.'); }
+evidence_output($conn, $ref, 'skillbank-evidence');

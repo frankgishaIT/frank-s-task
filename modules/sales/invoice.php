@@ -200,6 +200,9 @@ ob_start();
     <td><span class="label"><strong>Amount Paid:&nbsp;</strong></span>RWF <?= money($sale['amount_paid']); ?></td>
     <td><?php if ($sale['customer_id']) { ?><span class="label"><strong>Customer ID:&nbsp;</strong></span>RMC<?= str_pad((string) $sale['customer_id'], 6, '0', STR_PAD_LEFT); ?><?php } ?></td>
   </tr>
+  <?php // NEW (Phase 5): the number of the service agreement(s) of this sale (the invoice is a PDF given to the customer)
+  $saRows = []; try { $saRows = mysqli_fetch_all(mysqli_query($conn, 'SELECT id, number, status FROM sa_agreements WHERE sale_id = ' . (int) $sale['id'] . " AND status <> 'Cancelled'"), MYSQLI_ASSOC); } catch (Throwable $e) { }
+  if ($saRows) { ?><tr><td colspan="2"><span class="label"><strong>Service agreement:&nbsp;</strong></span><?= htmlspecialchars(implode(', ', array_column($saRows, 'number')), ENT_QUOTES, 'UTF-8'); ?> (terms of service in the agreement)</td></tr><?php } ?>
   <?php if (!empty($sale['proforma_id'])) { ?><tr><td colspan="2"><span class="label"><strong>Proforma:&nbsp;</strong></span>Issued from proforma PF<?= str_pad((string) $sale['proforma_id'], 6, '0', STR_PAD_LEFT); ?> (NEW: the quotation the customer confirmed)</td></tr><?php } ?>
 </table>
 

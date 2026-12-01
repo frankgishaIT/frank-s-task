@@ -14,7 +14,7 @@
  */
 require_once __DIR__ . '/evidence_store.php';
 
-const DE_SCHEMA = '2'; // 2: admission letter type
+const DE_SCHEMA = '3'; // 2: admission letter type; 3: service agreement type (Phase 5)
 const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter'];
 const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
 const DE_FONTS = ['dejavuserif' => ['Serif (classic)', "'DejaVu Serif', Georgia, serif"], 'dejavusans' => ['Sans (modern)', "'DejaVu Sans', Arial, sans-serif"]];
@@ -52,6 +52,17 @@ function de_types(): array
                 'work_summary' => ['Relevant work completed', '214 tasks approved, 37 high-priority'], 'achievements' => ['Notable achievements', 'Best Employee of the Month (3 times)'],
                 'statement' => ['Recommendation statement (written by RISE MOTIVE when issuing)', 'We recommend her without reservation.']] + $org,
             'blocks' => ['skills_table' => 'Table of VERIFIED skills with proficiency and status']],
+        // NEW (Phase 5): service agreements. A LEGAL type: a template is only used after an approver records the legal review and activates it.
+        'service_agreement' => ['label' => 'Service agreement (RM Offerings)', 'prefix' => 'SA', 'legal' => true,
+            'fields' => ['customer_name' => ['Customer (contracting party)', 'Aline Uwase'], 'customer_code' => ['Customer ID', 'RMC000121'], 'customer_phone' => ['Customer phone', '0788 000 121'],
+                'customer_email' => ['Customer e-mail', 'aline@example.rw'], 'customer_address' => ['Customer address', 'Kigali, Gasabo, Kimironko'], 'customer_id_number' => ['Customer national ID / registration no.', '1199080012345678'],
+                'service_name' => ['Service', 'Website development'], 'service_description' => ['Service description (RM Offerings)', 'Design and development of a company website.'],
+                'scope' => ['Scope of the service', 'A five-page responsive website with a contact form.'], 'deliverables' => ['Deliverables', 'Website source code; deployed website; administrator guide'],
+                'milestones' => ['Project milestones', '1. Design approved · 2. Development complete · 3. Launch'], 'start_date' => ['Start date', date('d F Y')], 'end_date' => ['Expected completion date', date('d F Y', strtotime('+6 weeks'))],
+                'total_fee' => ['Total fee', 'RWF 1,200,000'], 'payment_terms' => ['Payment conditions', '50% on signature, 50% on launch.'], 'support_terms' => ['Maintenance and support', '3 months of corrective support after launch.'],
+                'hosting_terms' => ['Hosting and third-party dependencies', 'Hosting and domain are paid by the customer to the provider chosen.'], 'special_terms' => ['Other service-specific provisions', ''],
+                'sale_ref' => ['Sales record / invoice', 'RM000123'], 'version' => ['Agreement version', '1'], 'governing_law' => ['Applicable law', 'the laws of the Republic of Rwanda']] + $org,
+            'blocks' => ['fees_table' => 'Fees: the lines of the sale / invoice', 'schedule_table' => 'Payment schedule (installments), when there is one']],
     ];
 }
 
@@ -80,9 +91,11 @@ function de_ensure(mysqli $conn): void
     foreach (array_keys(de_types()) as $type) {
         if (!mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM doc_templates WHERE doc_type = '$type' LIMIT 1"))) {
             $s = json_encode(de_default_settings($type), JSON_UNESCAPED_UNICODE);
-            $st = mysqli_prepare($conn, "INSERT INTO doc_templates (doc_type, name, status, settings, version, is_default) VALUES (?, ?, 'Active', ?, 1, 1)");
-            $name = 'Standard — ' . de_types()[$type]['label']; mysqli_stmt_bind_param($st, 'sss', $type, $name, $s); mysqli_stmt_execute($st);
+            $legal = !empty(de_types()[$type]['legal']); // CHANGED (Phase 5): a legal template starts as a Draft, waiting for legal review and activation
+            $st = mysqli_prepare($conn, "INSERT INTO doc_templates (doc_type, name, status, settings, version, is_default) VALUES (?, ?, ?, ?, ?, 1)");
+            $name = 'Standard — ' . de_types()[$type]['label']; $stt = $legal ? 'Draft' : 'Active'; $ver = $legal ? 0 : 1; mysqli_stmt_bind_param($st, 'ssssi', $type, $name, $stt, $s, $ver); mysqli_stmt_execute($st);
             $id = (int) mysqli_insert_id($conn); $now = date('Y-m-d H:i:s');
+            if ($legal) { continue; }
             $v = mysqli_prepare($conn, 'INSERT INTO doc_template_versions (template_id, version, settings, activated_at) VALUES (?, 1, ?, ?)'); mysqli_stmt_bind_param($v, 'iss', $id, $s, $now); mysqli_stmt_execute($v);
         }
     }
@@ -108,6 +121,25 @@ function de_default_settings(string $type): array
             'footer' => '{centre_name} · RISE MOTIVE Ltd · {document_number} · {issue_date}', 'signatures' => [['name' => '{signatory}', 'title' => '{centre_name}', 'image_ref' => null], ['name' => '', 'title' => '', 'image_ref' => null]],
             'skills_mode' => 'confirmed', 'show_achievements' => 1, 'min_level' => 1, 'title' => 'Letter of Admission', 'subtitle' => '{centre_name}',
             'body' => "Ref. {application_ref} · {admission_date}\n\nDear **{student_name}**,\n\n{admission_text}\n\n**Course:** {course_name} ({course_code})\n**Intake:** {intake} · **Branch:** {branch}\n**Starting date:** {start_date} · **End:** {end_date}\n**Duration:** {duration} · **Mode:** {training_mode}\n**Schedule:** {schedule}\n**Student ID:** {student_id}\n\n**Fees**\n{fees_table}\n{payment_terms}\n\n{instructions}\n\n{custom_text}\n\nPlease accept your offer at {accept_link} or in the RISE MOTIVE Customer Portal.\n\nWelcome to {centre_name}.\n\n{accreditation}"];
+    }
+    if ($type === 'service_agreement') {
+        return ['page' => 'A4', 'orientation' => 'P', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 1, 'logo_ref' => null, 'number_prefix' => 'SA', 'flow' => 1,
+            'footer' => '{organization} · Service agreement {document_number} · version {version}', 'skills_mode' => 'confirmed', 'show_achievements' => 1, 'min_level' => 1,
+            'signatures' => [['name' => '{signatory}', 'title' => 'For RISE MOTIVE Ltd', 'image_ref' => null], ['name' => '{customer_name}', 'title' => 'The Customer', 'image_ref' => null]],
+            'title' => 'Service Agreement', 'subtitle' => '{service_name} · {document_number}',
+            'body' => "## 1. The parties\n\nThis agreement is made on {issue_date} between **RISE MOTIVE Ltd** (RISE MOTIVE) and **{customer_name}** (the Customer), Customer ID {customer_code}, ID / registration no. {customer_id_number}, of {customer_address}, phone {customer_phone}, e-mail {customer_email}.\n\n"
+                . "## 2. Service and scope\n\nRISE MOTIVE will provide **{service_name}**: {service_description}\n\nScope: {scope}\n\n## 3. Deliverables\n\n{deliverables}\n\n## 4. Milestones and timeline\n\n{milestones}\n\nStart: {start_date} · expected completion: {end_date}. Dates depend on the Customer providing the information and approvals in clause 7 on time.\n\n"
+                . "## 5. Fees and payment\n\n{fees_table}\n\nTotal fee: **{total_fee}** (sales record / invoice {sale_ref}).\n\n{payment_terms}\n\n{schedule_table}\n\n"
+                . "## 6. Responsibilities of RISE MOTIVE\n\nRISE MOTIVE will carry out the service with reasonable skill and care, using qualified personnel, keep the Customer informed of progress and deliver the deliverables described above.\n\n"
+                . "## 7. Responsibilities of the Customer\n\nThe Customer will provide accurate information, content, materials, access and approvals in good time, pay the fees when due, and appoint a contact person who can take decisions. The Customer is responsible for the lawfulness of the content and materials it provides.\n\n"
+                . "## 8. Change requests\n\nAny change to the scope, deliverables or timeline must be requested in writing. RISE MOTIVE will state the effect on fees and dates; the change applies only once both parties accept it, and additional work is charged separately.\n\n"
+                . "## 9. Maintenance and support\n\n{support_terms}\n\n## 10. Hosting and third-party services\n\n{hosting_terms} RISE MOTIVE is not responsible for interruptions or changes caused by third-party providers outside its control.\n\n"
+                . "## 11. Intellectual property\n\nOn full payment, the Customer owns the deliverables made specifically for it. RISE MOTIVE keeps ownership of its pre-existing tools, code libraries and know-how, and grants the Customer a licence to use them as part of the deliverables. Third-party components remain under their own licences.\n\n"
+                . "## 12. Confidentiality and data protection\n\nEach party keeps the other's confidential information confidential and uses it only for this agreement. Personal data is processed only to provide the service and in accordance with applicable data-protection law.\n\n"
+                . "## 13. Limitations\n\nRISE MOTIVE's total liability under this agreement is limited to the fees paid for the service, except where the law does not allow such a limitation. Neither party is liable for indirect losses.\n\n"
+                . "## 14. Termination\n\nEither party may terminate this agreement by written notice if the other party seriously breaches it and does not remedy the breach within 14 days. The Customer pays for work completed up to termination.\n\n"
+                . "## 15. Disputes and applicable law\n\nThe parties will first try to settle any dispute amicably. This agreement is governed by {governing_law}, and unresolved disputes go to the competent courts.\n\n"
+                . "## 16. Other provisions\n\n{special_terms}\n\n{custom_text}\n\nThis agreement, version {version}, is the whole agreement between the parties for this service. Any amendment creates a new version that must be accepted again."];
     }
     return $base + ['title' => 'Competency Recommendation', 'subtitle' => '{employment_period}',
         'body' => "To whom it may concern,\n\n**{employee_name}** worked at RISE MOTIVE Ltd as {position} ({department}) during {employment_period}.\n\nDuring this period the following competencies were assessed and verified by RISE MOTIVE:\n\n{skills_table}\n\nCompetencies proven through actual work: {proven_skills}.\nRelevant work: {work_summary}.\nNotable achievements: {achievements}.\n\n{statement}\n\nThis recommendation is based on RISE MOTIVE's records and does not describe skills that were not verified. {custom_text}"];
@@ -196,6 +228,7 @@ function de_fill(string $text, array $values, array $blocks = [], bool $paragrap
     foreach (preg_split('/\R[ \t]*\R/', $h) as $p) {
         $p = trim($p);
         if ($p === '') { continue; }
+        if (strpos($p, '## ') === 0 && strpos($p, "\n") === false) { $out .= '<h4 class="sec">' . substr($p, 3) . '</h4>'; continue; } // NEW: "## Heading" (agreements)
         $p = preg_replace_callback("/\x01([a-z_]+)\x01/", function ($m) use ($blocks) { return '</p>' . $blocks[$m[1]] . '<p>'; }, nl2br($p, false));
         $out .= '<p>' . $p . '</p>';
     }
@@ -217,7 +250,7 @@ function de_render(mysqli $conn, array $s, array $values, array $blocks = []): s
         $sig .= '<td style="width:50%;text-align:center;vertical-align:bottom;padding:0 20px">' . ($img ? '<img src="' . $img . '" style="height:48px">' : '<div style="height:48px"></div>')
             . '<div style="border-top:1px solid #1E2333;padding-top:4px;font-weight:bold">' . de_fill((string) $g['name'], $values) . '</div><div style="font-size:10pt;color:#5B6275">' . de_fill((string) $g['title'], $values) . '</div></td>';
     }
-    $css = 'body{font-family:' . $font . ';color:#1E2333;font-size:' . ($land ? '12pt' : '11pt') . '}.frame{border:' . $border . ';padding:' . ($land ? '22px 40px' : '26px 34px') . ';height:' . de_frame_height($s) . 'mm}'
+    $css = 'body{font-family:' . $font . ';color:#1E2333;font-size:' . ($land ? '12pt' : '11pt') . '}.frame{border:' . $border . ';padding:' . ($land ? '22px 40px' : '26px 34px') . (empty($s['flow']) ? ';height:' . de_frame_height($s) . 'mm' : '') . '}h4.sec{font-size:11.5pt;color:' . $acc . ';margin:12px 0 4px}'
         . '.t{font-size:' . ($land ? '30pt' : '22pt') . ';color:' . $acc . ';text-align:center;font-weight:bold;margin:6px 0 2px}.st{text-align:center;font-size:13pt;color:#5B6275;margin-bottom:14px}'
         . '.b{' . ($land ? 'text-align:center;' : '') . 'line-height:1.55}.b p{margin:0 0 9px}table.sk{width:100%;border-collapse:collapse;margin:8px 0;font-size:10pt}table.sk th{background:#EEF3FF;color:' . $acc . ';text-align:left;padding:4px 6px}table.sk td{border-bottom:1px solid #E4E7EF;padding:4px 6px;text-align:left}'
         . '.f{text-align:center;font-size:8.5pt;color:#8A90A2;margin-top:16px}';
@@ -243,6 +276,7 @@ function de_sample(string $type): array
     $v = []; foreach (de_types()[$type]['fields'] as $k => [, $sample]) { $v[$k] = $sample; }
     $blocks = [];
     if (isset(de_types()[$type]['blocks']['fees_table'])) { $blocks['fees_table'] = de_table(['Invoice', 'Amount', 'Paid', 'Balance', 'Payment plan'], [['LC-INV-0042', 'RWF 260,000', 'RWF 0', 'RWF 260,000', '15 Dec 2026: RWF 156,000; 15 Feb 2027: RWF 104,000']]); }
+    if (isset(de_types()[$type]['blocks']['schedule_table'])) { $blocks['fees_table'] = de_table(['Service / item', 'Qty', 'Unit price', 'Amount'], [['Website development', '1', 'RWF 1,200,000', 'RWF 1,200,000']]); $blocks['schedule_table'] = de_table(['Installment', 'Due date', 'Amount'], [['1', date('d M Y'), 'RWF 600,000'], ['2', date('d M Y', strtotime('+6 weeks')), 'RWF 600,000']]); }
     if (isset(de_types()[$type]['blocks']['skills_table'])) { $blocks['skills_table'] = de_skills_table([['name' => 'Tax declarations', 'category' => 'Finance and Accounting', 'level' => 'Advanced', 'status' => 'Workplace Proven'], ['name' => 'Customer care', 'category' => 'Customer Service', 'level' => 'Intermediate', 'status' => 'Verified']]); }
     return [$v, $blocks];
 }

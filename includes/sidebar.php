@@ -257,6 +257,12 @@ if ($rmCompactUi) { ?>
         <i class="bi bi-patch-check"></i> RM SkillBank
     </a>
     <?php } ?>
+    <!-- NEW (Phase 5): Service Agreements -->
+    <?php if (access_can('agreements.view', $conn)) { ?>
+    <a href="../agreements/index.php" class="<?= navActive('/agreements/', $currentPath) ?>">
+        <i class="bi bi-file-earmark-check"></i> Service Agreements
+    </a>
+    <?php } ?>
     <!-- NEW: Business Insights (cross-module recommendations) -->
     <?php if (access_can('insights.view', $conn)) { ?>
     <a href="../insights/index.php" class="<?= navActive('/insights/', $currentPath) ?>">

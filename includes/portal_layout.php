@@ -38,6 +38,7 @@ function portal_header(string $title, ?array $customer = null): void
     ];
     if (!empty($GLOBALS['PORTAL_LIBRARY_ON'])) { $menu[] = ['library.php', 'journal-bookmark', 'RM Digital Library']; } // NEW: documents opened to this customer / student
     if (!empty($GLOBALS['PORTAL_RECORDS_ON'])) { $menu[] = ['records.php', 'award', 'My Records']; }
+    if (!empty($GLOBALS['PORTAL_AGR_ON'])) { $menu[] = ['agreements.php', 'file-earmark-check', 'My Agreements' . ($GLOBALS['PORTAL_AGR_WAIT'] ? ' (' . (int) $GLOBALS['PORTAL_AGR_WAIT'] . ')' : '')]; } // NEW (Phase 5): service agreements to sign
     if (!empty($GLOBALS['PORTAL_JOBS_ON'])) { $menu[] = ['opportunities.php', 'briefcase', 'Job Opportunities']; } // NEW (RM SkillBank): recruitment opportunities
     $menu[] = ['suggest.php', 'lightbulb', 'Suggest a Product']; // NEW: RM Market Insights — customer product / service suggestions
     $menu[] = ['profile.php', 'person', 'My Profile'];

@@ -9,6 +9,9 @@ $GLOBALS['PORTAL_RECORDS_ON'] = (int) mysqli_fetch_row(mysqli_query($conn, 'SELE
 // NEW: unread customer notifications (RM Loans / RM Invest).
 // NEW: RM Digital Library in the portal (on when the Library allows customers).
 try { $r = mysqli_fetch_row(mysqli_query($conn, "SELECT value FROM lib_settings WHERE name = 'aud_portal_enabled'")); $GLOBALS['PORTAL_LIBRARY_ON'] = $r ? $r[0] === '1' : true; } catch (Throwable $e) { $GLOBALS['PORTAL_LIBRARY_ON'] = false; }
+// NEW (Phase 5): "My Agreements" appears once the customer has an agreement sent to them; the number waiting is shown.
+try { $agr = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*), SUM(status IN ('Awaiting Customer Review', 'Awaiting Electronic Signature')) FROM sa_agreements WHERE customer_id = $cid AND (status IN ('Awaiting Customer Review', 'Awaiting Electronic Signature', 'Signed Electronically', 'Signed Physically', 'Rejected', 'Expired') OR signed_version IS NOT NULL)"));
+      $GLOBALS['PORTAL_AGR_ON'] = (int) $agr[0] > 0; $GLOBALS['PORTAL_AGR_WAIT'] = (int) $agr[1]; } catch (Throwable $e) { $GLOBALS['PORTAL_AGR_ON'] = false; $GLOBALS['PORTAL_AGR_WAIT'] = 0; }
 // NEW (RM SkillBank recruitment): "Job Opportunities" appears in the menu only while something is open or the customer has applied.
 try { $GLOBALS['PORTAL_JOBS'] = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM sb_opportunities WHERE status = 'Published' AND show_portal = 1 AND (apply_close IS NULL OR apply_close >= '" . date('Y-m-d') . "')"))[0];
       $GLOBALS['PORTAL_JOBS_ON'] = $GLOBALS['PORTAL_JOBS'] > 0 || (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM sb_applications WHERE customer_id = $cid"))[0] > 0; } catch (Throwable $e) { $GLOBALS['PORTAL_JOBS'] = 0; $GLOBALS['PORTAL_JOBS_ON'] = false; }

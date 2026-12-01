@@ -37,6 +37,7 @@ $src = [
     'access'    => ['Roles & Permissions', access_can('access.manage', $conn)],
     'proforma'  => ['Proformas (quotations)', access_can('sales.view', $conn) || access_can('sales.proforma_convert', $conn)], // NEW
     'skillbank' => ['RM SkillBank', access_can('skillbank.profiles', $conn) || access_can('skillbank.verify', $conn)], // NEW: declarations, assessments, verifications, status changes
+    'agreements' => ['Service Agreements', access_can('agreements.all', $conn)], // NEW (Phase 5): generation, sending, customer decisions, signatures, versions, downloads
     'insights'  => ['Business Insights', $isAdmin && access_can('insights.view', $conn)], // NEW: acknowledged / actioned / dismissed insights (Admins: titles can name employees)
     'deleg'     => ['Delegations & RM Taskers', access_can('delegations.approve', $conn) || access_can('delegations.finance', $conn) || access_can('delegations.quality', $conn) || access_can('delegations.reports', $conn)], // NEW
 ];
@@ -100,6 +101,11 @@ if ($want('skillbank') && (function () use ($conn) { try { return (bool) mysqli_
 if ($want('proforma') && (function () use ($conn) { try { return (bool) mysqli_query($conn, 'SELECT 1 FROM proforma_events LIMIT 1'); } catch (Throwable $e) { return false; } })()) { // NEW: proformas — issued, SMS, converted (exactly once), cancelled
     foreach (at_rows($conn, "SELECT * FROM proforma_events WHERE created_at BETWEEN $a AND $b ORDER BY id DESC LIMIT $L") as $r) {
         $add('proforma', $r['created_at'], str_replace('_', ' ', $r['event']), 'PF' . str_pad((string) $r['proforma_id'], 6, '0', STR_PAD_LEFT), $r['details'], null, $r['user_id'], '../sales/proformas.php?id=' . (int) $r['proforma_id']);
+    }
+}
+if ($want('agreements')) { // NEW (Phase 5)
+    foreach (at_rows($conn, "SELECT l.*, a.number FROM sa_log l LEFT JOIN sa_agreements a ON a.id = l.agreement_id WHERE l.created_at BETWEEN $a AND $b ORDER BY l.id DESC LIMIT $L") as $r) {
+        $add('agreements', $r['created_at'], $r['action'] . ($r['user_id'] ? '' : ($r['customer_id'] ? ' (customer, portal)' : '')), $r['number'] ? (string) $r['number'] : 'Settings', trim($r['details'] . ($r['ip'] ? ' · IP ' . $r['ip'] : '')), '', (int) $r['user_id'], $r['agreement_id'] ? '../agreements/view.php?id=' . (int) $r['agreement_id'] : '../agreements/services.php');
     }
 }
 if ($want('insights')) { // NEW: Business Insights decisions

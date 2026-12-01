@@ -301,6 +301,9 @@ if (isset($_POST['save'])) {
                 }
 
                 $successMessage = $pfConvertId ? 'Proforma ' . pf_ref($pfConvertId) . ' converted into invoice RM' . str_pad((string) $saleId, 6, '0', STR_PAD_LEFT) . '.' : 'Sale recorded successfully.';
+                // NEW (Phase 5): services set to need an agreement get one, filled from this sale (generated when an approved template is active).
+                try { if (is_file(__DIR__ . '/../../includes/sa_helpers.php')) { require_once __DIR__ . '/../../includes/sa_helpers.php'; $saNums = sa_on_sale($conn, (int) $saleId, $userId ? (int) $userId : null);
+                    if ($saNums) { $successMessage .= ' Service agreement ' . implode(', ', $saNums) . ' prepared: check the project details and send it for signature (Service Agreements).'; } } } catch (Throwable $e) { error_log('sa_on_sale: ' . $e->getMessage()); }
                 if ($needsApproval) {
                     if ($needsDiscountApproval && $needsCreditApproval) {
                         $successMessage = 'Sale saved. Waiting for manager approval — this customer has fewer than 500 Loyalty Points and a discount was requested.';

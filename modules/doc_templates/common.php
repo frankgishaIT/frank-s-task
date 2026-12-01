@@ -35,7 +35,7 @@ function dt_settings_from_post(mysqli $conn, array $base, string $type, ?int $ac
     $s['accent'] = isset(DE_COLORS[$_POST['accent'] ?? '']) ? $_POST['accent'] : '#0B1A8C';
     $s['font'] = isset(DE_FONTS[$_POST['font'] ?? '']) ? $_POST['font'] : 'dejavuserif';
     $s['show_logo'] = !empty($_POST['show_logo']) ? 1 : 0;
-    foreach (['title' => 200, 'subtitle' => 200, 'body' => 8000, 'footer' => 300] as $k => $m) { $s[$k] = $str($k, $m); }
+    foreach (['title' => 200, 'subtitle' => 200, 'body' => 30000, 'footer' => 300] as $k => $m) { $s[$k] = $str($k, $m); }
     $s['number_prefix'] = preg_replace('/[^A-Z0-9-]/', '', strtoupper($str('number_prefix', 20))) ?: (de_types()[$type]['prefix'] ?? 'RM-DOC');
     $s['skills_mode'] = ($_POST['skills_mode'] ?? '') === 'proven' ? 'proven' : 'confirmed';
     $s['min_level'] = max(1, min(4, (int) ($_POST['min_level'] ?? 1)));

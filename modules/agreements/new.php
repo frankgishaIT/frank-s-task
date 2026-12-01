@@ -12,6 +12,7 @@ $services = sa_rows($conn, "SELECT id, product_name FROM products WHERE is_activ
 $customers = $sale ? [] : sa_rows($conn, 'SELECT id, name, phone FROM customers WHERE is_active = 1 ORDER BY name LIMIT 5000');
 $lines = $sale ? sa_rows($conn, "SELECT si.id, si.product_id, p.product_name FROM sale_items si JOIN products p ON p.id = si.product_id WHERE si.sale_id = $saleId") : [];
 include __DIR__ . '/../../includes/header.php';
+include __DIR__ . '/../../includes/sidebar.php';
 sa_head($conn, 'new.php', 'New service agreement');
 ?>
 <div class="sa-card sa-form" style="max-width:640px">

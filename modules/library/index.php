@@ -87,6 +87,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php'; inclu
     <h2 class="mb-0">RM Digital Library</h2>
     <div class="d-flex flex-wrap gap-2">
         <?php if (lib_can('manage')) { ?><a href="folders.php" class="rm-btn rm-btn-secondary rm-btn-sm"><i class="bi bi-folder-plus me-1"></i>Folders</a><a href="access_settings.php" class="rm-btn rm-btn-secondary rm-btn-sm"><i class="bi bi-people me-1"></i>Customer access</a><?php } ?>
+        <a href="archive.php" class="rm-btn rm-btn-secondary rm-btn-sm"><i class="bi bi-archive me-1"></i>Generated documents</a><!-- NEW (Part H): certificates, reports, letters, agreements -->
         <?php if (lib_can('create')) { ?><a href="upload.php<?= $folderId ? '?f=' . $folderId : ''; ?>" class="rm-btn rm-btn-primary rm-btn-sm"><i class="bi bi-upload me-1"></i>Upload</a><?php } ?>
     </div>
 </div>

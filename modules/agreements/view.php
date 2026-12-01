@@ -23,6 +23,7 @@ $pending = false;
 if ($cur) { [$nv] = sa_values($conn, $a); $old = json_decode($cur['vals'], true) ?: []; foreach (SA_DETAILS as $k => $l) { if ((string) ($old[$k] ?? '') !== (string) ($nv[$k] ?? '')) { $pending = true; } } }
 $missing = sa_missing($a);
 include __DIR__ . '/../../includes/header.php';
+include __DIR__ . '/../../includes/sidebar.php';
 sa_head($conn, '', $a['number'], $a['title']);
 $f = function ($k) use ($a) { return sa_e($a['d'][$k] ?? ''); };
 ?>

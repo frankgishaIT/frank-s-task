@@ -11,6 +11,7 @@ $services = sa_rows($conn, "SELECT id, product_name, description FROM products W
 $tpls = sa_rows($conn, "SELECT id, name, status, version FROM doc_templates WHERE doc_type = 'service_agreement' ORDER BY is_default DESC, name");
 $active = array_filter($tpls, function ($t) { return $t['status'] === 'Active'; });
 include __DIR__ . '/../../includes/header.php';
+include __DIR__ . '/../../includes/sidebar.php';
 sa_head($conn, 'services.php', 'Services needing an agreement');
 ?>
 <?php if (!$active) { ?><div class="alert alert-warning py-2 small">No agreement template is active. Write it in <a href="../doc_templates/index.php">Document Templates</a> (type "Service agreement"); an approver activates it after the legal review. Until then agreements stay drafts.</div><?php } ?>

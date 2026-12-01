@@ -20,6 +20,7 @@ $rows = sa_rows($conn, "SELECT a.*, c.name customer, p.product_name $from ORDER 
 $counts = array_column(sa_rows($conn, "SELECT a.status, COUNT(*) n FROM sa_agreements a WHERE $scope GROUP BY a.status"), 'n', 'status');
 $noTpl = !de_pick($conn, 'service_agreement');
 include __DIR__ . '/../../includes/header.php';
+include __DIR__ . '/../../includes/sidebar.php';
 sa_head($conn, 'index.php', 'Service Agreements');
 ?>
 <?php if ($noTpl) { ?><div class="alert alert-warning py-2 small">No service agreement template is active yet. Agreements are created as drafts but cannot be generated until a template has been reviewed by qualified legal personnel and activated in <a href="../doc_templates/index.php">Document Templates</a>.</div><?php } ?>

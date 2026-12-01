@@ -59,6 +59,7 @@ $log = array_slice(array_values(array_filter(ri_rows($conn, 'SELECT * FROM ri_lo
 $q = function (array $p) { return 'index.php?' . http_build_query(array_filter(array_merge(array_intersect_key($_GET, array_flip(['area', 'sev', 'all'])), $p), function ($v) { return $v !== '' && $v !== null; })); };
 
 include __DIR__ . '/../../includes/header.php';
+include __DIR__ . '/../../includes/sidebar.php';
 ?>
 <style>
 .ri-card{background:#fff;border:1px solid #E6E8F0;border-radius:10px;padding:12px 14px;margin-bottom:10px}

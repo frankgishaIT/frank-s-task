@@ -51,6 +51,7 @@ function access_catalog(): array
         'staff_cards'       => ['Staff Dashboard Cards (carousel)', ['manage', 'approve', 'settings']], // NEW (Task 4)
         'delegations'       => ['Delegations & RM Taskers', ['view', 'create', 'approve', 'taskers', 'finance', 'quality', 'reports', 'settings']], // NEW
         'audit_trail'       => ['Audit Trail (Market Insights, Financial Accounts, Customer First, carousel)', ['view']], // NEW (cross-task)
+        'insights'          => ['Business Insights (cross-module recommendations)', ['view', 'manage']], // NEW: spec 12.3
         'doc_templates'     => ['Document Templates', ['view', 'manage', 'approve']], // NEW: reusable templates for certificates, letters, agreements
         'skillbank'         => ['RM SkillBank', ['view', 'profiles', 'audit', 'assess', 'verify', 'taxonomy', 'recruit', 'review', 'reports', 'settings', 'compensation', 'certificates', 'cert_approve']], // NEW: competencies, verification, profiles, recruitment, referral reviews, performance reports, salary & promotion
         'finance_recon'     => ['Financial Reconciliation & Data Integrity', ['view', 'correct']], // NEW: compare Balance Sheet, funds and accounts; controlled corrections
@@ -111,6 +112,7 @@ const ACCESS_NEW_DEFAULTS = [
     // NEW: Staff Dashboard Cards — everyone sees the carousel; these are for managing it.
     'sales.proforma_convert' => ['admin', 'manager'], // NEW (Proforma): convert a quotation into a credit / paid invoice
     // NEW: RM SkillBank — everyone declares and sees their own profile; managers audit, assess and verify (per category rule); admins edit the taxonomy.
+    'insights.view' => ['admin', 'manager'], 'insights.manage' => ['admin', 'manager'], // NEW: Business Insights (managers see company-wide and own-department insights)
     'doc_templates.view' => ['admin', 'manager'], 'doc_templates.manage' => ['admin'], 'doc_templates.approve' => ['admin'], // NEW: Document Templates
     'skillbank.certificates' => ['admin', 'manager'], 'skillbank.cert_approve' => ['admin'], // NEW: issue / approve employee certificates
     'skillbank.view' => ['admin', 'manager', 'employee'], 'skillbank.profiles' => ['admin', 'manager'], 'skillbank.audit' => ['admin', 'manager'],
@@ -376,6 +378,7 @@ function access_page_permission(string $script): ?string
     // NEW (Task 10): SMS Management. Template / log / usage pages need sms.view; each page checks sms.templates, sms.essential, sms.test itself.
     if ($module === 'sms' && in_array($f, ['index', 'template', 'log', 'usage', 'settings'], true)) { return $f === 'settings' ? 'sms.templates' : 'sms.view'; }
     if ($module === 'audit_trail') { return 'audit_trail.view'; } // NEW
+    if ($module === 'insights') { return 'insights.view'; } // NEW: status changes check insights.manage inside
     if ($module === 'doc_templates') { return 'doc_templates.view'; } // NEW: managing / activating checked inside
     if ($module === 'skillbank') { return 'skillbank.view'; } // NEW: each SkillBank page checks its finer permission
     if ($module === 'finance_recon') { return 'finance_recon.view'; } // NEW: corrections check finance_recon.correct inside

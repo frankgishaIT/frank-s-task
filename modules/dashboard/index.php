@@ -163,9 +163,34 @@ try { if (is_file(__DIR__ . '/../../includes/dl_workflow.php')) { require_once _
 try { if (is_file(__DIR__ . '/../../includes/recon_helpers.php')) { require_once __DIR__ . '/../../includes/recon_helpers.php'; fr_daily_check($conn); } } catch (Throwable $e) { error_log('fr_daily_check: ' . $e->getMessage()); }
 // NEW (RM SkillBank): weekly / monthly performance reports are generated after each week and month, and employees notified (at most every 6 hours).
 try { if (is_file(__DIR__ . '/../../includes/sb_perf.php')) { require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_auto($conn); if (is_file(__DIR__ . '/../../includes/sb_certs.php')) { require_once __DIR__ . '/../../includes/sb_certs.php'; sbc_auto($conn); } } } catch (Throwable $e) { error_log('sbp_auto: ' . $e->getMessage()); }
+// NEW (Business Insights): cross-module recommendations recomputed at most every 6 hours; one digest to Admins / Managers for new high-priority ones.
+$riCard = null;
+try { if (is_file(__DIR__ . '/../../includes/rm_insights.php')) { require_once __DIR__ . '/../../includes/rm_insights.php'; ri_auto($conn);
+    if (access_can('insights.view', $conn)) {
+        $riMe = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, role, department_id FROM users WHERE id = ' . (int) ($_SESSION['user_id'] ?? 0))) ?: ['role' => '', 'department_id' => null];
+        [$riList] = ri_get($conn, RI_AUTO_HOURS * 60); $riSt = ri_states($conn); $riCard = ['n' => 0, 'high' => 0];
+        foreach ($riList as $ri) { if (ri_visible($ri, $riMe) && ri_is_open($riSt[$ri['key']] ?? null)) { $riCard['n']++; if ($ri['severity'] === 'high') { $riCard['high']++; } } }
+    } } } catch (Throwable $e) { error_log('ri_auto: ' . $e->getMessage()); }
 ?>
 
 <div class="row g-3 mb-4">
+    <?php if ($riCard && $riCard['n'] > 0) { ?>
+    <!-- NEW: Business Insights -->
+    <div class="col-6 col-xl-4">
+        <a href="../insights/index.php" class="text-decoration-none">
+            <div class="rm-card stat-card">
+                <div class="min-width-0">
+                    <p class="stat-label">Business insights</p>
+                    <p class="stat-value"><?= (int) $riCard['n']; ?></p>
+                    <p class="fund-note"><?= $riCard['high'] ? (int) $riCard['high'] . ' high priority &middot; ' : ''; ?>to review</p>
+                </div>
+                <div class="stat-icon" style="background:var(--accent-orange-bg, #FFF4E0); color:var(--accent-orange, #9A5B00)">
+                    <i class="bi bi-lightbulb"></i>
+                </div>
+            </div>
+        </a>
+    </div>
+    <?php } ?>
     <?php foreach ($fundCards as $fc) { ?>
     <!-- CHANGED: RM fund cards are the same size as Employees, Departments, etc. -->
     <div class="col-6 col-xl-4">

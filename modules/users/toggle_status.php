@@ -32,6 +32,13 @@ mysqli_stmt_execute($update);
 $message = $newStatus
     ? '"' . $user['names'] . '" has been reactivated.'
     : '"' . $user['names'] . '" has been deactivated.';
+// NEW (integration): work still assigned to someone who is no longer active is left undone; say so straight away.
+if (!$newStatus) {
+    try {
+        $open = (int) (mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM tasks WHERE assigned_to = " . (int) $id . " AND status IN ('Pending', 'Accepted', 'In Progress')"))[0] ?? 0);
+        if ($open) { $message .= ' ' . $open . ' open task(s) are still assigned to them: reassign them in Tasks.'; }
+    } catch (Throwable $e) { }
+}
 
 header('Location: index.php?success=' . urlencode($message));
 exit;

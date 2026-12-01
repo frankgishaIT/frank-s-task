@@ -257,6 +257,12 @@ if ($rmCompactUi) { ?>
         <i class="bi bi-patch-check"></i> RM SkillBank
     </a>
     <?php } ?>
+    <!-- NEW: Business Insights (cross-module recommendations) -->
+    <?php if (access_can('insights.view', $conn)) { ?>
+    <a href="../insights/index.php" class="<?= navActive('/insights/', $currentPath) ?>">
+        <i class="bi bi-lightbulb"></i> Business Insights
+    </a>
+    <?php } ?>
     <!-- NEW: Document Templates (certificates, letters, agreements) -->
     <?php if (access_can('doc_templates.view', $conn)) { ?>
     <a href="../doc_templates/index.php" class="<?= navActive('/doc_templates/', $currentPath) ?>">

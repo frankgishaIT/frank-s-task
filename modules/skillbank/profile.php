@@ -32,6 +32,8 @@ try { require_once __DIR__ . '/../../includes/sb_match.php'; sbm_ensure($conn);
     foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT skill_ids FROM sb_task_eval WHERE user_id = $uid AND outcome = 'Approved'"), MYSQLI_ASSOC) as $ev) { foreach (sb_ids($ev['skill_ids']) as $sid) { $taskUse[$sid] = ($taskUse[$sid] ?? 0) + 1; } } } catch (Throwable $e) { }
 $audit = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM sb_audits WHERE user_id = $uid"));
 $reco = sb_training_recommendations($conn, $uid);
+$lcCerts = []; // NEW (integration): RM Learning Centre certificates of this employee not yet in the training record
+try { require_once __DIR__ . '/../../includes/rm_insights.php'; $lcCerts = ri_lc_certs($conn, $uid, true); } catch (Throwable $e) { error_log('lc certs: ' . $e->getMessage()); }
 $training = mysqli_fetch_all(mysqli_query($conn, "SELECT t.*, s.name skill, c.title course FROM sb_training t LEFT JOIN sb_skills s ON s.id = t.skill_id LEFT JOIN lc_courses c ON c.id = t.lc_course_id
     WHERE t.user_id = $uid ORDER BY COALESCE(t.completed_on, t.created_at) DESC"), MYSQLI_ASSOC);
 $requests = mysqli_fetch_all(mysqli_query($conn, "SELECT r.*, s.name skill FROM sb_requests r LEFT JOIN sb_person_skills ps ON ps.id = r.person_skill_id LEFT JOIN sb_skills s ON s.id = ps.skill_id
@@ -112,6 +114,10 @@ $kp = function ($v, $l, $s = '') { return '<div class="col-6 col-md"><div class=
 <?php if (!$training) { ?><div class="sb-muted mb-1">No training recorded.</div><?php } ?>
 <?php foreach ($training as $t) { ?><div class="small border-bottom py-1"><span class="fw-semibold"><?= sb_e($t['title']); ?></span><?= $t['course'] ? ' <span class="sb-muted">(Learning Centre)</span>' : ''; ?>
     <div class="sb-muted"><?= sb_e(trim(($t['provider'] ?: '') . ($t['skill'] ? ' · ' . $t['skill'] : '') . ($t['completed_on'] ? ' · completed ' . date('d M Y', strtotime($t['completed_on'])) : ''), ' ·')); ?> <?= sb_evidence_link($t['evidence_ref']); ?></div></div><?php } ?>
+<?php if ($lcCerts) { ?><div class="sb-muted mt-2">Found in RM Learning Centre (same phone or e-mail):</div>
+<?php foreach ($lcCerts as $lc) { ?><div class="small d-flex justify-content-between align-items-center border-bottom py-1 gap-2"><span><span class="fw-semibold"><?= sb_e($lc['course_title']); ?></span> <span class="sb-muted">· <?= sb_e($lc['number']); ?><?= $lc['completed_on'] ? ' · ' . date('d M Y', strtotime($lc['completed_on'])) : ''; ?></span></span>
+    <?php if ($canDeclare) { ?><form method="post" action="action.php" class="m-0"><?= sb_csrf_field(); ?><input type="hidden" name="do" value="lc_import"><input type="hidden" name="user" value="<?= $uid; ?>"><input type="hidden" name="cert" value="<?= (int) $lc['id']; ?>"><button class="btn btn-link btn-sm p-0 text-nowrap">Add to training record</button></form><?php } ?></div><?php } ?>
+<?php } ?>
 <?php if ($canDeclare) { ?>
 <button class="btn btn-link btn-sm px-0" type="button" data-bs-toggle="collapse" data-bs-target="#trNew">+ Record training</button>
 <form id="trNew" class="collapse sb-form" method="post" action="action.php" enctype="multipart/form-data"><?= sb_csrf_field(); ?><input type="hidden" name="do" value="training"><input type="hidden" name="user" value="<?= $uid; ?>">

@@ -133,6 +133,21 @@ try {
         sb_log($conn, $me, 'employee', $uid, $skill, 'Training recorded', $title . ($on ? ' · ' . $on : ''));
         sb_go('profile.php' . ($uid !== $me ? '?user=' . $uid : ''), 'success', 'Training recorded. It does not verify a skill by itself; an assessment does.');
     }
+    case 'lc_import': { // NEW (integration): add an RM Learning Centre certificate to the employee's training record
+        $uid = (int) ($_POST['user'] ?? $me) ?: $me;
+        if ($uid !== $me) { sb_require($conn, 'audit'); }
+        require_once __DIR__ . '/../../includes/rm_insights.php';
+        $cid = (int) ($_POST['cert'] ?? 0); $c = null;
+        foreach (ri_lc_certs($conn, $uid, true) as $x) { if ((int) $x['id'] === $cid) { $c = $x; } }
+        $dest = 'profile.php' . ($uid !== $me ? '?user=' . $uid : '');
+        if (!$c) { sb_go($dest, 'error', 'That certificate is not available for this employee (already added, revoked or not theirs).'); }
+        $title = mb_substr($c['course_title'], 0, 200); $prov = mb_substr('RM Learning Centre · certificate ' . $c['number'], 0, 150); $course = (int) $c['course_id'] ?: null;
+        $on = $c['completed_on'] ?: substr((string) $c['issued_at'], 0, 10); $skill = null; $ref = null;
+        $s = mysqli_prepare($conn, 'INSERT INTO sb_training (user_id, skill_id, title, provider, lc_course_id, completed_on, evidence_ref, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        mysqli_stmt_bind_param($s, 'iississi', $uid, $skill, $title, $prov, $course, $on, $ref, $me); mysqli_stmt_execute($s);
+        sb_log($conn, $me, 'employee', $uid, null, 'Training recorded', $title . ' (Learning Centre certificate ' . $c['number'] . ')');
+        sb_go($dest, 'success', 'Learning Centre training added. It does not verify a skill by itself; an assessment does.');
+    }
     case 'request': {
         $kind = (string) ($_POST['kind'] ?? '') === 'assessment' ? 'assessment' : 'correction';
         $ps = (int) ($_POST['ps'] ?? 0) ? sb_person_skill($conn, (int) $_POST['ps']) : null;

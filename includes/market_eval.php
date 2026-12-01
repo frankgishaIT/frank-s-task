@@ -254,14 +254,26 @@ function mi_product_feasibility(mysqli $conn, array $o, ?array $prod = null): ar
 
 /* ---------------------------------------------------------------- services and capability ---------------------------------------------------------------- */
 
-/** Employees who have a skill (similar name) at or above a level, with availability. */
+/** Employees who have a skill (similar name) at or above a level, with availability. Reads RM SkillBank first (see below). */
 function mi_qualified(mysqli $conn, string $skill, int $level, int $withinDays = 7): array
 {
     $key = mi_key($skill); $out = [];
     if ($key === '') { return []; }
     $busyMax = (int) mi_eset($conn, 'busy_tasks'); $to = date('Y-m-d', strtotime('+' . max(0, $withinDays) . ' days')); $today = date('Y-m-d');
-    foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT s.*, u.names, u.department_id, u.is_active FROM mi_skills s JOIN users u ON u.id = s.user_id'), MYSQLI_ASSOC) as $s) {
+    // CHANGED (cross-module integration): RM SkillBank is the source of truth for employee skills. Its verified / workplace-proven
+    // skills are checked first; the older Market Intelligence list is still read, but a SkillBank record wins for the same employee.
+    $rows = [];
+    try {
+        foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT ps.person_id user_id, sk.name skill, COALESCE(ps.verified_level, ps.declared_level, 1) proficiency, u.names, u.department_id, u.is_active
+            FROM sb_person_skills ps JOIN sb_skills sk ON sk.id = ps.skill_id JOIN users u ON u.id = ps.person_id
+            WHERE ps.person_type = 'employee' AND ps.status IN ('Verified', 'Partially Verified', 'Workplace Proven') AND sk.is_active = 1"), MYSQLI_ASSOC) as $r) {
+            $r['skill_key'] = mi_key($r['skill']); $r['source'] = 'RM SkillBank (verified)'; $rows[] = $r;
+        }
+    } catch (Throwable $e) { } // SkillBank not installed yet
+    foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT s.*, u.names, u.department_id, u.is_active FROM mi_skills s JOIN users u ON u.id = s.user_id'), MYSQLI_ASSOC) as $r) { $r['source'] = 'Market skills list (not verified in SkillBank)'; $rows[] = $r; }
+    foreach ($rows as $s) {
         if (!(int) $s['is_active'] || mi_similarity($key, $s['skill_key']) < 70) { continue; }
+        if (isset($out[(int) $s['user_id']]) && $out[(int) $s['user_id']]['source'][0] === 'R' && $s['source'][0] !== 'R') { continue; } // SkillBank record already found
         $uid = (int) $s['user_id'];
         $s['meets'] = (int) $s['proficiency'] >= $level;
         $leave = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM leave_requests WHERE user_id = $uid AND status = 'Approved' AND start_date <= '$to' AND end_date >= '$today'"));
@@ -269,7 +281,7 @@ function mi_qualified(mysqli $conn, string $skill, int $level, int $withinDays =
         $s['open_tasks'] = 0;
         try { $t = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM tasks WHERE assigned_to = $uid AND status NOT IN ('Completed', 'Done', 'Cancelled')")); $s['open_tasks'] = (int) ($t[0] ?? 0); } catch (Throwable $e) { }
         $s['available'] = !$s['on_leave'] && $s['open_tasks'] < $busyMax;
-        $out[$uid] = isset($out[$uid]) && $out[$uid]['proficiency'] >= $s['proficiency'] ? $out[$uid] : $s;
+        $out[$uid] = isset($out[$uid]) && ($out[$uid]['source'][0] === 'R') === ($s['source'][0] === 'R') && $out[$uid]['proficiency'] >= $s['proficiency'] ? $out[$uid] : $s;
     }
     uasort($out, function ($a, $b) { return [(int) $b['meets'], (int) $b['available'], (int) $b['proficiency']] <=> [(int) $a['meets'], (int) $a['available'], (int) $a['proficiency']]; });
     return $out;

@@ -6,7 +6,7 @@ require_role(['Admin', 'Manager']);
 require '../../includes/pagination.php';
 include '../../includes/header.php'; include '../../includes/sidebar.php';
 
-const BP_PER_PAGE = 10;
+define('BP_PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 
 $typeFilter = $_GET['type'] ?? '';
 $whereClause = in_array($typeFilter, ['Supplier', 'Payee', 'Partner', 'Tasker'], true) ? " WHERE type = '" . mysqli_real_escape_string($conn, $typeFilter) . "'" : '';

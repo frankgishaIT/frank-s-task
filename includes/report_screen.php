@@ -45,6 +45,13 @@ function report_screen_result(array $report, string $pdfUrl, string $query): voi
         </div>
 
         <?php report_screen_figures($report['summary'] ?? []); ?>
+        <?php // NEW: analytical summary and chart from the report's own rows (every report page using this card)
+        if (!empty($report['rows']) && is_file(__DIR__ . '/report_kit.php')) {
+            require_once __DIR__ . '/report_kit.php';
+            $rkCols = array_column($cols, 'label');
+            $rkRows = array_map(function ($row) use ($cols) { return array_map(function ($c) use ($row) { return $row[$c['key']] ?? ''; }, $cols); }, $report['rows']);
+            echo rk_insights($rkCols, $rkRows, ['title' => $report['title']]);
+        } ?>
 
         <div class="table-responsive">
             <table class="table table-bordered align-middle" style="font-size:13px;">

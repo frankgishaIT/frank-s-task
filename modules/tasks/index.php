@@ -8,7 +8,7 @@ include '../../includes/header.php';
 include '../../includes/sidebar.php';
 include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 
-const PER_PAGE = 10;
+define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $role = current_user_role();
 $userId = current_user_id();
 

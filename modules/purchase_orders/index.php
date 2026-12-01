@@ -6,7 +6,7 @@ require_role(['Admin', 'Manager']);
 require '../../includes/pagination.php';
 include '../../includes/header.php'; include '../../includes/sidebar.php';
 
-const PO_PER_PAGE = 10;
+define('PO_PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $isAdmin = current_user_role() === 'Admin'; // NEW: only an Admin can delete
 
 $currentPage = get_current_page();

@@ -51,6 +51,15 @@ if ($rev) {
     }
     usort($cap, function ($a, $b) { return [$b['verified'] > 0 ? $b['out'] : -1] <=> [$a['verified'] > 0 ? $a['out'] : -1]; });
 }
+if ($rev && ($_GET['export'] ?? '') === 'pdf') { // NEW: PDF of all cases in the period (shared report PDF)
+    require_once __DIR__ . '/../../includes/report_kit.php';
+    $pr = mysqli_fetch_all(mysqli_query($conn, "SELECT r.*, u.names recorder, p.product_name FROM sb_referrals r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN products p ON p.id = r.product_id WHERE $where ORDER BY r.id"), MYSQLI_ASSOC);
+    $kind = ['delegation' => 'Delegation to Tasker', 'unavailable' => 'Unavailable request', 'manual' => 'External referral'];
+    $prow = array_map(function ($r) use ($kind) { return [date('Y-m-d', strtotime($r['created_at'])), $r['product_name'] ?: $r['service_text'], $kind[$r['kind']] ?? $r['kind'], $r['recorder'], $r['category'], $r['revenue'] !== null ? (float) $r['revenue'] : '', $r['outcome'] ?: $r['status']]; }, $pr);
+    rk_pdf('RM SkillBank — External Referrals', [['Period', date('d M Y', strtotime($from)) . ' – ' . date('d M Y', strtotime($to))], ['Cases', $fs !== '' ? $fs : 'All']],
+        ['Date', 'Service', 'Source', 'Recorded by', 'Reason given', 'Value (RWF)', 'Status / conclusion'], $prow, ['Total', '', '', '', '', array_sum(array_map(function ($x) { return (float) $x[5]; }, $prow)), ''],
+        ['A matching verified skill is never by itself proof of misconduct: each case is concluded by a supervisor.'], 'skillbank-referrals-' . $from . '-' . $to);
+}
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 sb_tabs($conn, 'referrals.php', 'External referrals', 'When a service goes outside although an employee has verified skills for it, the reason is explained and a supervisor reviews it');
@@ -62,6 +71,7 @@ $money = function ($v) { return 'RWF ' . number_format((float) $v, 0); };
     <select name="st" class="form-select form-select-sm" style="max-width:240px"><option value="">All cases</option><option value="open"<?= $fs === 'open' ? ' selected' : ''; ?>>Awaiting review / investigation</option>
         <?php foreach (SBM_REFERRAL_OUTCOMES as $o) { ?><option<?= $fs === $o ? ' selected' : ''; ?>><?= sb_e($o); ?></option><?php } ?></select>
     <button class="btn btn-outline-primary btn-sm">Show</button>
+    <?php if ($rev) { ?><a class="btn btn-outline-primary btn-sm" target="_blank" href="?<?= sb_e(http_build_query(array_merge($_GET, ['export' => 'pdf']))); ?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a><?php } ?>
     <button class="btn btn-primary btn-sm ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#recNew">+ Record an external referral</button></form>
 
 <div id="recNew" class="collapse<?= $pre ? ' show' : ''; ?>"><div class="sb-card"><h6>Record an external referral</h6>

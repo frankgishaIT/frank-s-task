@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../includes/access_control.php'; // NEW (Delegations
 require '../../includes/pagination.php';
 include '../../includes/header.php'; include '../../includes/sidebar.php';
 
-const PER_PAGE = 10;
+define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $role = current_user_role();
 $userId = current_user_id();
 $canSendSms = in_array($role, ['Admin', 'Manager'], true); // NEW: same roles as the Send SMS page

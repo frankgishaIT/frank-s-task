@@ -1,5 +1,6 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js"></script>
+<?php /* NEW: page navigation, filter and sorting for long tables that have no navigation of their own */ if (is_file(__DIR__ . '/table_pager.php')) { require_once __DIR__ . '/table_pager.php'; echo tp_assets(); } ?>
 <script>
 (function () {
     const input = document.getElementById('topbarSearchInput');

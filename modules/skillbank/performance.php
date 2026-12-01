@@ -29,6 +29,17 @@ if ($mgr) {
     $dist = []; foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT r.status_label s, COUNT(*) n FROM sb_perf_reports r JOIN users u ON u.id = r.user_id WHERE u.is_active = 1 AND r.period_type = '$type' AND r.period_start = '$ps' GROUP BY r.status_label"), MYSQLI_ASSOC) as $x) { $dist[$x['s'] ?? ''] = (int) $x['n']; }
     $deps = array_column(mysqli_fetch_all(mysqli_query($conn, 'SELECT id, name FROM departments ORDER BY name'), MYSQLI_ASSOC), 'name', 'id');
 }
+if ($mgr && ($_GET['export'] ?? '') === 'pdf') { // NEW: PDF of every employee's report for the period
+    require_once __DIR__ . '/../../includes/report_kit.php';
+    $all = mysqli_fetch_all(mysqli_query($conn, "SELECT u.names, d.name department, r.score, r.status_label, r.profile, r.data $from ORDER BY u.names"), MYSQLI_ASSOC);
+    $prow = array_map(function ($t) { $d = $t['data'] ? json_decode($t['data'], true) : []; $g = $d['guidance'] ?? [];
+        return [$t['names'], $t['department'] ?? '—', $t['profile'] ?? '—', $t['score'] !== null ? (float) $t['score'] : '', $t['status_label'] ?: ($t['data'] ? 'Not enough data' : 'No report'), mb_strimwidth((string) ($g['avoid'][0] ?? ($g['improve'][0] ?? ($g['maintain'][0] ?? ''))), 0, 90, '…')]; }, $all);
+    $sc = array_values(array_filter(array_column($prow, 3), 'is_float'));
+    rk_pdf('Employee Performance — ' . sbp_period_label($type, $ps, $pe), [['Period', sbp_period_label($type, $ps, $pe)], ['Department', $fd ? ($deps[$fd] ?? '') : 'All']],
+        ['Employee', 'Department', 'Profile', 'Score', 'Status', 'Main point'], $prow, null,
+        ['Average score: ' . ($sc ? round(array_sum($sc) / count($sc), 1) : '—') . ' over ' . count($sc) . ' scored report(s).', 'Status is a performance-management indicator, never an automatic decision about employment, pay or discipline. Private: authorised management only.'],
+        'performance-' . $type . '-' . $ps);
+}
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 sb_tabs($conn, 'performance.php', 'Performance reports', 'Weekly and monthly reports from attendance, tasks, KPIs, sales, customers and skills — private to the employee and authorised managers');
@@ -48,7 +59,8 @@ sb_tabs($conn, 'performance.php', 'Performance reports', 'Weekly and monthly rep
     <div><label class="small text-muted d-block"><?= $type === 'weekly' ? 'Week of' : 'Month'; ?></label><input type="<?= $type === 'weekly' ? 'date' : 'month'; ?>" name="p" value="<?= $type === 'weekly' ? sb_e($ps) : substr($ps, 0, 7); ?>" class="form-control form-control-sm"></div>
     <select name="dep" class="form-select form-select-sm" style="max-width:180px"><option value="">All departments</option><?php foreach ($deps as $id => $d) { ?><option value="<?= $id; ?>"<?= $fd === $id ? ' selected' : ''; ?>><?= sb_e($d); ?></option><?php } ?></select>
     <select name="st" class="form-select form-select-sm" style="max-width:190px"><option value="">All statuses</option><?php foreach (array_keys(SBP_STATUS) as $s) { ?><option<?= $fs === $s ? ' selected' : ''; ?>><?= $s; ?></option><?php } ?><option value="none"<?= $fs === 'none' ? ' selected' : ''; ?>>No report yet</option></select>
-    <button class="btn btn-outline-primary btn-sm">Show</button></form>
+    <button class="btn btn-outline-primary btn-sm">Show</button>
+    <a class="btn btn-outline-primary btn-sm" target="_blank" href="?<?= sb_e(http_build_query(array_merge($_GET, ['type' => $type, 'p' => $ps, 'export' => 'pdf']))); ?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a></form>
 <div class="d-flex flex-wrap gap-2 mb-2 align-items-center"><b class="small"><?= sb_e(sbp_period_label($type, $ps, $pe)); ?>:</b>
     <?php foreach (array_keys(SBP_STATUS) as $s) { ?><span class="small"><?= sbp_pill($s); ?> <?= $dist[$s] ?? 0; ?></span><?php } ?><span class="small"><?= sbp_pill(null); ?> <?= $dist[''] ?? 0; ?></span>
     <form method="post" action="action.php" class="ms-auto"><?= sb_csrf_field(); ?><input type="hidden" name="do" value="perf_generate_all"><input type="hidden" name="type" value="<?= $type; ?>"><input type="hidden" name="start" value="<?= $ps; ?>">

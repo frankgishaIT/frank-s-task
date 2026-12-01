@@ -6,7 +6,7 @@ include '../../includes/header.php';
 include '../../includes/sidebar.php';
 require '../../includes/status_filter.php';
 require '../../includes/pagination.php';
-const PER_PAGE = 10;
+define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $currentPage = get_current_page();
 require_once __DIR__ . '/../../includes/branch_helpers.php'; // NEW (Multi-branch): lists follow the branch selected in the top bar
 $dpScope = ' WHERE ' . br_scope_sql($conn, 'departments.branch_id');

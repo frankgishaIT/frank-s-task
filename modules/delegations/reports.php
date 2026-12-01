@@ -136,6 +136,14 @@ switch ($r) {
 $totRow = null;
 if ($rows && $tot) { $totRow = array_fill(0, count($cols), ''); $totRow[0] = 'Total'; foreach ($tot as $c) { $totRow[$c] = round(array_sum(array_map(function ($x) use ($c) { return is_numeric($x[$c]) ? (float) $x[$c] : 0; }, $rows)), 2); } }
 
+// NEW: PDF of the same rows (shared report PDF: title, period, filters, who generated it, totals, pages)
+if (($_GET['export'] ?? '') === 'pdf') {
+    require_once __DIR__ . '/../../includes/report_kit.php';
+    $flt = [['Period', date('d M Y', strtotime($from)) . ' – ' . date('d M Y', strtotime($to))]];
+    if ($party) { $flt[] = ['RM Tasker', $tk[$party] ?? '#' . $party]; }
+    if ($product) { $flt[] = ['Service', $prods[$product] ?? '#' . $product]; }
+    rk_pdf('Delegations — ' . DLR[$r] . ' Report', $flt, $cols, $rows, $totRow, array_filter([$note, 'Amounts in RWF.']), 'delegation-report-' . $r . '-' . $from . '-' . $to);
+}
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="delegation_report_' . $r . '_' . preg_replace('/\W+/', '_', strtolower(DLR[$r])) . '_' . $from . '_' . $to . '.csv"');
@@ -148,7 +156,9 @@ if (($_GET['export'] ?? '') === 'csv') {
 }
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
-dl_tabs($conn, 'reports.php', 'Delegation reports', '<a class="btn btn-outline-secondary btn-sm" href="?' . dl_e(http_build_query(array_merge($_GET, ['r' => $r, 'export' => 'csv']))) . '"><i class="bi bi-download"></i> Excel (CSV)</a>');
+dl_tabs($conn, 'reports.php', 'Delegation reports', '<a class="btn btn-outline-secondary btn-sm" href="?' . dl_e(http_build_query(array_merge($_GET, ['r' => $r, 'export' => 'csv']))) . '"><i class="bi bi-download"></i> Excel (CSV)</a> '
+    . '<a class="btn btn-outline-primary btn-sm" target="_blank" href="?' . dl_e(http_build_query(array_merge($_GET, ['r' => $r, 'export' => 'pdf']))) . '"><i class="bi bi-file-earmark-pdf"></i> PDF</a> '
+    . '<a class="btn btn-outline-primary btn-sm" href="?' . dl_e(http_build_query(array_merge($_GET, ['r' => $r, 'export' => 'pdf', 'dl' => 1]))) . '"><i class="bi bi-download"></i> Download PDF</a>'); // NEW: PDF
 $isMoney = function ($c) use ($cols) { return preg_match('/revenue|cost|paid|amount|outstanding|overpaid|earned|profit|payment|saving|impact|pool|entitlement|approved|expected$|received|disputed|recovery$|price|potential|materials/i', $cols[$c]) && !preg_match('/status|rate|%|reason|date|on$|confirmation|days|reference|frequency/i', $cols[$c]); };
 ?>
 <form class="d-flex flex-wrap gap-2 align-items-end mb-2">
@@ -161,6 +171,7 @@ $isMoney = function ($c) use ($cols) { return preg_match('/revenue|cost|paid|amo
 </form>
 <h6 class="mb-1"><?= $r; ?>. <?= dl_e(DLR[$r]); ?> report <span class="small text-muted fw-normal"><?= count($rows); ?> line<?= count($rows) === 1 ? '' : 's'; ?></span></h6>
 <?php if ($note) { ?><div class="small text-muted mb-1"><?= dl_e($note); ?></div><?php } ?>
+<?php require_once __DIR__ . '/../../includes/report_kit.php'; echo rk_insights($cols, $rows, ['title' => DLR[$r]]); // NEW: analytical summary from these rows ?>
 <div class="card"><div class="table-responsive"><table class="table table-sm dl-tbl mb-0">
 <thead><tr><?php foreach ($cols as $c) { ?><th><?= dl_e($c); ?></th><?php } ?></tr></thead><tbody>
 <?php foreach ($rows as $x) { ?><tr><?php foreach ($x as $c => $v) { $num = is_float($v) || (is_int($v) && $isMoney($c)); ?><td class="<?= $num ? 'text-end text-nowrap' : 'small'; ?>"><?php

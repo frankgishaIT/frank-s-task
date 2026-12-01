@@ -5,7 +5,7 @@ require '../../includes/pagination.php';
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
 
-const PER_PAGE = 10;
+define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $currentPage = get_current_page();
 $totalRows = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT COUNT(*) AS c FROM purchases'))['c'];
 $totalPages = max(1, (int) ceil($totalRows / PER_PAGE));

@@ -6,7 +6,7 @@ require '../../includes/pagination.php';
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
 
-const PER_PAGE = 10;
+define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $currentPage = get_current_page();
 require_once __DIR__ . '/../../includes/branch_helpers.php'; // NEW (Multi-branch): lists follow the branch selected in the top bar
 $usScope = ' WHERE ' . br_user_scope_sql($conn, 'users.id');
@@ -109,4 +109,4 @@ setTimeout(function () {
     if (alert) { alert.remove(); }
 }, 3000);
 </script>
-<?php include '../../includes/footer.php'; ?>   
+<?php include '../../includes/footer.php'; ?>

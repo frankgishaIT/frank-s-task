@@ -1,0 +1,73 @@
+diff --git a/modules/asset_management/create.php b/modules/asset_management/create.php
+index 3b95c8e..e73b7c0 100644
+--- a/modules/asset_management/create.php
++++ b/modules/asset_management/create.php
+@@ -256,10 +256,8 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
+                         <option value="Opening balance" <?= ($_POST['funding_type'] ?? '') === 'Opening balance' ? 'selected' : ''; ?>>Already owned before MY MOTIVE (opening balance, no payment)</option>
+                     </select>
+                     <div class="form-text" id="fundingInfo">
+-                        <?php if (mm_has_feature('funds')) { // PACKAGES ?>
+                         RM Capital Fund money available now: <strong>RWF <?= number_format($capitalCheck['available'], 2); ?></strong>
+                         (stock and asset values are not money and are not counted).
+-                        <?php } ?>
+                         <?php if (!$reconciled) { ?><span class="text-danger">Purchases are blocked until the opening reconciliation is posted.</span><?php } ?>
+                     </div>
+                     <input type="text" name="funding_note" id="fundingNote" class="form-control rm-input mt-2" maxlength="255"
+diff --git a/modules/products/restock.php b/modules/products/restock.php
+index 769e475..9938ac3 100644
+--- a/modules/products/restock.php
++++ b/modules/products/restock.php
+@@ -146,7 +146,7 @@ if (isset($_POST['save'])) {
+ 
+ // Shown on the form so the admin can see if the purchase will be blocked.
+ $capitalFund = fund_by_code($conn, 'CAPITAL');
+-$capitalAvailable = ($capitalFund && mm_has_feature('funds')) ? fund_available($conn, (int) $capitalFund['id']) : null; // PACKAGES
++$capitalAvailable = $capitalFund ? fund_available($conn, (int) $capitalFund['id']) : null;
+ 
+ include '../../includes/header.php';
+ include '../../includes/sidebar.php';
+diff --git a/modules/search/live.php b/modules/search/live.php
+index ee30ab5..5df2208 100644
+--- a/modules/search/live.php
++++ b/modules/search/live.php
+@@ -32,9 +32,7 @@ $scopeAllowed = [
+     'departments' => $isAdminRole,   // Departments page: Admin only
+     'employees'   => $isAdminRole,   // Employees page: Admin only
+ ];
+-// PACKAGES: a company only searches the parts of the system its package includes.
+-$scopeFeature = ['employees' => 'employees', 'products' => 'products', 'customers' => 'customers', 'departments' => 'employees', 'attendance' => 'attendance', 'leave' => 'leave', 'projects' => 'targets', 'tasks' => 'tasks', 'transactions' => 'transactions', 'sales' => 'sales', 'notifications' => 'notifications', 'categories' => 'transactions'];
+-if ($q === '' || mb_strlen($q) > 100 || !in_array($scope, $exactScopes, true) || (isset($scopeAllowed[$scope]) && !$scopeAllowed[$scope]) || !mm_has_feature($scopeFeature[$scope] ?? '')) {
++if ($q === '' || mb_strlen($q) > 100 || !in_array($scope, $exactScopes, true) || (isset($scopeAllowed[$scope]) && !$scopeAllowed[$scope])) {
+     echo json_encode(['empty' => true, 'html' => '']);
+     exit;
+ }
+diff --git a/modules/transactions/create.php b/modules/transactions/create.php
+index 1dc1ef9..d9382c8 100644
+--- a/modules/transactions/create.php
++++ b/modules/transactions/create.php
+@@ -25,10 +25,6 @@ if (isset($_POST['save'])) {
+     $description = trim($_POST['description'] ?? '');
+     $partyId = filter_input(INPUT_POST, 'party_id', FILTER_VALIDATE_INT) ?: null;
+     $fundId = filter_input(INPUT_POST, 'fund_id', FILTER_VALIDATE_INT) ?: null;
+-    if (!mm_has_feature('funds') && !$fundId && ($_POST['transaction_type'] ?? '') === 'Expense') { // PACKAGES: no fund picker, so the default fund is used
+-        $defaultFund = fund_by_code($conn, 'OPERATING');
+-        $fundId = $defaultFund ? (int) $defaultFund['id'] : null;
+-    }
+     $expenseCategory = trim($_POST['expense_category'] ?? '');
+     $recordedBy = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+     $amount = ($amount === false || $amount === null) ? $amount : round($amount, 2); // NEW: no float leftovers in the fund
+@@ -173,12 +169,12 @@ $modal_subtitle = $isAdmin ? 'Record a new income or expense entry.' : 'Submit a
+ 
+                 <!-- FUND SELECTION + EXPENSE CATEGORY (Expense only) -->
+                 <div id="expenseFields">
+-                    <div class="mb-3"<?= mm_has_feature('funds') ? '' : ' style="display:none"'; // PACKAGES: RM Funds are not part of this package ?>>
++                    <div class="mb-3">
+                         <label class="form-label small fw-semibold text-muted">Select Fund</label>
+                         <select name="fund_id" id="fundSelect" class="form-select rm-input">
+                             <option value="">Select fund</option>
+                             <?php foreach ($fundList as $f) { ?>
+-                            <option value="<?= (int) $f['id']; ?>" <?= ((isset($fundId) && $fundId == $f['id']) || (!mm_has_feature('funds') && $f['code'] === 'OPERATING')) ? 'selected' : ''; ?>><?= htmlspecialchars($f['name'], ENT_QUOTES, 'UTF-8'); ?></option>
++                            <option value="<?= (int) $f['id']; ?>" <?= (isset($fundId) && $fundId == $f['id']) ? 'selected' : ''; ?>><?= htmlspecialchars($f['name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                             <?php } ?>
+                         </select>
+                         <div id="fundBalance" class="small fw-semibold mt-1"></div>

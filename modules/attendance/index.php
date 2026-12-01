@@ -7,7 +7,7 @@ require '../../includes/pagination.php';
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
 
-const PER_PAGE = 15;
+define('PER_PAGE', pagination_per_page(15)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $role = current_user_role();
 $isManager = in_array($role, ['Admin', 'Manager'], true);
 

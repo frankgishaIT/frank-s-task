@@ -9,7 +9,7 @@ require_once '../../includes/fund_report_helpers.php'; // NEW: fund card figures
 $pageSearchScope = 'transactions'; // tells the topbar search what module we're in
 require '../../includes/pagination.php';
 include '../../includes/header.php'; include '../../includes/sidebar.php';
-const PER_PAGE = 10;
+define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $isAdmin = isset($_SESSION['user_role']) && strtolower($_SESSION['user_role']) === 'admin';
 $canSeeFundReports = in_array(strtolower($_SESSION['user_role'] ?? ''), ['admin', 'manager'], true);
 $currentUserId = (int) ($_SESSION['user_id'] ?? 0);

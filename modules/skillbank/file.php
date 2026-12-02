@@ -26,5 +26,6 @@ if (!$owner) { // NEW (recruitment): CV / certificate / work sample of an applic
 if (!$owner) { http_response_code(404); exit('Not found'); }
 $own = $owner['person_type'] === 'employee' && (int) $owner['person_id'] === $SB_ME;
 if ($owner['person_type'] === 'candidate' && sbc($conn, 'recruit')) { $own = true; }
+if ($owner['person_type'] === 'tasker' && (sbc($conn, 'profiles') || sbc($conn, 'assess') || sbc($conn, 'verify'))) { $own = true; } // NEW: RM Taskers' evidence
 if (!$own && !(sbc($conn, 'profiles') || sbc($conn, 'audit') || sbc($conn, 'assess') || sbc($conn, 'verify'))) { http_response_code(403); exit('You may not open this file.'); }
 evidence_output($conn, $ref, 'skillbank-evidence');

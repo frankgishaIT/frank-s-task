@@ -109,7 +109,10 @@ $today = date('Y-m-d');
 
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
-dl_tabs($conn, 'taskers.php', $t['code'] . ' · ' . $t['display'], $canEdit ? '<a href="tasker_edit.php?id=' . $pid . '" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> Edit profile</a>' : '');
+// NEW (RM SkillBank): the Tasker's verified skills, with a link to their skills profile
+$sbtV = 0; try { $sbtV = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM sb_person_skills WHERE person_type = 'tasker' AND person_id = $pid AND status IN ('Verified', 'Partially Verified', 'Workplace Proven')"))[0]; } catch (Throwable $e) { }
+$sbtLink = (access_can('skillbank.profiles', $conn) || access_can('skillbank.assess', $conn) || access_can('skillbank.verify', $conn)) ? ' <a href="../skillbank/taskers.php?party=' . $pid . '" class="btn btn-outline-success btn-sm"><i class="bi bi-patch-check"></i> Skills (' . $sbtV . ' verified)</a>' : '';
+dl_tabs($conn, 'taskers.php', $t['code'] . ' · ' . $t['display'], ($canEdit ? '<a href="tasker_edit.php?id=' . $pid . '" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> Edit profile</a>' : '') . $sbtLink);
 ?>
 <div class="row g-3 mb-3">
 <div class="col-lg-7"><div class="card h-100"><div class="card-body py-2 small">

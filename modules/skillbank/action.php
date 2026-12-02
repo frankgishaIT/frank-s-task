@@ -174,8 +174,10 @@ try {
         $now = date('Y-m-d H:i:s');
         $s = mysqli_prepare($conn, "UPDATE sb_requests SET status = ?, response = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'Open'");
         mysqli_stmt_bind_param($s, 'ssisi', $st, $resp, $me, $now, $id); mysqli_stmt_execute($s);
-        sb_log($conn, $me, 'employee', (int) $r['user_id'], null, 'Request ' . strtolower($st), $resp);
-        @notifyUser($conn, (int) $r['user_id'], 'SkillBank request ' . strtolower($st), $resp);
+        $tkPs = (int) $r['user_id'] === 0 && $r['person_skill_id'] ? sb_person_skill($conn, (int) $r['person_skill_id']) : null; // NEW: a request from an RM Tasker (portal)
+        if ($tkPs && $tkPs['person_type'] === 'tasker') { sb_log($conn, $me, 'tasker', (int) $tkPs['person_id'], (int) $tkPs['skill_id'], 'Request ' . strtolower($st), $resp); }
+        else { sb_log($conn, $me, 'employee', (int) $r['user_id'], null, 'Request ' . strtolower($st), $resp);
+        @notifyUser($conn, (int) $r['user_id'], 'SkillBank request ' . strtolower($st), $resp); }
         sb_go('verify.php', 'success', 'Answer sent.');
     }
     case 'open': {

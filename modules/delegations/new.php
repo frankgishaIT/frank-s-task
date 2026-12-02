@@ -71,6 +71,9 @@ $qty = max(1, (float) $line['quantity']);
 $hoursStd = (float) ($o['std_hours'] ?: 24);
 // NEW (RM SkillBank): employees with verified skills for this service → Potential Missed Internal Opportunity (mandatory explanation, supervisor review)
 $sbCap = []; try { require_once __DIR__ . '/../../includes/sb_match.php'; $sbCap = sbm_internal_capable($conn, $pid); } catch (Throwable $e) { error_log('sbm cap: ' . $e->getMessage()); }
+// NEW (RM SkillBank for Taskers): does each eligible Tasker hold verified skills for this service?
+$sbtChk = []; try { require_once __DIR__ . '/../../includes/sb_tasker.php'; foreach ($c['eligible'] as $r) { $sbtChk[(int) $r['party']] = sbt_check($conn, (int) $r['party'], $pid); } } catch (Throwable $e) { error_log('sbt_check: ' . $e->getMessage()); }
+$sbtReason = mb_substr(trim((string) ($_POST['skill_reason'] ?? '')), 0, 255);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $chosenId = (int) ($_POST['party_id'] ?? 0);
@@ -96,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif (strtotime($deadline) <= time()) { $error = 'The deadline must be in the future.'; }
     elseif ($changed && $dlReason === '') { $error = 'You changed the calculated deadline (' . dl_deadline_text($auto) . '): give the reason.'; }
     elseif ($sbE = sbm_referral_error($sbCap, $_POST)) { $error = $sbE; } // NEW (RM SkillBank)
+    elseif (isset($sbtChk[$chosenId]) && $sbtChk[$chosenId][3] && !$sbtChk[$chosenId][1] && mb_strlen($sbtReason) < 5) { $error = 'The chosen RM Tasker has no verified skill for this service (' . implode(', ', $sbtChk[$chosenId][2]) . '): give the reason, or verify the skill first (RM SkillBank → RM Taskers).'; } // NEW
     else {
         $cogs = 0; foreach ($mats as $m) { $cogs += $m['qty'] * $m['unit_cost']; }
         $direct = 0; foreach ($dirs as $x) { $direct += $x['amount']; }
@@ -121,6 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             dl_save_costs($conn, $did, 'expected', $mats, $dirs);
             $ref = dl_ref($did);
             dl_event($conn, $did, 'created', 'Delegation of ' . $line['product_name'] . ' (sale #' . $sid . ') to ' . $chosen['display'] . ' at ' . dl_pct($rate) . ' of the profit pool (' . dl_basis_text($basis) . '): pool ' . dl_money($f['pool']) . ', expected Tasker payment ' . dl_money($f['tasker']) . ', RISE MOTIVE keeps ' . dl_money($f['final']) . '. Deadline ' . dl_deadline_text($deadline) . ($urgent ? ' (urgent)' : ''), 'staff', 0, $ov ? 'Not the recommended Tasker: ' . $ov : null);
+            if (isset($sbtChk[$chosenId]) && $sbtChk[$chosenId][3]) { dl_event($conn, $did, 'skills_check', $sbtChk[$chosenId][1] ? 'RM SkillBank: the Tasker holds verified skills for this service (' . implode(', ', $sbtChk[$chosenId][0]) . ')' : 'RM SkillBank: assigned WITHOUT verified skills (' . implode(', ', $sbtChk[$chosenId][2]) . ')', 'staff', 0, $sbtChk[$chosenId][1] ? null : $sbtReason, 0); } // NEW
             if ($dr) { dl_event($conn, $did, 'deadline_set', 'Deadline ' . dl_deadline_text($deadline) . ' instead of the calculated ' . dl_deadline_text($auto), 'staff', 0, $dr, 1); }
             mysqli_commit($conn);
         } catch (Throwable $e) {
@@ -172,14 +177,16 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . dl_e($error) 
 <div class="alert alert-primary py-2 small mb-2"><b>Recommended:</b> <?= dl_e(dl_explain($c)); ?></div>
 <form method="post" enctype="multipart/form-data" id="dlForm"><?= dl_csrf_field(); ?><input type="hidden" name="item" value="<?= $itemId; ?>">
 <div class="card mb-3"><div class="table-responsive"><table class="table table-sm dl-tbl mb-0">
-<thead><tr><th></th><th>RM Tasker</th><th class="text-end">Rate</th><th>Time</th><th>Quality</th><th>Reliability</th><th class="text-end">Score</th><th class="text-end">Expected payment</th><th class="text-end">RISE MOTIVE keeps</th></tr></thead><tbody>
+<thead><tr><th></th><th>RM Tasker</th><th>Skills (RM SkillBank)</th><th class="text-end">Rate</th><th>Time</th><th>Quality</th><th>Reliability</th><th class="text-end">Score</th><th class="text-end">Expected payment</th><th class="text-end">RISE MOTIVE keeps</th></tr></thead><tbody>
 <?php foreach ($c['eligible'] as $n => $r) { ?>
-<tr><td><input type="radio" name="party_id" value="<?= (int) $r['party']; ?>" data-rate="<?= dl_e($r['rate']); ?>" <?= $pick === (int) $r['party'] ? 'checked' : ''; ?> required></td>
+<tr><td><input type="radio" name="party_id" value="<?= (int) $r['party']; ?>" data-rate="<?= dl_e($r['rate']); ?>" data-skillok="<?= !isset($sbtChk[(int) $r['party']]) || !$sbtChk[(int) $r['party']][3] || $sbtChk[(int) $r['party']][1] ? 1 : 0; ?>" <?= $pick === (int) $r['party'] ? 'checked' : ''; ?> required></td>
     <td><?= dl_e($r['display']); ?> <span class="small text-muted"><?= dl_e($r['code']); ?></span><?= $n === 0 ? ' <span class="dl-st dl-blue">Recommended</span>' : ''; ?><?= (int) $r['preferred'] ? ' <span class="dl-st dl-gold">Preferred</span>' : ''; ?><?= $r['limited'] ? ' <span class="dl-st">New / limited history</span>' : ''; ?></td>
+    <td class="small"><?= isset($sbtChk[(int) $r['party']]) ? sbt_badge($sbtChk[(int) $r['party']]) : ''; ?></td>
     <td class="text-end fw-semibold"><?= dl_pct($r['rate']); ?></td><td><?= dl_hours_text($r['hours']); ?></td><td><?= number_format($r['q'], 1); ?>/5</td><td><?= round($r['rel'] * 100); ?>%</td>
     <td class="text-end"><?= dl_e($r['score']); ?></td><td class="text-end pay" data-party="<?= (int) $r['party']; ?>">…</td><td class="text-end keep" data-party="<?= (int) $r['party']; ?>">…</td></tr>
 <?php } ?>
 </tbody></table></div></div>
+<div class="mb-3" id="skillBox" style="display:none"><label class="form-label small mb-0 text-danger">This RM Tasker has no verified skill for this service. Why assign them anyway? (recorded on the delegation)</label><input name="skill_reason" maxlength="255" class="form-control form-control-sm" value="<?= dl_e($_POST['skill_reason'] ?? ''); ?>"></div><!-- NEW (RM SkillBank) -->
 <div class="mb-3" id="overrideBox" style="display:none"><label class="form-label small mb-0">Why not the recommended RM Tasker? (a manager will approve it)</label><input name="override_reason" class="form-control form-control-sm" value="<?= dl_e($_POST['override_reason'] ?? ''); ?>"></div>
 
 <div class="row g-3">
@@ -236,6 +243,7 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . dl_e($error) 
         document.getElementById('sum').innerHTML = 'Customer price ' + money(rev) + ' − cost of sales ' + money(cogs) + (basis === 'cogs_direct' ? ' − direct costs ' + money(direct) : '') + ' = <b>profit pool ' + money(pool) + '</b>' + (basis === 'cogs_direct' ? '' : '; direct costs ' + money(direct) + ' are deducted after the Tasker\'s share');
         var sel = f.querySelector('input[name=party_id]:checked');
         document.getElementById('overrideBox').style.display = sel && +sel.value !== best ? '' : 'none';
+        document.getElementById('skillBox').style.display = sel && sel.dataset.skillok === '0' ? '' : 'none'; // NEW (RM SkillBank)
         var dl = document.getElementById('dl'), ref = document.getElementById('urg').checked && dl.dataset.urgent ? dl.dataset.urgent : dl.dataset.std;
         document.getElementById('dlReasonBox').style.display = Math.abs(new Date(dl.value) - new Date(ref)) > 15 * 60000 ? '' : 'none';
     }

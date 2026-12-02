@@ -49,6 +49,7 @@ function portal_header(string $title, ?array $customer = null): void
         if ($here === 'tasker_task.php') { $here = 'tasker.php'; }
         $menu = [['tasker.php', 'list-check', 'My Tasks']];
         if (is_file(__DIR__ . '/../portal/tasker_payments.php')) { $menu[] = ['tasker_payments.php', 'cash-stack', 'My Payments']; }
+        if (is_file(__DIR__ . '/../portal/tasker_skills.php')) { $menu[] = ['tasker_skills.php', 'patch-check', 'My Skills']; } // NEW: RM SkillBank for Taskers
     }
     ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

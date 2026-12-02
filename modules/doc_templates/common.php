@@ -57,5 +57,24 @@ function dt_settings_from_post(mysqli $conn, array $base, string $type, ?int $ac
         $sig[] = $g;
     }
     $s['signatures'] = $sig;
+    // NEW (rich editor): formatted body, page header / footer, margins, base text style, positioned elements
+    if (isset($_POST['body_html'])) { $s['body_html'] = rt_clean((string) $_POST['body_html']); }
+    foreach (['header_html', 'pfooter_html'] as $k) { if (isset($_POST[$k])) { $s[$k] = rt_clean((string) $_POST[$k]); } }
+    if (isset($_POST['margins'])) { $s['margins'] = array_map(function ($i) { return max(0, min(60, round((float) ($_POST['margins'][$i] ?? 10), 1))); }, [0, 1, 2, 3]); }
+    if (isset($_POST['base_size'])) { $s['base_size'] = max(7, min(20, round((float) $_POST['base_size'], 1))); }
+    if (isset($_POST['line_height'])) { $s['line_height'] = max(1, min(3, round((float) $_POST['line_height'], 2))); }
+    if (isset($_POST['para_space'])) { $s['para_space'] = max(0, min(30, round((float) $_POST['para_space'], 1))); }
+    if (isset($_POST['text_color'])) { $s['text_color'] = preg_match('/^#[0-9a-f]{6}$/i', (string) $_POST['text_color']) ? $_POST['text_color'] : '#1E2333'; }
+    if (isset($_POST['margins'])) { $s['show_title'] = !empty($_POST['show_title']) ? 1 : 0; }
+    if (isset($_POST['box'])) {
+        $bx = [];
+        foreach ((array) $_POST['box'] as $b) {
+            $txt = mb_substr(trim((string) ($b['text'] ?? '')), 0, 600); if ($txt === '') { continue; }
+            $bx[] = ['text' => $txt, 'x' => max(0, min(400, (float) ($b['x'] ?? 0))), 'y' => max(0, min(400, (float) ($b['y'] ?? 0))), 'w' => max(10, min(400, (float) ($b['w'] ?? 60))),
+                     'size' => max(6, min(60, (float) ($b['size'] ?? 11))), 'align' => in_array($b['align'] ?? '', ['left', 'center', 'right'], true) ? $b['align'] : 'left',
+                     'color' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($b['color'] ?? '')) ? $b['color'] : '#1E2333', 'bold' => !empty($b['bold']) ? 1 : 0];
+        }
+        $s['boxes'] = array_slice($bx, 0, 12);
+    }
     return $s;
 }

@@ -31,11 +31,42 @@ $sel = function (string $name, array $opts, $cur) { $o = '<select name="' . $nam
 <div class="dt-card"><h6>Texts</h6>
     <div class="mb-1"><label>Title</label><input name="title" class="form-control" maxlength="200" value="<?= de_e($w['title']); ?>"></div>
     <div class="mb-1"><label>Subtitle</label><input name="subtitle" class="form-control" maxlength="200" value="<?= de_e($w['subtitle']); ?>"></div>
-    <div class="mb-1"><label>Body — use {placeholders}, **bold**, empty lines for paragraphs</label><textarea name="body" id="body" class="form-control" rows="10" style="font-family:monospace;font-size:12px"><?= de_e($w['body']); ?></textarea></div>
-    <div class="mb-1"><?php foreach ($info['fields'] as $k => [$d]) { ?><button type="button" class="dt-ph" title="<?= de_e($d); ?>" onclick="ins('{<?= $k; ?>}')">{<?= $k; ?>}</button><?php } ?><?php foreach ($info['blocks'] as $k => $d) { ?><button type="button" class="dt-ph" style="background:#E7F7EF;color:#0A6B43" title="<?= de_e($d); ?>" onclick="ins('{<?= $k; ?>}')">{<?= $k; ?>}</button><?php } ?></div>
-    <div class="dt-muted mb-1">Blue: values filled from the records; green: tables. {custom_text} is the text typed by the person issuing the document.</div>
-    <div class="mb-1"><label>Footer</label><input name="footer" class="form-control" maxlength="300" value="<?= de_e($w['footer']); ?>"></div>
+    <!-- CHANGED: formatted editor (fonts, sizes, colours, alignment, spacing, indentation, lists, tables, page breaks) -->
+    <div class="mb-1"><label>Body — format it like a word processor; click a {placeholder} to insert it where the cursor is</label>
+    <?= rt_editor('body_html', $w['body_html'] ?? '' ?: rt_from_plain((string) $w['body']), 360, array_map(function ($f) { return $f[0]; }, $info['fields']) + ['custom_text' => 'Text typed by the person issuing the document'], $info['blocks'], DE_FONTS[$w['font']][1] ?? ''); ?>
+    <input type="hidden" name="body" value="<?= de_e($w['body']); ?>"></div>
+    <div class="dt-muted mb-1">Blue: values filled from the records; green: tables (placed on their own line). An empty value prints nothing. Pasted text arrives without its outside formatting.</div>
+    <div class="mb-1"><label>Closing line (end of the document)</label><input name="footer" class="form-control" maxlength="300" value="<?= de_e($w['footer']); ?>"></div>
+    <label class="small"><input type="checkbox" name="show_title" value="1"<?= (int) ($w['show_title'] ?? 1) ? ' checked' : ''; ?>> show the title and subtitle above the body</label>
 </div>
+<!-- NEW: page layout -->
+<div class="dt-card"><h6>Page layout and text</h6><div class="row g-2">
+    <?php $mg = de_margins($w); foreach (['Top', 'Right', 'Bottom', 'Left'] as $i => $l) { ?><div class="col-3"><label>Margin <?= strtolower($l); ?> (mm)</label><input type="number" step="0.5" min="0" max="60" name="margins[<?= $i; ?>]" class="form-control" value="<?= de_e($mg[$i]); ?>"></div><?php } ?>
+    <div class="col-3"><label>Text size (pt)</label><input type="number" step="0.5" min="7" max="20" name="base_size" class="form-control" value="<?= de_e($w['base_size'] ?? ($w['orientation'] === 'L' ? 12 : 11)); ?>"></div>
+    <div class="col-3"><label>Line spacing</label><input type="number" step="0.05" min="1" max="3" name="line_height" class="form-control" value="<?= de_e($w['line_height'] ?? 1.55); ?>"></div>
+    <div class="col-3"><label>Space after paragraphs (pt)</label><input type="number" step="0.5" min="0" max="30" name="para_space" class="form-control" value="<?= de_e($w['para_space'] ?? 7); ?>"></div>
+    <div class="col-3"><label>Text colour</label><input type="color" name="text_color" class="form-control form-control-color" value="<?= de_e($w['text_color'] ?? '#1E2333'); ?>"></div>
+</div><div class="dt-muted mt-1">These are the defaults; anything formatted in the editor (a size, a colour, spacing) overrides them for that text.</div></div>
+<!-- NEW: running header and footer -->
+<div class="dt-card"><h6>Header and footer on every page</h6>
+    <label>Header</label><?= rt_editor('header_html', (string) ($w['header_html'] ?? ''), 40, ['organization' => 'Organisation', 'document_number' => 'Document number', 'issue_date' => 'Issue date', 'page' => 'Page number', 'pages' => 'Number of pages']); ?>
+    <label>Footer</label><?= rt_editor('pfooter_html', (string) ($w['pfooter_html'] ?? ''), 40, ['organization' => 'Organisation', 'document_number' => 'Document number', 'issue_date' => 'Issue date', 'page' => 'Page number', 'pages' => 'Number of pages']); ?>
+    <div class="dt-muted">Empty = none. {page} / {pages} give "page 2 of 5" in the PDF.</div></div>
+<!-- NEW: freely positioned elements -->
+<div class="dt-card"><h6>Positioned elements <span class="dt-muted fw-normal">(placed anywhere on the first page, in mm from the top-left corner: a date, a reference, a stamp text…)</span></h6>
+    <div id="boxes"><?php $bxs = array_values((array) ($w['boxes'] ?? [])); $bxs[] = ['text' => '', 'x' => 150, 'y' => 15, 'w' => 50, 'size' => 10, 'align' => 'right', 'color' => '#1E2333', 'bold' => 0];
+    foreach ($bxs as $i => $bx) { ?><div class="row g-1 align-items-end mb-1 dt-box">
+        <div class="col-md-4"><label>Text ({placeholders} allowed)</label><input name="box[<?= $i; ?>][text]" class="form-control" maxlength="600" value="<?= de_e($bx['text']); ?>" placeholder="e.g. Ref: {document_number}"></div>
+        <div class="col"><label>Left</label><input type="number" step="0.5" name="box[<?= $i; ?>][x]" class="form-control" value="<?= de_e($bx['x']); ?>"></div>
+        <div class="col"><label>Top</label><input type="number" step="0.5" name="box[<?= $i; ?>][y]" class="form-control" value="<?= de_e($bx['y']); ?>"></div>
+        <div class="col"><label>Width</label><input type="number" step="0.5" name="box[<?= $i; ?>][w]" class="form-control" value="<?= de_e($bx['w']); ?>"></div>
+        <div class="col"><label>Size pt</label><input type="number" step="0.5" name="box[<?= $i; ?>][size]" class="form-control" value="<?= de_e($bx['size']); ?>"></div>
+        <div class="col"><label>Align</label><?= $sel('box[' . $i . '][align]', ['left' => 'Left', 'center' => 'Centre', 'right' => 'Right'], $bx['align']); ?></div>
+        <div class="col-auto"><label>Colour</label><input type="color" name="box[<?= $i; ?>][color]" class="form-control form-control-color" value="<?= de_e($bx['color']); ?>"></div>
+        <div class="col-auto"><label class="small"><input type="checkbox" name="box[<?= $i; ?>][bold]" value="1"<?= !empty($bx['bold']) ? ' checked' : ''; ?>> bold</label></div>
+    </div><?php } ?></div>
+    <button type="button" class="btn btn-link btn-sm px-0" onclick="var b=document.querySelectorAll('.dt-box'),l=b[b.length-1],n=l.cloneNode(true),k=b.length;n.querySelectorAll('[name]').forEach(function(x){x.name=x.name.replace(/box\[\d+\]/,'box['+k+']');if(x.type==='text')x.value='';});l.parentNode.appendChild(n);">+ Add an element</button>
+    <div class="dt-muted">Empty text = removed. Up to 12 elements.</div></div>
 <div class="dt-card"><h6>Signature areas</h6><div class="row g-2">
 <?php for ($i = 0; $i < 2; $i++) { $g = $w['signatures'][$i] ?? ['name' => '', 'title' => '', 'image_ref' => null]; ?>
     <div class="col-md-6 border-end"><label>Name (or {signatory})</label><input name="sig_name[<?= $i; ?>]" class="form-control mb-1" value="<?= de_e($g['name']); ?>"><label>Title</label><input name="sig_title[<?= $i; ?>]" class="form-control mb-1" value="<?= de_e($g['title']); ?>">
@@ -73,5 +104,6 @@ $sel = function (string $name, array $opts, $cur) { $o = '<select name="' . $nam
 </div>
 </div>
 </div>
+<?= rt_assets(); ?>
 <script>function ins(t){var b=document.getElementById('body');var s=b.selectionStart||b.value.length;b.value=b.value.slice(0,s)+t+b.value.slice(b.selectionEnd||s);b.focus();b.selectionStart=b.selectionEnd=s+t.length;}</script>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

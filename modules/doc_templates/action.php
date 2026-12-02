@@ -21,7 +21,8 @@ try {
     case 'save':
         $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 120) ?: $t['name'];
         $s = dt_settings_from_post($conn, $t['w'], $t['doc_type'], $me);
-        if (trim($s['title']) === '' || trim($s['body']) === '') { dt_go('edit.php?id=' . $id, 'error', 'Write the title and the body.'); }
+        // CHANGED: the formatted body (rich editor) counts as the body
+        if ((trim($s['title']) === '' && (int) ($s['show_title'] ?? 1)) || (trim($s['body']) === '' && trim(strip_tags((string) ($s['body_html'] ?? ''))) === '')) { dt_go('edit.php?id=' . $id, 'error', 'Write the title and the body.'); }
         $js = json_encode($s, JSON_UNESCAPED_UNICODE);
         $u = mysqli_prepare($conn, 'UPDATE doc_templates SET name = ?, settings = ?, updated_at = ? WHERE id = ?'); mysqli_stmt_bind_param($u, 'sssi', $name, $js, $now, $id); mysqli_stmt_execute($u);
         de_log($conn, null, $id, $me, 'template edited', $name);

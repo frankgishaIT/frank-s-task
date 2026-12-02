@@ -13,11 +13,12 @@
  * Images (logo, signatures) are stored in the database (evidence store) — no writable folder needed.
  */
 require_once __DIR__ . '/evidence_store.php';
+require_once __DIR__ . '/rich_text.php'; // NEW: rich editor (formatted body, header, footer, positioned elements)
 
 const DE_SCHEMA = '3'; // 2: admission letter type; 3: service agreement type (Phase 5)
 const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter'];
 const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
-const DE_FONTS = ['dejavuserif' => ['Serif (classic)', "'DejaVu Serif', Georgia, serif"], 'dejavusans' => ['Sans (modern)', "'DejaVu Sans', Arial, sans-serif"]];
+const DE_FONTS = RT_FONTS; // CHANGED: seven fonts available in the PDF (serif, sans, Times-like, Arial-like, condensed, typewriter)
 const DE_COLORS = ['#0B1A8C' => 'RISE MOTIVE dark blue', '#1E2FE0' => 'RISE MOTIVE blue', '#0FA968' => 'Green', '#B8860B' => 'Gold', '#1E2333' => 'Ink'];
 const DE_STATUSES = ['Pending approval' => '#FFF4D6;color:#6B4E00', 'Issued' => '#E7F7EF;color:#0A6B43', 'Rejected' => '#FDECEC;color:#9B1C1C', 'Revoked' => '#E9EAEE;color:#5B6275', 'Superseded' => '#E9EAEE;color:#5B6275', 'Draft' => '#F1F2F6;color:#5B6275'];
 
@@ -239,6 +240,30 @@ function de_fill(string $text, array $values, array $blocks = [], bool $paragrap
 function de_render(mysqli $conn, array $s, array $values, array $blocks = []): string
 {
     $font = DE_FONTS[$s['font']][1] ?? DE_FONTS['dejavuserif'][1];
+    // NEW (rich editor): base size, line and paragraph spacing, text colour, page header / footer, positioned elements
+    $land0 = ($s['orientation'] ?? 'P') === 'L';
+    $base = max(7, min(20, (float) ($s['base_size'] ?? ($land0 ? 12 : 11))));
+    $lh = max(1, min(3, (float) ($s['line_height'] ?? 1.55)));
+    $psp = max(0, min(30, (float) ($s['para_space'] ?? 7)));
+    $tcol = preg_match('/^#[0-9a-f]{6}$/i', (string) ($s['text_color'] ?? '')) ? $s['text_color'] : '#1E2333';
+    $vals = $values + ['custom_text' => ''];
+    $hf = '';
+    if (trim(strip_tags((string) ($s['header_html'] ?? ''))) !== '') {
+        $hh = rt_fill((string) $s['header_html'], $vals, []);
+        $hf .= '<htmlpageheader name="rmh"><div style="font-size:' . ($base - 2) . 'pt;color:' . $tcol . '">' . $hh . '</div></htmlpageheader><sethtmlpageheader name="rmh" value="on" show-this-page="1" />';
+    }
+    $pvFoot = '';
+    if (trim(strip_tags((string) ($s['pfooter_html'] ?? ''))) !== '') {
+        $fh = rt_fill((string) $s['pfooter_html'], $vals, []);
+        $hf .= '<htmlpagefooter name="rmf"><div style="font-size:' . ($base - 2) . 'pt;color:' . $tcol . '">' . $fh . '</div></htmlpagefooter><sethtmlpagefooter name="rmf" value="on" />';
+        $pvFoot = '<div class="pv-foot">' . str_replace(['{PAGENO}', '{nbpg}'], '1', $fh) . '</div>';
+    }
+    $boxes = '';
+    foreach (array_slice((array) ($s['boxes'] ?? []), 0, 12) as $bx) {
+        if (trim((string) ($bx['text'] ?? '')) === '') { continue; }
+        $boxes .= '<div style="position:absolute;left:' . (float) $bx['x'] . 'mm;top:' . (float) $bx['y'] . 'mm;width:' . max(10, (float) $bx['w']) . 'mm;font-size:' . max(6, min(60, (float) $bx['size'])) . 'pt;text-align:' . (in_array($bx['align'] ?? '', ['left', 'center', 'right'], true) ? $bx['align'] : 'left')
+            . ';color:' . (preg_match('/^#[0-9a-f]{6}$/i', (string) ($bx['color'] ?? '')) ? $bx['color'] : $tcol) . (!empty($bx['bold']) ? ';font-weight:bold' : '') . '">' . de_fill((string) $bx['text'], $vals) . '</div>';
+    }
     $acc = isset(DE_COLORS[$s['accent']]) ? $s['accent'] : '#0B1A8C';
     $border = ['none' => 'none', 'classic' => '1.5px solid ' . $acc, 'double' => '5px double ' . $acc, 'gold' => '6px double #B8860B'][$s['border']] ?? 'none';
     $logo = !empty($s['show_logo']) ? (de_image_uri($conn, $s['logo_ref'] ?? null) ?: de_company_logo_uri()) : null;
@@ -250,16 +275,18 @@ function de_render(mysqli $conn, array $s, array $values, array $blocks = []): s
         $sig .= '<td style="width:50%;text-align:center;vertical-align:bottom;padding:0 20px">' . ($img ? '<img src="' . $img . '" style="height:48px">' : '<div style="height:48px"></div>')
             . '<div style="border-top:1px solid #1E2333;padding-top:4px;font-weight:bold">' . de_fill((string) $g['name'], $values) . '</div><div style="font-size:10pt;color:#5B6275">' . de_fill((string) $g['title'], $values) . '</div></td>';
     }
-    $css = 'body{font-family:' . $font . ';color:#1E2333;font-size:' . ($land ? '12pt' : '11pt') . '}.frame{border:' . $border . ';padding:' . ($land ? '22px 40px' : '26px 34px') . (empty($s['flow']) ? ';height:' . de_frame_height($s) . 'mm' : '') . '}h4.sec{font-size:11.5pt;color:' . $acc . ';margin:12px 0 4px}'
+    $css = 'body{font-family:' . $font . ';color:' . $tcol . ';font-size:' . $base . 'pt}.pv-foot{display:none}@media screen{htmlpageheader{display:block;border-bottom:1px dashed #D9DEEA;margin-bottom:6px}htmlpagefooter{display:none}.pv-foot{display:block;border-top:1px dashed #D9DEEA;margin-top:8px;color:#5B6275}}.b table{border-collapse:collapse}.b td,.b th{padding:3pt 5pt;vertical-align:top}.b h1{font-size:' . ($base + 9) . 'pt;margin:6pt 0}.b h2{font-size:' . ($base + 5) . 'pt;margin:6pt 0}.b h3{font-size:' . ($base + 2) . 'pt;color:' . $acc . ';margin:8pt 0 3pt}.b blockquote{margin:0 0 6pt 10mm}.b ul,.b ol{margin:0 0 ' . $psp . 'pt}.frame{border:' . $border . ';padding:' . ($land ? '22px 40px' : '26px 34px') . (empty($s['flow']) ? ';height:' . de_frame_height($s) . 'mm' : '') . '}h4.sec{font-size:11.5pt;color:' . $acc . ';margin:12px 0 4px}'
         . '.t{font-size:' . ($land ? '30pt' : '22pt') . ';color:' . $acc . ';text-align:center;font-weight:bold;margin:6px 0 2px}.st{text-align:center;font-size:13pt;color:#5B6275;margin-bottom:14px}'
-        . '.b{' . ($land ? 'text-align:center;' : '') . 'line-height:1.55}.b p{margin:0 0 9px}table.sk{width:100%;border-collapse:collapse;margin:8px 0;font-size:10pt}table.sk th{background:#EEF3FF;color:' . $acc . ';text-align:left;padding:4px 6px}table.sk td{border-bottom:1px solid #E4E7EF;padding:4px 6px;text-align:left}'
+        . '.b{' . ($land && empty($s['body_html']) ? 'text-align:center;' : '') . 'line-height:' . $lh . '}.b p{margin:0 0 ' . $psp . 'pt}table.sk{width:100%;border-collapse:collapse;margin:8px 0;font-size:10pt}table.sk th{background:#EEF3FF;color:' . $acc . ';text-align:left;padding:4px 6px}table.sk td{border-bottom:1px solid #E4E7EF;padding:4px 6px;text-align:left}'
         . '.f{text-align:center;font-size:8.5pt;color:#8A90A2;margin-top:16px}';
-    return '<html><head><meta charset="utf-8"><style>' . $css . '</style></head><body><div class="frame">'
+    $showTitle = (int) ($s['show_title'] ?? 1) === 1;
+    $bodyHtml = trim((string) ($s['body_html'] ?? '')) !== '' ? rt_fill((string) $s['body_html'], $vals, $blocks) : de_fill((string) $s['body'], $values, $blocks, true);
+    return '<html><head><meta charset="utf-8"><style>' . $css . '</style></head><body>' . $hf . $boxes . '<div class="frame">'
         . ($logo ? '<div style="text-align:center"><img src="' . $logo . '" style="height:' . ($land ? '60' : '54') . 'px"></div>' : '')
-        . '<div class="t">' . de_fill((string) $s['title'], $values) . '</div>' . (trim((string) $s['subtitle']) !== '' ? '<div class="st">' . de_fill((string) $s['subtitle'], $values) . '</div>' : '')
-        . '<div class="b">' . de_fill((string) $s['body'], $values, $blocks, true) . '</div>'
+        . ($showTitle ? '<div class="t">' . de_fill((string) $s['title'], $values) . '</div>' . (trim((string) $s['subtitle']) !== '' ? '<div class="st">' . de_fill((string) $s['subtitle'], $values) . '</div>' : '') : '')
+        . '<div class="b">' . $bodyHtml . '</div>'
         . ($sig ? '<table style="width:100%;margin-top:28px"><tr>' . $sig . '</tr></table>' : '')
-        . '<div class="f">' . de_fill((string) $s['footer'], $values) . '</div></div></body></html>';
+        . (trim((string) $s['footer']) !== '' ? '<div class="f">' . de_fill((string) $s['footer'], $values) . '</div>' : '') . '</div>' . $pvFoot . '</body></html>';
 }
 
 /** Inner frame height in mm, so the border always closes around the page (page height minus margins and border / padding allowance). */
@@ -267,7 +294,16 @@ function de_frame_height(array $s): int
 {
     $dims = ['A4' => [210, 297], 'A5' => [148, 210], 'Letter' => [216, 279]][$s['page'] ?? 'A4'] ?? [210, 297];
     $h = ($s['orientation'] ?? 'P') === 'L' ? $dims[0] : $dims[1];
-    return max(80, $h - 20 - 22);
+    $m = de_margins($s); // CHANGED: follows the page margins and the page header / footer
+    $extra = (trim(strip_tags((string) ($s['header_html'] ?? ''))) !== '' ? 12 : 0) + (trim(strip_tags((string) ($s['pfooter_html'] ?? ''))) !== '' ? 12 : 0);
+    return max(60, (int) ($h - $m[0] - $m[2] - 22 - $extra));
+}
+
+/** NEW: page margins in mm [top, right, bottom, left] (default 10). */
+function de_margins(array $s): array
+{
+    $m = (array) ($s['margins'] ?? []);
+    return array_map(function ($i) use ($m) { return max(0, min(60, (float) ($m[$i] ?? 10))); }, [0, 1, 2, 3]);
 }
 
 /** Sample values / blocks for previews. */
@@ -304,7 +340,10 @@ function de_pdf(array $settings, string $html, string $filename, bool $download 
     @set_time_limit(120);
     @ini_set('pcre.backtrack_limit', '20000000');
     $fmt = (DE_PAGES[$settings['page'] ?? 'A4'] ?? 'A4') . (($settings['orientation'] ?? 'P') === 'L' ? '-L' : '');
-    $m = new \Mpdf\Mpdf(['format' => $fmt, 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10, 'default_font' => $settings['font'] ?? 'dejavuserif', 'tempDir' => sys_get_temp_dir() . '/mpdf']);
+    $mg = de_margins($settings); // CHANGED: margins, header and footer from the template
+    $hasH = trim(strip_tags((string) ($settings['header_html'] ?? ''))) !== ''; $hasF = trim(strip_tags((string) ($settings['pfooter_html'] ?? ''))) !== '';
+    $m = new \Mpdf\Mpdf(['format' => $fmt, 'margin_left' => $mg[3], 'margin_right' => $mg[1], 'margin_top' => $mg[0] + ($hasH ? 12 : 0), 'margin_bottom' => $mg[2] + ($hasF ? 12 : 0),
+        'margin_header' => max(3, $mg[0] - 2), 'margin_footer' => max(3, $mg[2] - 2), 'default_font' => isset(DE_FONTS[$settings['font'] ?? '']) ? $settings['font'] : 'dejavuserif', 'tempDir' => sys_get_temp_dir() . '/mpdf']);
     $m->SetTitle($filename);
     $m->WriteHTML($html);
     while (ob_get_level()) { ob_end_clean(); }

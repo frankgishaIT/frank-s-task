@@ -69,13 +69,13 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h2>Digital Payments</h2>
-        <div class="text-muted small">MTN MoMo payments taken through XentriPay: new sales and credit payments.</div>
+        <div class="text-muted small">MTN MoMo payments taken through Pawapay: new sales and credit payments.</div>
     </div>
     <a href="index.php" class="rm-btn rm-btn-light">Back to Sales</a>
 </div>
 
 <?php if (!xentripay_configured()) { ?>
-<div class="alert alert-warning">Digital Payment is <strong>not set up yet</strong> on this server (config/xentripay.php is missing or has no address or key). The option is hidden from cashiers until it is.</div>
+<div class="alert alert-warning">Digital Payment is <strong>not set up yet</strong> on this server (config/pawapay.php is missing or has no address or token). The option is hidden from cashiers until it is.</div>
 <?php } ?>
 
 <div class="row g-3 mb-4">

@@ -17,7 +17,7 @@
  *   4. Money that was really received is never lost: a payment that cannot be applied is kept, flagged "needs attention",
  *      and listed in modules/sales/digital_payments.php.
  */
-require_once __DIR__ . '/xentripay.php';
+require_once __DIR__ . '/pawapay.php';
 
 const DP_DUPLICATE_WINDOW_SECONDS = 120;  // the same request again within this time is the same request
 const DP_POLL_GAP_SECONDS = 2;            // never ask XentriPay about the same payment more often than this
@@ -230,18 +230,17 @@ function dp_start(mysqli $conn, array $in, int $userId): array
             return ['ok' => false, 'message' => 'Too many requests in a minute. Please wait a moment and try again.'];
         }
 
+        // PawaPay: the payment id is a UUID we create and SAVE FIRST (in gateway_refid),
+        // so even if the answer is lost we can still ask PawaPay about it.
+        $depositId = pawapay_uuid4();
         $reference = dp_new_reference($purpose);
-        $ins = mysqli_prepare($conn, "INSERT INTO digital_payments (reference, purpose, sale_id, customer_id, amount, msisdn, network, status, recorded_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'initiated', ?)");
-        mysqli_stmt_bind_param($ins, 'ssiidssi', $reference, $purpose, $saleId, $customerId, $amount, $phone['msisdn'], $phone['network'], $userId);
+        $ins = mysqli_prepare($conn, "INSERT INTO digital_payments (reference, purpose, sale_id, customer_id, amount, msisdn, network, status, recorded_by, gateway_refid)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'initiated', ?, ?)");
+        mysqli_stmt_bind_param($ins, 'ssiidssis', $reference, $purpose, $saleId, $customerId, $amount, $phone['msisdn'], $phone['network'], $userId, $depositId);
         mysqli_stmt_execute($ins);
         $id = (int) mysqli_insert_id($conn);
 
-        $email = filter_var($customerEmail, FILTER_VALIDATE_EMAIL) ? $customerEmail : (string) xentripay_settings()['fallback_email'];
-        $result = xentripay_initiate([
-            'email' => $email, 'cname' => mb_substr($customerName, 0, 60), 'cnumber' => $phone['local'], 'msisdn' => $phone['msisdn'],
-            'amount' => $amount, 'customerRef' => $reference, 'details' => mb_substr($detail, 0, 120),
-        ]);
+        $result = pawapay_initiate($depositId, $amount, $phone['msisdn'], $phone['provider'], $reference);
 
         if (!$result['ok']) {
             $reason = mb_substr((string) ($result['message'] ?? 'The request could not be sent.'), 0, 290);
@@ -284,7 +283,7 @@ function dp_refresh(mysqli $conn, int $id, bool $force = false): ?array
                 mysqli_stmt_bind_param($touch, 'i', $id);
                 mysqli_stmt_execute($touch);
 
-                $answer = xentripay_status((string) $row['gateway_refid']);
+                $answer = pawapay_status((string) $row['gateway_refid'], (int) $row['age_seconds']);
                 if ($answer['ok'] && $answer['status'] === 'SUCCESS') {
                     $late = in_array($row['status'], ['cancelled', 'expired'], true);
                     $note = $late ? 'The customer approved after the cashier stopped waiting. The money WAS received.' : null;
@@ -456,15 +455,16 @@ function dp_reconcile(mysqli $conn): array
  * XentriPay may call our callback address when a payment changes. The call is only a SIGNAL: nothing in it is trusted.
  * We look the payment up by its reference and ask XentriPay for the real status ourselves.
  */
+
 function dp_handle_callback(mysqli $conn, array $payload): bool
 {
-    $ref = (string) ($payload['customerRef'] ?? $payload['reference'] ?? ($payload['data']['customerRef'] ?? ''));
-    $refid = (string) ($payload['refid'] ?? ($payload['data']['refid'] ?? ''));
-    if ($ref === '' && $refid === '') {
+    // PawaPay's callback carries the depositId. It is only a SIGNAL: we ask PawaPay for the real status ourselves.
+    $depositId = (string) ($payload['depositId'] ?? '');
+    if (!preg_match('/^[0-9a-f-]{36}$/i', $depositId)) {
         return false;
     }
-    $st = mysqli_prepare($conn, 'SELECT id FROM digital_payments WHERE (reference = ? AND ? <> \'\') OR (gateway_refid = ? AND ? <> \'\') LIMIT 1');
-    mysqli_stmt_bind_param($st, 'ssss', $ref, $ref, $refid, $refid);
+    $st = mysqli_prepare($conn, 'SELECT id FROM digital_payments WHERE gateway_refid = ? LIMIT 1');
+    mysqli_stmt_bind_param($st, 's', $depositId);
     mysqli_stmt_execute($st);
     $found = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
     if (!$found) {

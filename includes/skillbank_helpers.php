@@ -166,12 +166,21 @@ function sb_person_name(mysqli $conn, string $ptype, int $pid): string
     catch (Throwable $e) { return 'Candidate #' . $pid; }
 }
 
+/** NEW: is this user the business owner (Roles & Permissions → Business owner)? The owner is not bound by "nobody acts on their own record". */
+function sb_is_owner(mysqli $conn, int $userId): bool
+{
+    static $c = [];
+    if (!isset($c[$userId])) { require_once __DIR__ . '/owner_helpers.php'; try { $c[$userId] = is_owner($conn, $userId); } catch (Throwable $e) { $c[$userId] = false; } }
+    return $c[$userId];
+}
+
 /**
  * May $actor approve (verify) this person-skill? Returns [bool, reason].
  * Needs skillbank.verify, never one's own skill, and the category's rule (any / supervisor / listed verifiers).
  */
 function sb_can_verify(mysqli $conn, int $actor, array $ps): array
 {
+    if (sb_is_owner($conn, $actor)) { return [true, '']; } // NEW: the business owner (Roles & Permissions → Business owner) verifies any skill, his own included
     if ($ps['person_type'] === 'employee' && (int) $ps['person_id'] === $actor) { return [false, 'Nobody may verify their own skills.']; }
     if (!access_can('skillbank.verify', $conn)) { return [false, 'You do not have the "Verify skills" permission.']; }
     $me = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, role, department_id FROM users WHERE id = ' . $actor)) ?: [];
@@ -194,6 +203,7 @@ function sb_can_verify(mysqli $conn, int $actor, array $ps): array
 /** May $actor record an assessment? (skillbank.assess, never for oneself) */
 function sb_can_assess(mysqli $conn, int $actor, array $ps): array
 {
+    if (sb_is_owner($conn, $actor)) { return [true, '']; } // NEW: business owner
     if ($ps['person_type'] === 'employee' && (int) $ps['person_id'] === $actor) { return [false, 'Nobody may assess their own skills.']; }
     if (!access_can('skillbank.assess', $conn) && !access_can('skillbank.verify', $conn)) { return [false, 'You do not have the "Assess skills" permission.']; }
     return [true, ''];
@@ -246,7 +256,7 @@ function sb_start_assessment(mysqli $conn, array $ps, int $actor, ?int $assessor
     if (!in_array($ps['status'], ['Declared', 'Not Verified', 'Needs Reassessment', 'Expired', 'Partially Verified'], true)) {
         return [false, 'This skill is ' . $ps['status'] . '; an assessment cannot be opened now.'];
     }
-    if ($assessor && $ps['person_type'] === 'employee' && $assessor === (int) $ps['person_id']) { return [false, 'The employee cannot assess their own skill.']; }
+    if ($assessor && $ps['person_type'] === 'employee' && $assessor === (int) $ps['person_id'] && !sb_is_owner($conn, $assessor)) { return [false, 'The employee cannot assess their own skill.']; }
     sb_set_status($conn, $ps, 'Under Assessment', $actor, 'Assessment opened' . ($assessor ? ' · assessor: ' . sb_person_name($conn, 'employee', $assessor) : '') . ($note !== '' ? ' — ' . $note : ''),
         ['assessor_id' => $assessor ?: null]);
     if ($assessor && function_exists('notifyUser')) {

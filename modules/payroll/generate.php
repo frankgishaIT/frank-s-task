@@ -63,7 +63,7 @@ function calculate_payroll_preview($conn, $userId, $period) {
     $overtimePay = round(($overtimeMinutes / 60) * $hourlyRate, 2);
 
     // Average performance score from tasks approved within the month.
-    $taskStatement = mysqli_prepare($conn, "SELECT AVG(performance_score) AS avg_score
+    $taskStatement = mysqli_prepare($conn, "SELECT AVG(performance_score) AS avg_score, COUNT(*) AS n
         FROM tasks
         WHERE assigned_to = ? AND status = 'Approved' AND performance_score IS NOT NULL
             AND DATE_FORMAT(COALESCE(reviewed_at, submitted_at), '%Y-%m') = ?");
@@ -71,6 +71,16 @@ function calculate_payroll_preview($conn, $userId, $period) {
     mysqli_stmt_execute($taskStatement);
     $taskResult = mysqli_fetch_assoc(mysqli_stmt_get_result($taskStatement));
     $avgScore = $taskResult['avg_score'] !== null ? round((float) $taskResult['avg_score'], 2) : null;
+    // NEW (accountability policy, Tasks → Missed deadlines → settings): when the company policy is switched on, each UNJUSTIFIED
+    // missed deadline of the month counts as a task score of 0 in this average. Justified delays never count.
+    $unjust = 0;
+    try {
+        require_once __DIR__ . '/../../includes/task_overdue.php';
+        if (to_setting($conn, 'payroll_policy', '0') === '1') {
+            $unjust = (int) (mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM task_overdue WHERE user_id = " . (int) $userId . " AND decision = 'Unjustified' AND SUBSTR(due_date, 1, 7) = '" . mysqli_real_escape_string($conn, $period) . "'"))[0] ?? 0);
+            if ($unjust) { $n = (int) $taskResult['n']; $avgScore = round((($avgScore ?? 0) * $n) / ($n + $unjust), 2); }
+        }
+    } catch (Throwable $e) { error_log('payroll missed deadlines: ' . $e->getMessage()); }
     $performanceBonus = $avgScore !== null ? round(($avgScore / 100) * ($basicSalary * PERFORMANCE_BONUS_RATE), 2) : 0.00;
 
     // Sales commission: a percentage of this employee's finalized sales in the month
@@ -94,6 +104,7 @@ function calculate_payroll_preview($conn, $userId, $period) {
         'attendance_deduction' => $attendanceDeduction,
         'overtime_pay' => $overtimePay,
         'avg_performance_score' => $avgScore,
+        'unjustified_missed' => $unjust,
         'performance_bonus' => $performanceBonus,
         'total_sales' => $totalSales,
         'sales_commission' => $salesCommission,
@@ -295,7 +306,7 @@ $modal_subtitle = 'Basic salary, attendance, and task performance are calculated
                     <div class="col-6"><span class="text-muted">Paid Days (present, late or leave; confirmed):</span> <strong><?= $preview['present_days']; ?></strong></div>
                     <div class="col-6"><span class="text-muted">Absent Days:</span> <strong><?= $preview['absent_days']; ?></strong></div>
                     <div class="col-6"><span class="text-muted">Overtime:</span> <strong><?= round($preview['overtime_minutes'] / 60, 1); ?> hrs</strong></div>
-                    <div class="col-6"><span class="text-muted">Avg Task Score:</span> <strong><?= $preview['avg_performance_score'] !== null ? $preview['avg_performance_score'] . '/100' : 'No reviewed tasks'; ?></strong></div>
+                    <div class="col-6"><span class="text-muted">Avg Task Score:</span> <strong><?= $preview['avg_performance_score'] !== null ? $preview['avg_performance_score'] . '/100' : 'No reviewed tasks'; ?></strong><?= !empty($preview['unjustified_missed']) ? ' <span class="small text-danger">incl. ' . (int) $preview['unjustified_missed'] . ' unjustified missed deadline(s) as 0</span>' : ''; ?></div>
                     <div class="col-6"><span class="text-muted">Total Sales Recorded:</span> <strong>RWF <?= number_format($preview['total_sales'], 2); ?></strong></div>
                     <div class="col-6"><span class="text-muted">Attendance Deduction:</span> <strong class="text-danger">- RWF <?= number_format($preview['attendance_deduction'], 2); ?></strong></div>
                     <div class="col-6"><span class="text-muted">Overtime Pay:</span> <strong class="text-success">+ RWF <?= number_format($preview['overtime_pay'], 2); ?></strong></div>

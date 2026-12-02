@@ -163,6 +163,8 @@ try { if (is_file(__DIR__ . '/../../includes/dl_workflow.php')) { require_once _
 try { if (is_file(__DIR__ . '/../../includes/recon_helpers.php')) { require_once __DIR__ . '/../../includes/recon_helpers.php'; fr_daily_check($conn); } } catch (Throwable $e) { error_log('fr_daily_check: ' . $e->getMessage()); }
 // NEW (RM SkillBank): weekly / monthly performance reports are generated after each week and month, and employees notified (at most every 6 hours).
 try { if (is_file(__DIR__ . '/../../includes/sb_perf.php')) { require_once __DIR__ . '/../../includes/sb_perf.php'; sbp_auto($conn); if (is_file(__DIR__ . '/../../includes/sb_certs.php')) { require_once __DIR__ . '/../../includes/sb_certs.php'; sbc_auto($conn); } } } catch (Throwable $e) { error_log('sbp_auto: ' . $e->getMessage()); }
+// NEW (accountability): overdue tasks are detected and notified even when nobody opens Tasks (throttled to every 30 minutes)
+try { require_once __DIR__ . '/../../includes/task_overdue.php'; to_sweep($conn); } catch (Throwable $e) { error_log('to_sweep: ' . $e->getMessage()); }
 // NEW (Business Insights): cross-module recommendations recomputed at most every 6 hours; one digest to Admins / Managers for new high-priority ones.
 $riCard = null;
 try { if (is_file(__DIR__ . '/../../includes/rm_insights.php')) { require_once __DIR__ . '/../../includes/rm_insights.php'; ri_auto($conn);

@@ -13,10 +13,15 @@ $task = mysqli_fetch_assoc(mysqli_stmt_get_result($statement));
 if (!$task) { header('Location: index.php?success=Task not found.'); exit; }
 
 $canAct = $task['status'] === 'Completed';
+// NEW: nobody approves (or scores) their own task, except the business owner (Roles & Permissions → Business owner).
+require_once '../../includes/owner_helpers.php';
+$selfReview = (int) $task['assigned_to'] === (int) current_user_id();
+if ($selfReview && !is_owner($conn)) { header('Location: view.php?id=' . (int) $id . '&error=' . urlencode('Your own task is reviewed by another Manager or an Admin.')); exit; }
 
 if ($canAct && isset($_POST['decision'])) {
     $decision = $_POST['decision'];
     $note = trim($_POST['review_note'] ?? '');
+    if ($selfReview) { $note = trim($note . ' [' . OWNER_NOTE . ']'); } // NEW: the owner's own task, marked in the record
     $score = filter_input(INPUT_POST, 'performance_score', FILTER_VALIDATE_INT);
     $reviewerId = current_user_id();
 

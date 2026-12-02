@@ -13,7 +13,14 @@ $role = current_user_role();
 $userId = current_user_id();
 
 require_once __DIR__ . '/../../includes/branch_helpers.php'; // NEW (Multi-branch): lists follow the branch selected in the top bar
-$whereClause = ' WHERE ' . br_scope_sql($conn, 'tasks.branch_id') . ($role === 'Employee' ? ' AND tasks.assigned_to = ' . (int) $userId : '');
+// CHANGED: Admins and Managers follow the same workflow for the tasks assigned to them ("My tasks").
+$mine = $role === 'Employee' || !empty($_GET['mine']);
+$whereClause = ' WHERE ' . br_scope_sql($conn, 'tasks.branch_id') . ($mine ? ' AND tasks.assigned_to = ' . (int) $userId : '');
+// NEW (accountability): overdue tasks are detected, recorded and notified; owner exception for self-review
+require_once __DIR__ . '/../../includes/task_overdue.php'; require_once __DIR__ . '/../../includes/owner_helpers.php';
+try { to_sweep($conn); } catch (Throwable $e) { error_log('to_sweep: ' . $e->getMessage()); }
+$isOwner = is_owner($conn);
+$myOpen = (int) (mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM tasks WHERE assigned_to = " . (int) $userId . " AND status IN ('Pending', 'Accepted', 'In Progress', 'Rejected')"))[0] ?? 0);
 
 $currentPage = get_current_page();
 $totalRows = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT COUNT(*) AS c FROM tasks' . $whereClause))['c'];
@@ -27,6 +34,8 @@ $sql = "SELECT tasks.*, projects.project_name, users.names AS assignee_name
         ORDER BY CASE WHEN tasks.status IN ('Approved', 'Rejected') THEN 1 ELSE 0 END, tasks.due_date ASC, tasks.created_at DESC
         LIMIT " . PER_PAGE . " OFFSET " . $offset;
 $tasks = mysqli_query($conn, $sql);
+$odState = []; // NEW: missed-deadline state per task shown (explained / justified / unjustified)
+foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT task_id, explained_at, decision FROM task_overdue ORDER BY id'), MYSQLI_ASSOC) as $o) { $odState[(int) $o['task_id']] = $o['decision'] ?: ($o['explained_at'] ? 'Explained' : 'Awaiting explanation'); }
 
 function task_status_badge($status) {
     $map = [
@@ -45,14 +54,16 @@ function task_status_badge($status) {
 <?php if (isset($_GET['error'])) { ?><div class="alert alert-danger alert-dismissible fade show" role="alert"><?= htmlspecialchars($_GET['error'], ENT_QUOTES, 'UTF-8'); ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php } ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><?= $role === 'Employee' ? 'My Tasks' : 'Tasks Management'; ?></h2>
+    <h2><?= $mine ? 'My Tasks' : 'Tasks Management'; ?></h2>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="overdue.php" class="btn btn-outline-danger btn-sm">Missed deadlines</a><!-- NEW: overdue accountability -->
     <?php if (in_array($role, ['Admin', 'Manager'], true)) { ?>
+        <a href="index.php<?= $mine ? '' : '?mine=1'; ?>" class="btn btn-outline-secondary btn-sm"><?= $mine ? 'All tasks' : 'My tasks (' . $myOpen . ' open)'; ?></a><!-- NEW: Admins / Managers' own tasks -->
     <!-- NEW: Reports, next to Add Task -->
-    <div class="d-flex gap-2">
         <a href="reports.php" class="btn btn-outline-primary">Reports</a>
         <a href="create.php" class="btn btn-primary">+ Add Task</a>
-    </div>
     <?php } ?>
+    </div>
 </div>
 
 <div class="card border-0 shadow-sm">
@@ -80,13 +91,14 @@ function task_status_badge($status) {
                     <td class="text-nowrap">
                         <span class="<?= $overdue ? 'text-danger fw-semibold' : ''; ?>"><?= $task['due_date'] ? date('d M Y', strtotime($task['due_date'])) : '—'; ?></span>
                         <?php if ($overdue) { ?><span class="badge bg-danger ms-1">Overdue</span><?php } ?>
+                        <?php if (isset($odState[(int) $task['id']])) { $os = $odState[(int) $task['id']]; ?><div class="small <?= $os === 'Justified' ? 'text-success' : ($os === 'Unjustified' ? 'text-danger' : 'text-muted'); ?>">Missed deadline: <?= htmlspecialchars($os, ENT_QUOTES, 'UTF-8'); ?></div><?php } ?>
                     </td>
                     <td><?= task_status_badge($task['status']); ?></td>
                     <td><?= $task['performance_score'] !== null ? (int) $task['performance_score'] . '/100' : '—'; ?></td>
                     <td class="text-nowrap">
                         <a href="view.php?id=<?= (int) $task['id']; ?>" class="btn btn-info btn-sm">View</a>
 
-                        <?php if ($role === 'Employee' && (int) $task['assigned_to'] === (int) $userId) { ?>
+                        <?php if ((int) $task['assigned_to'] === (int) $userId) { // CHANGED: the assignee's workflow, whatever their role ?>
                             <?php if ($task['status'] === 'Pending') { ?>
                                 <!-- CHANGED: Accept is a POST button (accept.php no longer accepts a plain link). -->
                                 <form method="POST" action="accept.php" class="d-inline">
@@ -105,7 +117,7 @@ function task_status_badge($status) {
                         <?php } ?>
 
                         <?php if (in_array($role, ['Admin', 'Manager'], true)) { ?>
-                            <?php if ($task['status'] === 'Completed') { ?>
+                            <?php if ($task['status'] === 'Completed' && ((int) $task['assigned_to'] !== (int) $userId || $isOwner)) { // CHANGED: own work is reviewed by someone else (business owner excepted) ?>
                                 <a href="review.php?id=<?= (int) $task['id']; ?>" class="btn btn-success btn-sm">Review</a>
                             <?php } ?>
                             <a href="edit.php?id=<?= (int) $task['id']; ?>" class="btn btn-primary btn-sm">Edit</a>

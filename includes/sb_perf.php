@@ -109,19 +109,30 @@ function sbp_facts(mysqli $conn, int $uid, string $from, string $to): array
     $att['leave_days'] = count($leaveDays);
     $f['attendance'] = $att;
     // Tasks: due in the period (or created in it without a due date)
-    $t = ['due' => 0, 'done' => 0, 'on_time' => 0, 'overdue_open' => 0, 'rejected' => 0, 'scores' => [], 'high' => 0];
+    $t = ['due' => 0, 'done' => 0, 'on_time' => 0, 'overdue_open' => 0, 'rejected' => 0, 'scores' => [], 'high' => 0, 'excused' => 0, 'unjustified' => 0];
+    // CHANGED (overdue accountability): a delay the supervisor classified as justified never counts against the employee;
+    // an unjustified missed deadline counts even after the task was reassigned to someone else.
+    $odec = []; $counted = []; try { require_once __DIR__ . '/task_overdue.php'; $odec = to_decisions($conn, $uid); } catch (Throwable $e) { }
     try {
         $today = date('Y-m-d');
         foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, status, due_date, submitted_at, performance_score, priority, created_at FROM tasks WHERE assigned_to = $uid
             AND ((due_date BETWEEN $a AND $b) OR (due_date IS NULL AND created_at BETWEEN $at AND $bt))"), MYSQLI_ASSOC) as $r) {
             $done = in_array($r['status'], ['Approved', 'Completed'], true);
             if (!$done && $r['due_date'] && $r['due_date'] >= $today) { continue; } // not due yet (running period): never counted against the employee
-            $t['due']++;
+            $dec = $odec[(int) $r['id']] ?? null;
+            if ($dec === 'Justified' && !$done) { $t['excused']++; continue; } // justified delay, still open: not counted
+            $t['due']++; $counted[(int) $r['id']] = substr((string) $r['due_date'], 0, 10);
             if ($r['priority'] === 'High') { $t['high']++; }
-            if ($done) { $t['done']++; if (!$r['due_date'] || ($r['submitted_at'] && substr($r['submitted_at'], 0, 10) <= $r['due_date'])) { $t['on_time']++; } }
+            if ($done) { $t['done']++; if (!$r['due_date'] || ($r['submitted_at'] && substr($r['submitted_at'], 0, 10) <= $r['due_date']) || $dec === 'Justified') { $t['on_time']++; if ($dec === 'Justified') { $t['excused']++; } } }
             elseif ($r['status'] === 'Rejected') { $t['rejected']++; }
             elseif ($r['due_date'] && $r['due_date'] < $today) { $t['overdue_open']++; }
             if ($r['status'] === 'Approved' && $r['performance_score'] !== null) { $t['scores'][] = (float) $r['performance_score']; }
+        }
+        // Unjustified missed deadlines (by the missed date) stay on the record, also when the task was later given a new
+        // deadline or reassigned to someone else; a deadline already counted above as missed is not counted twice.
+        foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT task_id, due_date FROM task_overdue WHERE user_id = $uid AND decision = 'Unjustified' AND due_date BETWEEN $a AND $b"), MYSQLI_ASSOC) as $x) {
+            $t['unjustified']++;
+            if (($counted[(int) $x['task_id']] ?? null) !== substr((string) $x['due_date'], 0, 10)) { $t['due']++; $t['overdue_open']++; }
         }
     } catch (Throwable $e) { }
     $f['tasks'] = $t;
@@ -184,7 +195,7 @@ function sbp_score(array $f, array $profile, string $type, array $excluded = [])
         $completion = $t['done'] / $t['due']; $ontime = $t['done'] ? $t['on_time'] / $t['done'] : 0;
         $quality = $t['scores'] ? array_sum($t['scores']) / count($t['scores']) / 100 : null;
         $s = $quality === null ? 100 * (0.55 * $completion + 0.45 * $ontime) : 100 * (0.4 * $completion + 0.3 * $ontime + 0.3 * $quality);
-        $d['tasks'] = [round($s, 1), $t['done'] . ' of ' . $t['due'] . ' completed, ' . $t['on_time'] . ' on time' . ($t['overdue_open'] ? ', ' . $t['overdue_open'] . ' overdue' : '') . ($t['rejected'] ? ', ' . $t['rejected'] . ' rejected' : '') . ($quality !== null ? ', average review ' . round($quality * 100) : '')];
+        $d['tasks'] = [round($s, 1), $t['done'] . ' of ' . $t['due'] . ' completed, ' . $t['on_time'] . ' on time' . ($t['overdue_open'] ? ', ' . $t['overdue_open'] . ' overdue' : '') . ($t['rejected'] ? ', ' . $t['rejected'] . ' rejected' : '') . (!empty($t['unjustified']) ? ', ' . $t['unjustified'] . ' unjustified missed deadline(s)' : '') . (!empty($t['excused']) ? ', ' . $t['excused'] . ' justified delay(s) not counted' : '') . ($quality !== null ? ', average review ' . round($quality * 100) : '')];
     } else { $d['tasks'] = [null, 'no task due in the period']; }
     $k = $f['kpi'];
     $d['kpi'] = $k['score'] !== null ? [min(100, (float) $k['score']), $k['met'] . ' of ' . $k['measured'] . ' measured KPI(s) at target, weighted achievement ' . $k['score'] . '%'] : [null, $k['items'] ? 'KPIs without results yet' : 'no KPI assigned'];

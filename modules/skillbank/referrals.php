@@ -71,7 +71,7 @@ $money = function ($v) { return 'RWF ' . number_format((float) $v, 0); };
     <select name="st" class="form-select form-select-sm" style="max-width:240px"><option value="">All cases</option><option value="open"<?= $fs === 'open' ? ' selected' : ''; ?>>Awaiting review / investigation</option>
         <?php foreach (SBM_REFERRAL_OUTCOMES as $o) { ?><option<?= $fs === $o ? ' selected' : ''; ?>><?= sb_e($o); ?></option><?php } ?></select>
     <button class="btn btn-outline-primary btn-sm">Show</button>
-    <?php if ($rev) { ?><a class="btn btn-outline-primary btn-sm" target="_blank" href="?<?= sb_e(http_build_query(array_merge($_GET, ['export' => 'pdf']))); ?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a><?php } ?>
+    <?php if ($rev) { ?><a class="btn btn-outline-primary btn-sm" target="_blank" href="?<?= sb_e(http_build_query(array_merge($_GET, ['export' => 'pdf']))); ?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a><a class="btn btn-outline-primary btn-sm" href="?<?= sb_e(http_build_query(array_merge($_GET, ['export' => 'pdf', 'format' => 'xlsx']))); ?>"><i class="bi bi-file-earmark-excel"></i> Excel</a><?php } ?>
     <button class="btn btn-primary btn-sm ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#recNew">+ Record an external referral</button></form>
 
 <div id="recNew" class="collapse<?= $pre ? ' show' : ''; ?>"><div class="sb-card"><h6>Record an external referral</h6>
@@ -102,7 +102,7 @@ $money = function ($v) { return 'RWF ' . number_format((float) $v, 0); };
 
 <div class="sb-card"><h6><?= $rev ? 'Cases' : 'My recorded referrals'; ?></h6>
 <?php if (!$rows) { ?><div class="sb-muted text-center py-3">No case in this period.</div><?php } else { ?>
-<div class="table-responsive"><table class="table sb-tbl mb-0"><tr><?= tk_th('Date', 'date'); ?><th>Service</th><th>Source</th><th>Recorded by</th><th>Reason given</th><?= tk_th('Value', 'revenue', 'text-end'); ?><?= tk_th('Status', 'status'); ?></tr>
+<div class="table-responsive"><table class="table sb-tbl mb-0"<?= $rev ? ' data-no-export' : ''; ?>><tr><?= tk_th('Date', 'date'); ?><th>Service</th><th>Source</th><th>Recorded by</th><th>Reason given</th><?= tk_th('Value', 'revenue', 'text-end'); ?><?= tk_th('Status', 'status'); ?></tr>
 <?php foreach ($rows as $r) { ?><tr><td class="small text-nowrap"><a href="referral.php?id=<?= (int) $r['id']; ?>"><?= date('d M Y', strtotime($r['created_at'])); ?></a></td><td><?= sb_e($r['product_name'] ?: $r['service_text']); ?></td>
     <td class="small"><?= sb_e(['delegation' => 'Delegation to Tasker', 'unavailable' => 'Unavailable request', 'manual' => 'External referral'][$r['kind']] ?? $r['kind']); ?></td><td class="small"><?= sb_e($r['recorder']); ?></td>
     <td class="small"><?= sb_e($r['category']); ?></td><td class="text-end small"><?= $r['revenue'] !== null ? $money($r['revenue']) : '—'; ?></td>

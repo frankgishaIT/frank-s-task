@@ -12,7 +12,7 @@ function report_screen_figures(array $pairs, string $extraClass = ''): void
     if (!$pairs) {
         return;
     }
-    echo '<div class="row g-2 mb-3 ' . report_e($extraClass) . '">';
+    echo '<div class="row g-2 mb-3 ek-figs ' . report_e($extraClass) . '">'; // ek-figs: included in the summary image
     foreach ($pairs as $s) {
         echo '<div class="col-6 col-md-3"><div class="p-2 rounded" style="background:#F2F5F9;">'
             . '<div class="small text-muted">' . report_e($s[0]) . '</div><div class="fw-bold">' . report_e($s[1]) . '</div></div></div>';
@@ -38,9 +38,10 @@ function report_screen_result(array $report, string $pdfUrl, string $query): voi
                     <div class="small text-muted"><strong><?= report_e($f[0]); ?>:</strong> <?= report_e($f[1]); ?></div>
                 <?php } ?>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
                 <a class="rm-btn rm-btn-outline-primary rm-btn-sm" target="_blank" href="<?= report_e($pdfUrl . '?' . $query); ?>"><i class="bi bi-printer me-1"></i>View / Print PDF</a>
                 <a class="rm-btn rm-btn-primary rm-btn-sm" href="<?= report_e($pdfUrl . '?' . $query . '&download=1'); ?>"><i class="bi bi-download me-1"></i>Download PDF</a>
+                <a class="rm-btn rm-btn-outline-primary rm-btn-sm" href="<?= report_e($pdfUrl . '?' . $query . '&format=xlsx'); ?>" title="Same rows, figures and totals as an Excel workbook"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a><?php // NEW: Excel export ?>
             </div>
         </div>
 
@@ -54,7 +55,7 @@ function report_screen_result(array $report, string $pdfUrl, string $query): voi
         } ?>
 
         <div class="table-responsive">
-            <table class="table table-bordered align-middle" style="font-size:13px;">
+            <table class="table table-bordered align-middle" style="font-size:13px;" data-no-export><?php // the Excel button above exports this table in full ?>
                 <thead><tr>
                     <?php foreach ($cols as $c) { ?><th class="<?= $right($c); ?>"><?= report_e($c['label']); ?></th><?php } ?>
                 </tr></thead>

@@ -97,6 +97,12 @@ function report_generated_by(): array
 /** Builds the full PDF for a report array and returns the Mpdf object. */
 function report_render_pdf(array $report): Mpdf
 {
+    // NEW (Excel export): the same report, same filters and same rows, as a real Excel file when the link asks for
+    // format=xlsx — every report endpoint built on this renderer (and rk_pdf) gets Excel without a second query.
+    if (($_GET['format'] ?? '') === 'xlsx') {
+        require_once __DIR__ . '/xlsx_writer.php';
+        xw_send(xw_filename((string) ($report['title'] ?? 'report')), [xw_report_sheet($report)]);
+    }
     // NEW: big reports need more time and memory than a normal page.
     @set_time_limit(300);
     @ini_set('memory_limit', '512M');

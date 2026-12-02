@@ -14,6 +14,7 @@ date_default_timezone_set('Africa/Kigali');
 const RM_IDLE_LIMIT = 1800; // seconds (30 minutes)
 require_once __DIR__ . '/session_boot.php'; // CHANGED: the staff portal's own session cookie and settings, the same on every page
 rm_session_start();
+require_once __DIR__ . '/csv_xlsx.php'; // NEW: ?as=xlsx turns a page's CSV export into a real Excel file
 if (!headers_sent()) {
     header('Cache-Control: no-store, no-cache, must-revalidate, private');
     header('Pragma: no-cache');

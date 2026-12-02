@@ -105,6 +105,7 @@ $customers = mysqli_query($conn, "SELECT customers.*,
         <?php if ($canSendSms) { ?>
             <!-- CHANGED (Task 5): only Admins and Managers can edit customers -->
             <a href="edit.php?id=<?= (int) $customer['id']; ?>" class="rm-btn rm-btn-warning rm-btn-sm">Edit</a>
+            <?php if (in_array((string) ($_SESSION['user_role'] ?? ''), ['Admin', 'Manager'], true)) { ?><a href="../tasks/create.php?from=customer:<?= (int) $customer['id']; ?>" class="rm-btn rm-btn-secondary rm-btn-sm" title="Assign a follow-up task for this customer">Task</a><?php } ?>
         <?php } ?>
         <?php if ($canSendSms) { ?>
             <!-- NEW: this customer's Rewards section (history, points balance, record a reward) -->

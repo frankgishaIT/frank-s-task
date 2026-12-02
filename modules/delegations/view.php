@@ -263,7 +263,7 @@ dl_tabs($conn, 'list.php', $d['ref'] . ' · ' . $d['product_name'], dl_status_ba
     <?php if ($d['verified_at'] && is_file(__DIR__ . '/../../includes/dl_payments.php')) { require_once __DIR__ . '/../../includes/dl_payments.php'; dlp_ensure($conn); $pos = dl_pay_position($conn, dl_get($conn, $id)); ?>
     <div class="card mb-3"><div class="card-body py-2 small d-flex flex-wrap gap-3 align-items-center"><span class="fw-semibold">Tasker payment</span><?= dl_pay_badge($pos); ?>
         <span>Approved <?= $pos['approved'] !== null ? dl_money($pos['approved']) : '—'; ?></span><span>Paid <?= dl_money($pos['paid']); ?></span><span>Outstanding <b><?= dl_money($pos['outstanding']); ?></b></span>
-        <a href="pay.php?id=<?= $id; ?>" class="btn btn-outline-primary btn-sm py-0 ms-auto">Payments</a></div></div>
+        <a href="pay.php?id=<?= $id; ?>" class="btn btn-outline-primary btn-sm py-0 ms-auto">Payments</a><?php if (in_array((string) ($_SESSION['user_role'] ?? ''), ['Admin', 'Manager'], true)) { ?><a href="../tasks/create.php?from=delegation:<?= $id; ?>" class="btn btn-outline-success btn-sm py-0">Create task</a><?php } ?></div></div>
     <?php } ?>
     <?php if ($d['verified_at']) { ?>
     <div class="card mb-3"><div class="card-body py-2 small"><div class="fw-semibold mb-1">Verification</div>

@@ -34,6 +34,8 @@ $sql = "SELECT tasks.*, projects.project_name, users.names AS assignee_name
         ORDER BY CASE WHEN tasks.status IN ('Approved', 'Rejected') THEN 1 ELSE 0 END, tasks.due_date ASC, tasks.created_at DESC
         LIMIT " . PER_PAGE . " OFFSET " . $offset;
 $tasks = mysqli_query($conn, $sql);
+require_once __DIR__ . '/../../includes/task_links.php'; tl_ensure($conn); // NEW (Smart tasks): source and target of linked tasks
+$tlLinks = []; foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT * FROM task_links'), MYSQLI_ASSOC) as $l) { $tlLinks[(int) $l['task_id']] = $l; }
 $odState = []; // NEW: missed-deadline state per task shown (explained / justified / unjustified)
 foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT task_id, explained_at, decision FROM task_overdue ORDER BY id'), MYSQLI_ASSOC) as $o) { $odState[(int) $o['task_id']] = $o['decision'] ?: ($o['explained_at'] ? 'Explained' : 'Awaiting explanation'); }
 
@@ -57,6 +59,7 @@ function task_status_badge($status) {
     <h2><?= $mine ? 'My Tasks' : 'Tasks Management'; ?></h2>
     <div class="d-flex flex-wrap gap-2">
         <a href="overdue.php" class="btn btn-outline-danger btn-sm">Missed deadlines</a><!-- NEW: overdue accountability -->
+        <?php if (in_array($role, ['Admin', 'Manager'], true)) { ?><a href="followups.php" class="btn btn-outline-primary btn-sm">Customer follow-ups</a><?php } ?><!-- NEW: Smart tasks -->
     <?php if (in_array($role, ['Admin', 'Manager'], true)) { ?>
         <a href="index.php<?= $mine ? '' : '?mine=1'; ?>" class="btn btn-outline-secondary btn-sm"><?= $mine ? 'All tasks' : 'My tasks (' . $myOpen . ' open)'; ?></a><!-- NEW: Admins / Managers' own tasks -->
     <!-- NEW: Reports, next to Add Task -->
@@ -84,7 +87,7 @@ function task_status_badge($status) {
                     $overdue = $isOpen && $task['due_date'] && strtotime($task['due_date']) < strtotime('today');
                 ?>
                 <tr>
-                    <td><strong><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8'); ?></strong><br><small class="text-muted"><?= htmlspecialchars($task['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?></small></td>
+                    <td><strong><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8'); ?></strong><?= isset($tlLinks[(int) $task['id']]) ? tl_badge($conn, $tlLinks[(int) $task['id']], $task) : ''; /* NEW (Smart tasks) */ ?><br><small class="text-muted"><?= htmlspecialchars($task['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?></small></td>
                     <td><?= htmlspecialchars($task['project_name'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><?= htmlspecialchars($task['assignee_name'] ?? 'Unassigned', ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><span class="badge bg-<?= $task['priority'] === 'High' ? 'danger' : ($task['priority'] === 'Medium' ? 'warning text-dark' : 'secondary'); ?>"><?= htmlspecialchars($task['priority'], ENT_QUOTES, 'UTF-8'); ?></span></td>

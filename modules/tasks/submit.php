@@ -17,8 +17,13 @@ if (!$task) { header('Location: index.php?error=' . urlencode('Task not found or
 if ($task['status'] !== 'In Progress') { header('Location: index.php?error=' . urlencode('This task cannot be submitted from its current status.')); exit; }
 
 $note = '';
+// NEW (Smart tasks): a target counted by the employee (calls, visits, …) is reported with the submission
+require_once '../../includes/task_links.php'; $tlLink = tl_get($conn, (int) $id);
 if (isset($_POST['save'])) {
     $note = trim($_POST['completion_note'] ?? '');
+    if ($tlLink && $tlLink['metric'] === 'manual' && isset($_POST['achieved']) && is_numeric($_POST['achieved']) && (float) $_POST['achieved'] >= 0) {
+        $ach = round((float) $_POST['achieved'], 2); $s = mysqli_prepare($conn, 'UPDATE task_links SET achieved_manual = ? WHERE task_id = ?'); $tid = (int) $id; mysqli_stmt_bind_param($s, 'di', $ach, $tid); mysqli_stmt_execute($s);
+    }
     if ($note === '') {
         $error = 'Please describe what was completed before submitting.';
     } elseif (mb_strlen($note) > 5000) {
@@ -83,6 +88,13 @@ if (!empty($task['due_date'])) {
                     <!-- CHANGED: the text you typed is kept if there is an error. -->
                     <textarea name="completion_note" class="form-control rm-input" rows="5" maxlength="5000" style="height:auto;" required><?= htmlspecialchars($note, ENT_QUOTES, 'UTF-8'); ?></textarea>
                 </div>
+                <?php if ($tlLink && $tlLink['metric'] === 'manual') { // NEW (Smart tasks) ?>
+                <div class="mb-3"><label class="form-label small fw-semibold text-muted">Achieved (target <?= number_format((float) $tlLink['target'], 0); ?> <?= htmlspecialchars((string) $tlLink['unit_label'], ENT_QUOTES, 'UTF-8'); ?>)</label>
+                    <input type="number" step="0.01" min="0" name="achieved" class="form-control rm-input" value="<?= htmlspecialchars((string) ($tlLink['achieved_manual'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" required>
+                    <div class="form-text">Reaching the target is measured separately from completing the task; your reviewer checks it.</div></div>
+                <?php } elseif ($tlLink && $tlLink['metric']) { $tp = tl_progress($conn, $tlLink, $task); ?>
+                <div class="mb-3 small text-muted">Target measured from your sales: <?= number_format($tp[0], 0); ?> of <?= number_format($tp[1], 0); ?> (<?= $tp[2]; ?>%).</div>
+                <?php } ?>
 
                 <div class="d-grid gap-2 d-md-flex justify-content-end mt-4">
                     <button class="btn btn-primary rm-btn-primary" type="submit" name="save">

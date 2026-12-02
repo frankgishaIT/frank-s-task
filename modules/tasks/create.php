@@ -10,6 +10,17 @@ $sbState = null;
 // NEW (RM SkillBank): a task prepared from a Customer Portal service request (title, skills, recommended assignee).
 if (!isset($_POST['save'])) { $title = mb_substr((string) ($_GET['title'] ?? ''), 0, 200); $description = mb_substr((string) ($_GET['description'] ?? ''), 0, 3000); $assignedTo = (int) ($_GET['assign'] ?? 0) ?: null; }
 $sbSource = preg_match('/^portal_request:\d+$/', (string) ($_POST['sbm_source'] ?? $_GET['source'] ?? '')) ? (string) ($_POST['sbm_source'] ?? $_GET['source']) : '';
+// NEW (Smart tasks): a task generated from a record (?from=customer:12, product:5, delegation:3, request:8, sale:40) is prefilled from it.
+require_once '../../includes/task_links.php'; tl_ensure($conn);
+$tlV = ['kind' => 'other'];
+if (!isset($_POST['save'])) {
+    $fromSrc = (string) ($_GET['from'] ?? ($sbSource !== '' ? str_replace('portal_request', 'request', $sbSource) : ''));
+    if (preg_match('/^(customer|product|delegation|request|sale):(\d+)$/', $fromSrc, $fm) && ($src = tl_source($conn, $fm[1], (int) $fm[2]))) {
+        $tlV = ['source_type' => $fm[1], 'source_id' => (int) $fm[2], 'customer_id' => $src[2], 'product_id' => $src[3],
+                'kind' => ['customer' => 'follow_up', 'product' => 'sell', 'delegation' => 'follow_up', 'request' => 'deliver', 'sale' => 'follow_up'][$fm[1]]];
+        if ($title === '') { $title = $src[4]; } if ($description === '') { $description = $src[5]; }
+    }
+} else { [$tlErr, $tlV] = tl_validate((array) ($_POST['tl'] ?? [])); }
 if (isset($_POST['save'])) {
     $projectId = filter_input(INPUT_POST, 'project_id', FILTER_VALIDATE_INT);
     $title = trim($_POST['title'] ?? '');
@@ -42,6 +53,8 @@ if (isset($_POST['save'])) {
         $error = 'Please provide a valid due date.';
     } elseif (!$assigneeOk) {
         $error = 'Please assign the task to an active employee.';
+    } elseif (!empty($tlErr)) {
+        $error = $tlErr; // NEW (Smart tasks)
     } elseif ($sbOn && ([$sbErr, $sbState] = sbm_task_validate($conn, $sbSkills, $assignedTo, $priority)) && $sbErr) {
         $error = $sbErr; // NEW (RM SkillBank): Unverified Assignment needs a reason
     } else {
@@ -52,6 +65,7 @@ if (isset($_POST['save'])) {
             $taskId = (int) mysqli_insert_id($conn);
             require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'tasks', $taskId, br_enabled($conn) ? br_write_branch($conn) : null); // NEW (Multi-branch)
             if ($sbOn) { try { sbm_task_saved($conn, $taskId, $sbSkills, $assignedTo, $sbState['reason'] ?? '', !empty($sbState['supervised']), current_user_id() ? (int) current_user_id() : null, $priority, $sbSource ?: null); } catch (Throwable $e) { error_log('sbm_task_saved: ' . $e->getMessage()); } }
+            try { tl_save($conn, $taskId, $tlV, current_user_id() ? (int) current_user_id() : null); } catch (Throwable $e) { error_log('tl_save: ' . $e->getMessage()); } // NEW (Smart tasks)
             if ($assignedTo) {
                 $dueDateText = $dueDate !== '' ? ' (due ' . date('d M Y', strtotime($dueDate)) . ')' : '';
                 notifyUser(
@@ -137,6 +151,7 @@ $modal_subtitle = 'Create a new task for a project.';
                     </div>
                 </div>
 
+                <div class="row mb-3"><?= tl_form_block($conn, $tlV); ?></div><!-- NEW (Smart tasks) -->
                 <?php if ($sbOn) { echo sbm_task_form_block($conn, $sbSkills, 'assigned_to', $sbState); ?><input type="hidden" name="sbm_source" value="<?= htmlspecialchars($sbSource, ENT_QUOTES, 'UTF-8'); ?>"><?php } // NEW (RM SkillBank) ?>
                 <div class="d-grid gap-2 d-md-flex justify-content-end mt-4">
                     <button type="submit" name="save" class="rm-btn rm-btn-primary">

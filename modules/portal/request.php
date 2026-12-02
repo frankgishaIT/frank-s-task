@@ -33,6 +33,7 @@ portal_staff_tabs('index.php'); portal_staff_alerts();
 <h5 class="mb-1"><?= portal_request_number($rid); ?> · <?= $e($req['subject']); ?></h5>
 <div class="small text-muted mb-3"><?= $e($req['type']); ?> · <?= $e($req['name']); ?> (<?= portal_customer_code((int) $req['customer_id']); ?>, <?= $e($req['phone']); ?>) · status <strong><?= $e($req['status']); ?></strong>
     · <a href="../customers/reports.php?report=statement&period=this_year&customer_id=<?= (int) $req['customer_id']; ?>">Customer statement</a>
+    <?php if (in_array((string) ($_SESSION['user_role'] ?? ''), ['Admin', 'Manager'], true)) { ?>· <a href="../tasks/create.php?from=request:<?= (int) $rid; ?>">Create follow-up task</a><?php } ?>
     <?php if (function_exists('access_can') && access_can('customer_first.record', $conn)) { $cfCase = null; try { $cfCase = mysqli_fetch_row(mysqli_query($conn, 'SELECT id FROM cf_cases WHERE portal_request_id = ' . (int) $rid . ' LIMIT 1')); } catch (Throwable $ex) { } ?>
     · <?= $cfCase ? '<a href="../customer_first/case.php?id=' . (int) $cfCase[0] . '">RM Customer First case</a>' : '<a href="../customer_first/new.php?portal_request=' . (int) $rid . '">Open an RM Customer First case</a>'; ?><?php } // NEW (Customer First) ?></div>
 <?php /* NEW (RM SkillBank): requested service → Primary Recommended Assignee (internal) */ try { require_once __DIR__ . '/../../includes/sb_match.php'; if (empty($_SESSION['sb_csrf'])) { $_SESSION['sb_csrf'] = bin2hex(random_bytes(16)); }

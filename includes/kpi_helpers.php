@@ -33,6 +33,7 @@ const KPI_SOURCES = [
     'attendance_rate'   => ['Attendance rate, % (Attendance)', '%', 'percentage', 'higher'],
     'late_arrivals'     => ['Late arrivals (Attendance)', 'times', 'quality', 'lower'],
     'requests_resolved' => ['Customer requests resolved (Customer Portal)', 'requests', 'quantity', 'higher'],
+    'task_targets'      => ['Task targets achieved, % (Tasks with a measurable target)', '%', 'percentage', 'higher'], // NEW (Smart tasks)
 ];
 const KPI_DEFAULT_RATINGS = [['Excellent', 90], ['Very Good', 80], ['Good', 70], ['Needs Improvement', 50], ['Poor', 0]];
 
@@ -210,6 +211,9 @@ function kpi_auto_actual(mysqli $conn, array $k, string $start, string $end): ?f
                 return (int) $r[0] > 0 ? round(100 * (float) $r[1] / (int) $r[0], 1) : null;
             case 'late_arrivals':
                 return $one("SELECT COUNT(*) FROM attendance WHERE status = 'Late' AND attendance_date BETWEEN ? AND ?" . $in('user_id'));
+            case 'task_targets': // NEW (Smart tasks): average achievement of the target tasks due in the period
+                require_once __DIR__ . '/task_links.php';
+                return tl_kpi_actual($conn, $users, $start, $end);
             case 'requests_resolved':
                 if ($users !== null) { return null; } // requests are handled by the business as a whole
                 return $one("SELECT COUNT(*) FROM portal_requests WHERE status IN ('Resolved', 'Closed') AND DATE(updated_at) BETWEEN ? AND ?");

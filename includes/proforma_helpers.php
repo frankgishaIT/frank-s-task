@@ -46,14 +46,46 @@ function pf_ensure(mysqli $conn): void
     mysqli_query($conn, "UPDATE proformas SET status = 'Expired' WHERE status = 'Open' AND valid_until < '" . date('Y-m-d') . "'");
 }
 
+/** NEW: standard terms printed on every proforma (company-wide, configurable by an Admin) and terms per service. */
+const PF_DEFAULT_TERMS = "This is a system-generated document, valid without a handwritten signature.\n"
+    . "This proforma invoice is a quotation: it is not a payment request, a receipt or an official RRA/EBM tax invoice.\n"
+    . "Prices and availability are valid until {valid_until}; after that date they may change.\n"
+    . "Payment, once the purchase is confirmed, must be made only by the payment methods indicated on this document, quoting {ref}.\n"
+    . "An invoice is issued when the purchase is confirmed; products are delivered and services start after confirmation (and payment where required).";
+function pf_terms_get(mysqli $conn, string $k): ?string
+{
+    mysqli_query($conn, 'CREATE TABLE IF NOT EXISTS proforma_terms (k VARCHAR(40) NOT NULL, v TEXT NULL, updated_by INT(11) NULL, updated_at DATETIME NULL, PRIMARY KEY (k)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $r = mysqli_fetch_row(mysqli_query($conn, "SELECT v FROM proforma_terms WHERE k = '" . mysqli_real_escape_string($conn, $k) . "'"));
+    return $r ? (string) $r[0] : null;
+}
+function pf_terms_set(mysqli $conn, string $k, string $v, int $userId): void
+{
+    pf_terms_get($conn, $k); $now = date('Y-m-d H:i:s');
+    $s = mysqli_prepare($conn, 'REPLACE INTO proforma_terms (k, v, updated_by, updated_at) VALUES (?, ?, ?, ?)'); mysqli_stmt_bind_param($s, 'ssis', $k, $v, $userId, $now); mysqli_stmt_execute($s);
+}
+/** The terms of one proforma: standard lines + lines of its services + its own specific terms (notes). */
+function pf_terms(mysqli $conn, array $pf, array $items): array
+{
+    $fill = function ($t) use ($pf) { return str_replace(['{valid_until}', '{ref}'], [date('d M Y', strtotime($pf['valid_until'])), $pf['ref']], $t); };
+    $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', pf_terms_get($conn, 'standard') ?? PF_DEFAULT_TERMS))));
+    $svc = [];
+    foreach (array_unique(array_filter(array_map(function ($i) { return (int) $i['product_id']; }, $items))) as $pid) {
+        $t = trim((string) pf_terms_get($conn, 'product:' . $pid));
+        if ($t !== '') { foreach (preg_split('/\R/', $t) as $l) { if (trim($l) !== '') { $svc[] = trim($l); } } }
+    }
+    return [array_map($fill, $lines), array_map($fill, array_values(array_unique($svc)))];
+}
+
 function pf_ref(int $id): string { return 'PF' . str_pad((string) $id, 6, '0', STR_PAD_LEFT); }
 function pf_id_from_ref(string $r): int { return preg_match('/^PF-?0*(\d+)$/i', trim($r), $m) ? (int) $m[1] : 0; }
 function pf_e($v): string { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
 
 function pf_get(mysqli $conn, int $id): ?array
 {
-    $r = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT p.*, c.name customer_name, c.phone customer_phone, u.names created_by_name FROM proformas p
+    // CHANGED: + the issuer's role, position and phone (issuer section, like the other RISE MOTIVE invoices)
+    $r = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT p.*, c.name customer_name, c.phone customer_phone, u.names created_by_name, u.role created_by_role, u.phone created_by_phone FROM proformas p
         LEFT JOIN customers c ON c.id = p.customer_id LEFT JOIN users u ON u.id = p.created_by WHERE p.id = ' . $id));
+    if ($r) { try { $pos = mysqli_fetch_row(mysqli_query($conn, 'SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ' . (int) $r['created_by'])); $r['created_by_position'] = $pos[0] ?? null; } catch (Throwable $e) { $r['created_by_position'] = null; } }
     if (!$r) { return null; }
     $r['ref'] = pf_ref($id);
     $r['display_name'] = $r['customer_name'] ?: ($r['prospect_name'] ?: 'Prospect');

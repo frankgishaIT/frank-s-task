@@ -31,6 +31,9 @@ if (!$line) {
         $waiting = $ids ? mysqli_fetch_all(mysqli_query($conn, 'SELECT si.id item_id, si.sale_id, si.quantity, si.line_total, s.sale_date, s.status, c.name customer, p.product_name FROM sale_items si JOIN sales s ON s.id = si.sale_id
             JOIN products p ON p.id = si.product_id LEFT JOIN customers c ON c.id = s.customer_id WHERE si.product_id IN (' . implode(',', $ids) . ") AND s.status <> 'Cancelled' AND s.sale_date >= '" . date('Y-m-d', strtotime('-120 days')) . "'
             AND NOT EXISTS (SELECT 1 FROM dl_delegations d WHERE d.sale_item_id = si.id AND d.status NOT IN ('Cancelled', 'Reassigned', 'Rejected')) ORDER BY s.sale_date DESC, si.id DESC LIMIT 60"), MYSQLI_ASSOC) : [];
+        // NEW (delivery status): services RISE MOTIVE already delivered itself are not waiting for a Tasker
+        require_once __DIR__ . '/../../includes/dl_delivery.php'; $dlInt = dld_internal($conn, array_unique(array_map('intval', array_column($waiting, 'sale_id'))));
+        $waiting = array_values(array_filter($waiting, function ($w) use ($dlInt) { return !isset($dlInt[(int) $w['item_id']]); }));
         if (!$setup['ready']) { echo dl_setup_html($conn, $setup); }
         if ($waiting) {
             echo '<div class="fw-semibold small mb-1">Sales waiting for an RM Tasker (last 120 days)</div><div class="card border-0 shadow-sm mb-3"><div class="table-responsive"><table class="table table-sm dl-tbl mb-0"><thead><tr><th>Sale</th><th>Date</th><th>Customer</th><th>Service</th><th class="text-end">Qty</th><th class="text-end">Amount</th><th>Sale status</th><th></th></tr></thead><tbody>';
@@ -44,7 +47,8 @@ if (!$line) {
         foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT si.id, si.product_id, p.product_name FROM sale_items si JOIN products p ON p.id = si.product_id WHERE si.sale_id = ' . $saleId), MYSQLI_ASSOC) as $li) {
             $o2 = dl_offering($conn, (int) $li['product_id']);
             $done = mysqli_fetch_row(mysqli_query($conn, 'SELECT id FROM dl_delegations WHERE sale_item_id = ' . (int) $li['id'] . " AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
-            $why = $done ? 'Already delegated (DL' . str_pad((string) $done[0], 6, '0', STR_PAD_LEFT) . ')' : ($o2['fulfilment'] === 'Internal' ? 'Marked Internal: RISE MOTIVE provides it itself' : ($o2['fulfilment'] === 'Delegatable' ? 'Delegatable, but delegation is not allowed for it yet' : ($o2['fulfilment'] === 'Not Available' ? 'Marked Not Available' : '')));
+            require_once __DIR__ . '/../../includes/dl_delivery.php'; $dlInt2 = $dlInt2 ?? dld_internal($conn, [$saleId]);
+            $why = isset($dlInt2[(int) $li['id']]) ? 'Delivered by RISE MOTIVE (' . $dlInt2[(int) $li['id']][1] . ', ' . date('d M Y', strtotime($dlInt2[(int) $li['id']][2])) . ')' : ($done ? 'Already delegated (DL' . str_pad((string) $done[0], 6, '0', STR_PAD_LEFT) . ')' : ($o2['fulfilment'] === 'Internal' ? 'Marked Internal: RISE MOTIVE provides it itself' : ($o2['fulfilment'] === 'Delegatable' ? 'Delegatable, but delegation is not allowed for it yet' : ($o2['fulfilment'] === 'Not Available' ? 'Marked Not Available' : ''))));
             echo '<tr><td>' . dl_e($li['product_name']) . '</td><td>' . dl_fulfilment_badge($o2['fulfilment']) . '</td><td class="small">' . dl_e($why) . '</td><td class="text-end">'
                 . ($done ? '<a href="view.php?id=' . (int) $done[0] . '" class="btn btn-outline-secondary btn-sm py-0">Open</a>' : (dlc($conn, 'taskers') ? '<a href="offering.php?id=' . (int) $li['product_id'] . '" class="btn btn-outline-primary btn-sm py-0">Change how it is delivered</a>' : '<span class="small text-muted">ask an Administrator</span>')) . '</td></tr>';
         }
@@ -64,6 +68,9 @@ $pid = (int) $line['product_id'];
 $o = dl_offering($conn, $pid);
 $customer = $line['customer_id'] ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, name, phone FROM customers WHERE id = ' . (int) $line['customer_id'])) : null;
 $live = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id FROM dl_delegations WHERE sale_item_id = ' . $itemId . " AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
+// NEW (delivery status): a service RISE MOTIVE already delivered is not delegated
+require_once __DIR__ . '/../../includes/dl_delivery.php'; $dlDone = dld_internal($conn, [(int) $line['sale_id']])[$itemId] ?? null;
+if ($dlDone && !$live) { header('Location: ../sales/delivery.php?sale=' . (int) $line['sale_id'] . '&error=' . urlencode('This service was already delivered by RISE MOTIVE (' . $dlDone[1] . ', ' . date('d M Y', strtotime($dlDone[2])) . '): it is no longer delegated.')); exit; }
 $c = dl_candidates($conn, $pid, (float) $line['revenue']);
 $best = $c['picks']['best'] ?? null;
 $basis = dl_setting($conn, 'profit_basis');

@@ -132,12 +132,13 @@ function dl_sale_line(mysqli $conn, int $itemId): ?array
 function dl_sale_lines_to_delegate(mysqli $conn, int $saleId, bool $mandatoryOnly = false): array
 {
     $out = [];
+    require_once __DIR__ . '/dl_delivery.php'; $internal = dld_internal($conn, [$saleId]); // NEW (delivery status)
     foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT si.id, si.product_id FROM sale_items si WHERE si.sale_id = ' . $saleId), MYSQLI_ASSOC) as $r) {
         $o = dl_offering($conn, (int) $r['product_id']);
         if (!dl_needs_tasker($o)) { continue; }
         if ($mandatoryOnly && $o['fulfilment'] !== 'External Only') { continue; }
         $has = mysqli_fetch_row(mysqli_query($conn, 'SELECT id FROM dl_delegations WHERE sale_item_id = ' . (int) $r['id'] . " AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
-        if (!$has) { $out[] = (int) $r['id']; }
+        if (!$has && !isset($internal[(int) $r['id']])) { $out[] = (int) $r['id']; } // CHANGED: not when RISE MOTIVE delivered it itself
     }
     return $out;
 }

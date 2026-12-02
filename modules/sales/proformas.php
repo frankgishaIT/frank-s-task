@@ -65,7 +65,7 @@ $e = 'pf_e';
 <style>.pf-k{background:#fff;border:1px solid #E4E7EF;border-radius:10px;padding:10px 12px}.pf-k .v{font-weight:700;font-size:1.05rem;color:#0B1A8C}.pf-k .l{font-size:12px;color:#6B7280}.pf-t td,.pf-t th{font-size:13px;vertical-align:middle}</style>
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div><h2 class="mb-0">Proformas</h2><div class="small text-muted">Quotations for customers to decide. Not sales: no cash, income, receivable or stock until converted into an invoice.</div></div>
-    <div class="d-flex gap-2"><a href="index.php" class="btn btn-outline-secondary btn-sm">Sales</a><?php if ($canCreate) { ?><a href="create.php" class="btn btn-primary btn-sm">+ New sale or proforma</a><?php } ?></div>
+    <div class="d-flex gap-2"><a href="index.php" class="btn btn-outline-secondary btn-sm">Sales</a><?php if (current_user_role() === 'Admin') { ?><a href="proforma_terms.php" class="btn btn-outline-secondary btn-sm">Terms &amp; conditions</a><?php } ?><?php if ($canCreate) { ?><a href="create.php" class="btn btn-primary btn-sm">+ New sale or proforma</a><?php } ?></div>
 </div>
 <?php foreach (['success' => 'success', 'error' => 'danger'] as $kk => $c) { if (!empty($_GET[$kk])) { echo '<div class="alert alert-' . $c . ' py-2 small">' . $e($_GET[$kk]) . '</div>'; } } ?>
 

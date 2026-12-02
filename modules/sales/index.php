@@ -222,6 +222,11 @@ function sale_pending_reason_badges($row) {
                     foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT DISTINCT si.sale_id FROM sale_items si JOIN dl_offering_settings o ON o.product_id = si.product_id
                         WHERE si.sale_id IN ($dlIds) AND (o.fulfilment = 'External Only' OR (o.fulfilment = 'Delegatable' AND o.delegation_allowed = 1))
                         AND NOT EXISTS (SELECT 1 FROM dl_delegations d WHERE d.sale_item_id = si.id AND d.status NOT IN ('Cancelled', 'Reassigned', 'Rejected'))"), MYSQLI_NUM) as [$dlS]) { $dlNeed[(int) $dlS] = true; }
+                    // NEW (delivery status): a service RISE MOTIVE already delivered itself is no longer offered for delegation
+                    require_once __DIR__ . '/../../includes/dl_delivery.php';
+                    $dlState = dld_states($conn, array_map(function ($r) { return (int) $r['id']; }, $dlSaleRows)); $dlHasSvc = [];
+                    $dlNeed = [];
+                    foreach ($dlState as $st) { $dlHasSvc[$st['sale_id']] = true; if ($st['state'] === 'open') { $dlNeed[$st['sale_id']] = true; } }
                 }
             } catch (Throwable $e) { error_log('sales delegations: ' . $e->getMessage()); $dlBySale = []; $dlNeed = []; }
             ?>
@@ -251,6 +256,9 @@ function sale_pending_reason_badges($row) {
                     <?php } ?>
                     <?php if (!empty($dlNeed[(int) $sale['id']]) && $sale['status'] !== 'Cancelled' && access_can('delegations.create', $conn)) { ?>
                         <a href="../delegations/new.php?sale=<?= (int) $sale['id']; ?>" class="btn btn-warning btn-sm" title="Give the external service to an RM Tasker"><i class="bi bi-people"></i> Delegate</a>
+                    <?php } ?>
+                    <?php if (!empty($dlHasSvc[(int) $sale['id']])) { // NEW: delivery status of the services (internal or by an RM Tasker) ?>
+                        <a href="delivery.php?sale=<?= (int) $sale['id']; ?>" class="btn btn-outline-secondary btn-sm" title="Who delivers the service, and its status"><i class="bi bi-truck"></i> Delivery</a>
                     <?php } ?>
 
                     <?php if ($owes) { ?>

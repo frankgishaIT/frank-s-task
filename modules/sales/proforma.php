@@ -49,6 +49,10 @@ ob_start();
   table.items tbody td { padding:5px 0; border-bottom:1px solid #E4E8F2; } .r { text-align:right; }
   table.totals { width:55%; margin-left:45%; font-size:10px; } table.totals td { padding:3px 0; white-space:nowrap; } table.totals tr.g td { border-top:2px solid #1E2333; font-size:13px; font-weight:800; color:#1E2FE0; padding-top:6px; }
   .foot { margin-top:14px; font-size:9px; }
+  .info-box { margin-top:14px; padding:10px 12px; border:1px solid #E4E8F2; font-size:10px; } .info-box table.cols { width:100%; border-collapse:collapse; } .info-box td { vertical-align:top; }
+  .info-box td.col-left { width:60%; padding-right:14px; } .info-box td.col-right { width:40%; border-left:1px solid #E4E8F2; padding-left:14px; }
+  .pm-heading { font-size:11px; font-weight:800; margin-bottom:6px; } .pm-option { font-weight:700; margin:6px 0 2px; } .pm-detail { margin-left:10px; }
+  .terms { margin-top:12px; padding:8px 12px; border:1px solid #E4E8F2; font-size:8.5px; page-break-inside:avoid; } .terms .t-heading { font-size:9.5px; font-weight:800; margin-bottom:4px; } .terms ol { margin:0; padding-left:16px; }
 </style>
 <div class="notice"><b>This is a PROFORMA invoice (a quotation), not a payment request.</b> Nothing is owed and nothing has been paid on this document. It becomes an invoice only if you confirm the purchase. Prices are valid until <b><?= pf_e(date('d M Y', strtotime($pf['valid_until']))); ?></b>.</div>
 <table class="info">
@@ -66,10 +70,31 @@ ob_start();
   <tr><td>Amount paid</td><td class="r">Not applicable (proforma)</td></tr>
   <tr><td>Balance owed</td><td class="r">Nothing until confirmed</td></tr>
 </table>
-<?php if ($pf['notes']) { ?><div class="foot"><b>Notes:</b> <?= nl2br(pf_e($pf['notes'])); ?></div><?php } ?>
+<?php // NEW: payment methods and issuer, laid out like the other RISE MOTIVE invoices
+[$pfStd, $pfSvc] = pf_terms($conn, $pf, $items); ?>
+<div class="info-box"><table class="cols"><tr>
+<td class="col-left">
+  <div class="pm-heading">ACCEPTED PAYMENT METHODS <span style="font-weight:400;font-size:9px;">(once the purchase is confirmed)</span></div>
+  <div class="pm-option">Bank Transfer &ndash; EQUITY BANK</div>
+  <div class="pm-detail">Account No: <strong>4020201146022</strong></div>
+  <div class="pm-option">MTN-MoMo Code</div>
+  <div class="pm-detail">MoMo Code: <strong>070600</strong></div>
+  <div class="pm-detail">Account Names: <strong>RISE MOTIVE Ltd</strong></div>
+</td>
+<td class="col-right">
+  <div class="pm-heading">FOR RISE MOTIVE</div>
+  <div class="pm-detail">Issued by: <strong><?= pf_e($pf['created_by_name'] ?: '—'); ?></strong></div>
+  <div class="pm-detail">Position: <strong><?= pf_e($pf['created_by_position'] ?: ucfirst((string) ($pf['created_by_role'] ?: '—'))); ?></strong></div>
+  <?php if (!empty($pf['created_by_phone'])) { ?><div class="pm-detail">Contact: <strong><?= pf_e($pf['created_by_phone']); ?></strong></div><?php } ?>
+  <div class="pm-detail">Date: <strong><?= pf_e(date('d M Y', strtotime($pf['issue_date']))); ?></strong></div>
+</td></tr></table></div>
+<div class="terms"><div class="t-heading">TERMS &amp; CONDITIONS</div><ol>
+  <?php foreach ($pfStd as $t) { ?><li><?= pf_e($t); ?></li><?php } ?>
+  <?php foreach ($pfSvc as $t) { ?><li><?= pf_e($t); ?></li><?php } ?>
+  <?php if ($pf['notes']) { ?><li><b>Specific to this proforma:</b> <?= nl2br(pf_e($pf['notes'])); ?></li><?php } ?>
+</ol></div>
 <div class="foot">
   <div>To proceed, contact RISE MOTIVE on 0795 344 768 before <?= pf_e(date('d M Y', strtotime($pf['valid_until']))); ?>, quoting <?= pf_e($pf['ref']); ?>. An invoice (to pay now or on agreed credit terms) is then issued.</div>
-  <div>This proforma is not an official RRA/EBM tax invoice and is not a receipt.</div>
   <?php if ($pf['status'] === 'Converted') { ?><div><b>Converted into invoice RM<?= str_pad((string) $pf['converted_sale_id'], 6, '0', STR_PAD_LEFT); ?> on <?= pf_e(date('d M Y', strtotime($pf['converted_at']))); ?>.</b></div><?php } ?>
 </div>
 <?php

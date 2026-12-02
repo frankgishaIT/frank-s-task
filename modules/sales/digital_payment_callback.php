@@ -1,13 +1,4 @@
 <?php
-/**
- * NEW FILE: modules/sales/digital_payment_callback.php
- *
- * OPTIONAL. The address XentriPay can call when a payment changes. Nothing in the call is trusted: it is only a SIGNAL.
- * The payment is looked up by its own reference and XentriPay is asked for the real status, so a forged call can never mark
- * a payment as paid. (Without this address the system still works: the pop-up and tools/dp_reconcile.php check the status.)
- *
- * If config/xentripay.php has a 'callback_secret', the address must be called as  digital_payment_callback.php?key=THE_SECRET
- */
 define('RM_OS_ALLOW_GUEST', true);      // XentriPay has no login
 require '../../config/db.php';
 require_once '../../includes/digital_payment_helpers.php';

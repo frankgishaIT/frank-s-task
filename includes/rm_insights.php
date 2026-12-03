@@ -169,7 +169,7 @@ function ri_rule_dependency(mysqli $conn): array
             'finding' => 'This skill was needed ' . $n . ' time(s) in 180 days, and ' . ($h ? 'only one employee holds it, so the work stops when they are absent or overloaded.' : 'no employee holds it as verified.'),
             'evidence' => $ev,
             'action' => 'Train at least one more employee' . ($learners ? ' (start with ' . ri_names($learners, 2) . ', who already declared it)' : '') . ', using the linked courses or on-the-job training with ' . ($h ? $h['names'] : 'an external trainer') . ', then assess and verify them.',
-            'links' => [['Skill', '../skillbank/skill.php?id=' . $sid], ['Match employees', '../skillbank/match.php?skills=' . $sid]]];
+            'links' => [['Skill', '../skillbank/skill.php?id=' . $sid], ['Match employees', '../skillbank/match.php?view=page&skills=' . $sid]]];
     }
     return $out;
 }

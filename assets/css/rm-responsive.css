@@ -16,16 +16,22 @@ html, body { max-width: 100%; }
 .p-main img, .p-main input:not([type=checkbox]):not([type=radio]), .p-main select, .p-main textarea { max-width: 100%; }
 .content div[style*="width:"], .content form[style*="width:"], .content .card { max-width: 100%; }
 
-/* ---- bars of buttons, filters and fields wrap instead of overflowing ---- */
-.content .d-flex:not(.flex-nowrap):not(.flex-column):not(.input-group),
-.p-main .d-flex:not(.flex-nowrap):not(.flex-column):not(.input-group) { flex-wrap: wrap; }
-.content .d-flex > *, .p-main .d-flex > * { max-width: 100%; min-width: 0; }
-.content .d-flex > .btn, .content .d-flex > .rm-btn, .content .d-flex > a.btn, .content .d-flex > .badge { min-width: auto; }
+/* ---- bars of buttons, filters and fields wrap instead of overflowing ----
+ * Only rows made of controls (buttons, links, badges, fields) and filter forms wrap; a row of "text + score / button"
+ * keeps its layout and the text shrinks and wraps instead (every flex child may shrink: min-width 0). */
+.content form.d-flex:not(.flex-nowrap):not(.flex-column), .p-main form.d-flex:not(.flex-nowrap):not(.flex-column),
+.content .d-flex:not(.flex-nowrap):not(.flex-column):not(.input-group):not(:has(> :not(.btn, .rm-btn, .ek-btn, a, button, select, input, label, form, .badge, .btn-group, .dropdown, .form-control, .form-select, .ek-page))),
+.p-main .d-flex:not(.flex-nowrap):not(.flex-column):not(.input-group):not(:has(> :not(.btn, .rm-btn, a, button, select, input, label, form, .badge, .btn-group, .dropdown, .form-control, .form-select))) { flex-wrap: wrap; }
+.content .d-flex > *, .p-main .d-flex > * { min-width: 0; }
+.content .d-flex > .btn, .content .d-flex > .rm-btn, .content .d-flex > a.btn, .content .d-flex > .badge, .content .d-flex > button { min-width: auto; flex-shrink: 0; }
+@media (max-width: 767.98px) {
+    /* page headers: title on one line, its buttons below */
+    .content .d-flex.justify-content-between:has(> h1, > h2, > h3, > h4, > h5, > div > h1, > div > h2, > div > h3, > div > h4) { flex-wrap: wrap; }
+}
 .content .row > *, .p-main .row > * { min-width: 0; }
 .content [style*="grid-template-columns"] > *, .p-main [style*="grid-template-columns"] > * { min-width: 0; }
 .content .input-group { flex-wrap: nowrap; }
 .content .input-group > .form-control, .content .input-group > .form-select { min-width: 0; }
-td .d-flex { flex-wrap: wrap; }
 
 /* ---- wide tables scroll inside their box ---- */
 .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }

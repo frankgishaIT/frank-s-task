@@ -42,5 +42,6 @@ function sales_report_types(): array
         'payment'       => 'Sales by Payment Method',
         'cancellations' => 'Sales Cancellations',
         'summary'       => 'Sales Summary',
+        'discounts'     => 'Discounts by Reason', // NEW (Task 12)
     ];
 }

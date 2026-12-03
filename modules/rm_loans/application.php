@@ -11,6 +11,7 @@
 require __DIR__ . '/loans_common.php';
 require_once __DIR__ . '/../../includes/capital_flows.php';
 cf_ensure($conn);
+require_once __DIR__ . '/../../includes/ref_gen.php'; ref_ensure($conn); // NEW (Task 8): before any transaction
 $id = (int) ($_POST['id'] ?? ($_GET['id'] ?? 0));
 $a = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM cl_applications WHERE id = $id AND status <> 'Draft'"));
 if (!$a) { header('Location: index.php?error=' . urlencode('Application not found.')); exit; }
@@ -60,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($st !== 'Agreement Signed') { throw new RuntimeException('Only a signed agreement can be disbursed.'); }
                 if (cl_testing($conn)) { throw new RuntimeException('Testing mode is ON: no disbursement is allowed until RISE MOTIVE has regulatory clearance (Settings).'); }
                 $dref = mb_substr(trim((string) $_POST['disbursement_ref']), 0, 80); $ddate = (string) $_POST['disbursed_on'];
-                if ($dref === '' || !DateTime::createFromFormat('Y-m-d', $ddate) || $ddate > date('Y-m-d')) { throw new RuntimeException('Enter the transfer reference and the date it was paid out.'); }
+                if (!DateTime::createFromFormat('Y-m-d', $ddate) || $ddate > date('Y-m-d')) { throw new RuntimeException('Enter the date it was paid out.'); } // CHANGED (Task 8): the transfer reference is optional; ours is automatic
                 // The schedule runs from the disbursement date, same terms as accepted.
                 $calc = cl_schedule_calc((float) $a['approved_amount'], (float) $a['monthly_rate'], (int) $a['period_months'], (string) $a['frequency'], (string) $a['interest_method'], (float) $a['fee_pct'], $ddate);
                 mysqli_begin_transaction($conn);
@@ -69,7 +70,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mysqli_stmt_bind_param($s, 'ssi', $dts, $dref, $id); mysqli_stmt_execute($s);
                 cl_set_status($conn, $id, 'Disbursed', $me, 'Paid out ' . $ddate . ', ref ' . $dref, 'Disbursement recorded');
                 cl_set_status($conn, $id, 'Active', $me, 'Repayments start', 'Loan active');
-                cf_cl_disburse($conn, $a, $me, $ddate); // paid out of RM Capital Fund (checked)
+                $dTx = cf_cl_disburse($conn, $a, $me, $ddate); // paid out of RM Capital Fund (checked)
+                if ($dTx && ($txRef = ref_assign($conn, 'transactions', (int) $dTx)) && $dref === '') { $s = mysqli_prepare($conn, 'UPDATE cl_applications SET disbursement_ref = ? WHERE id = ?'); mysqli_stmt_bind_param($s, 'si', $txRef, $id); mysqli_stmt_execute($s); }
                 mysqli_commit($conn);
                 $msg = 'Disbursement recorded; the loan is active.'; break;
             case 'payment_verify': case 'payment_reject':
@@ -90,12 +92,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'payment_record':
                 if (!in_array($st, ['Disbursed', 'Active', 'Overdue', 'Defaulted'], true)) { throw new RuntimeException('Repayments are recorded on active loans.'); }
                 $amt = (float) $_POST['amount']; $date = (string) $_POST['paid_on']; $pref = mb_substr(trim((string) $_POST['reference']), 0, 80);
-                if ($amt <= 0 || $amt > cl_outstanding($conn, $id) + 0.01 || !DateTime::createFromFormat('Y-m-d', $date) || $pref === '') { throw new RuntimeException('Enter an amount up to the outstanding balance, the date and the reference.'); }
+                if ($amt <= 0 || $amt > cl_outstanding($conn, $id) + 0.01 || !DateTime::createFromFormat('Y-m-d', $date)) { throw new RuntimeException('Enter an amount up to the outstanding balance and the date.'); } // CHANGED (Task 8): reference optional
                 mysqli_begin_transaction($conn);
                 $s = mysqli_prepare($conn, "INSERT INTO cl_payments (application_id, amount, paid_on, method, reference, status, by_customer, verified_by, verified_at) VALUES (?, ?, ?, ?, ?, 'Verified', 0, ?, NOW())");
-                $m = mb_substr((string) ($_POST['method'] ?? ''), 0, 40); mysqli_stmt_bind_param($s, 'idsssi', $id, $amt, $date, $m, $pref, $me);
+                $m = mb_substr((string) ($_POST['method'] ?? ''), 0, 40); $prefV = $pref !== '' ? $pref : null; mysqli_stmt_bind_param($s, 'idsssi', $id, $amt, $date, $m, $prefV, $me);
                 try { mysqli_stmt_execute($s); } catch (mysqli_sql_exception $x) { throw new RuntimeException('A payment with this reference already exists.'); }
                 $newPid = (int) mysqli_insert_id($conn);
+                $ourRef = ref_assign($conn, 'cl_payments', $newPid); // NEW (Task 8)
+                if ($pref === '' && $ourRef) { $pref = $ourRef; $s = mysqli_prepare($conn, 'UPDATE cl_payments SET reference = ? WHERE id = ?'); mysqli_stmt_bind_param($s, 'si', $pref, $newPid); mysqli_stmt_execute($s); }
                 cl_apply_payment($conn, $id, $amt);
                 cf_cl_repayment($conn, $id, $newPid, $me, $date);
                 cl_audit($conn, $id, 'Repayment recorded by staff: ' . cl_money($amt) . ' ref ' . $pref, null, null, $reason ?: null, $me);
@@ -188,9 +192,9 @@ cl_tabs('');
     <?php if (in_array($st, ['Submitted', 'Under Review', 'Additional Information Required'], true) && $canApprove) { $f('reject', 'Reject', 'btn-outline-danger', '<textarea name="reason" class="form-control form-control-sm mb-1" rows="2" placeholder="Reason for the decision (the customer sees it)"></textarea>', 'Reject this application?'); } ?>
     <?php if ($st === 'Agreement Signed' && $canApprove) { ?>
         <?php if (cl_testing($conn)) { ?><div class="alert alert-warning">Signed by the customer <?= $a['accepted_at'] ? date('d M Y', strtotime($a['accepted_at'])) : ''; ?>. <strong>Testing mode:</strong> disbursement is blocked until RISE MOTIVE has its lending authorisation or a licensed partner.</div>
-        <?php } else { $f('disburse', 'Record disbursement', 'btn-success', '<input name="disbursement_ref" class="form-control form-control-sm mb-1" placeholder="Transfer reference"><input type="date" name="disbursed_on" class="form-control form-control-sm mb-1" value="' . date('Y-m-d') . '">', 'Confirm that the money was paid out?'); } ?>
+        <?php } else { $f('disburse', 'Record disbursement', 'btn-success', '<input name="disbursement_ref" class="form-control form-control-sm mb-1" placeholder="Bank / MoMo transfer ID (optional)" title="Our reference is created automatically"><input type="date" name="disbursed_on" class="form-control form-control-sm mb-1" value="' . date('Y-m-d') . '">', 'Confirm that the money was paid out?'); } ?>
     <?php } ?>
-    <?php if (in_array($st, ['Disbursed', 'Active', 'Overdue', 'Defaulted'], true) && $canEdit) { $f('payment_record', 'Record a repayment', 'btn-primary', '<div class="row g-1 mb-1"><div class="col-6"><input type="number" name="amount" min="1" class="form-control form-control-sm" placeholder="Amount"></div><div class="col-6"><input type="date" name="paid_on" class="form-control form-control-sm" value="' . date('Y-m-d') . '"></div><div class="col-6"><input name="method" class="form-control form-control-sm" placeholder="Method" value="Mobile Money"></div><div class="col-6"><input name="reference" class="form-control form-control-sm" placeholder="Reference"></div></div>'); } ?>
+    <?php if (in_array($st, ['Disbursed', 'Active', 'Overdue', 'Defaulted'], true) && $canEdit) { $f('payment_record', 'Record a repayment', 'btn-primary', '<div class="row g-1 mb-1"><div class="col-6"><input type="number" name="amount" min="1" class="form-control form-control-sm" placeholder="Amount"></div><div class="col-6"><input type="date" name="paid_on" class="form-control form-control-sm" value="' . date('Y-m-d') . '"></div><div class="col-6"><input name="method" class="form-control form-control-sm" placeholder="Method" value="Mobile Money"></div><div class="col-6"><input name="reference" class="form-control form-control-sm" placeholder="MoMo / bank ID (optional)" title="Our reference (CLR-…) is created automatically"></div></div>'); } ?>
     <?php if ($st === 'Overdue' && $canApprove) { $f('default', 'Declare in default', 'btn-outline-danger', '<textarea name="reason" class="form-control form-control-sm mb-1" rows="2" placeholder="Reason and steps taken"></textarea>', 'Declare this loan in default?'); } ?>
     <?php if (in_array($st, ['Submitted', 'Under Review', 'Additional Information Required', 'Awaiting Customer Acceptance', 'Agreement Signed'], true) && $canApprove) { $f('cancel', 'Cancel', 'btn-outline-secondary', '<input name="reason" class="form-control form-control-sm mb-1" placeholder="Reason for cancelling">', 'Cancel this application?'); } ?>
     <?php if (in_array($st, ['Rejected', 'Cancelled', 'Fully Repaid'], true)) { ?><div class="text-muted">No further action: <?= $e(strtolower($st)); ?>.</div><?php } ?>

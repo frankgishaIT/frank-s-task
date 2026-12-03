@@ -8,6 +8,7 @@ require_once '../../includes/fund_helpers.php'; // RM Funds
 require_once '../../includes/fund_report_helpers.php'; // NEW: fund card figures (spec sections 13 and 14)
 $pageSearchScope = 'transactions'; // tells the topbar search what module we're in
 require '../../includes/pagination.php';
+require_once '../../includes/ref_gen.php'; try { ref_sweep($conn, 200); } catch (Throwable $e) { error_log('ref_sweep: ' . $e->getMessage()); } // NEW (Task 8)
 include '../../includes/header.php'; include '../../includes/sidebar.php';
 define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
 $isAdmin = isset($_SESSION['user_role']) && strtolower($_SESSION['user_role']) === 'admin';
@@ -329,7 +330,7 @@ $statusBadge = [
     <?= htmlspecialchars($transaction['transaction_type'], ENT_QUOTES, 'UTF-8'); ?></span></td>
     <td><?= htmlspecialchars($transaction['fund_name'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td>
     <td>RWF <?= number_format((float) $transaction['amount'], 2); ?></td>
-    <td><?= htmlspecialchars($transaction['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?></td>
+    <td><?= htmlspecialchars($transaction['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?><?php if (!empty($transaction['ref_no'])) { ?><div class="text-muted" style="font-size:11px"><?= htmlspecialchars($transaction['ref_no'], ENT_QUOTES, 'UTF-8'); ?></div><?php } // NEW (Task 8) ?></td>
     <td><?= htmlspecialchars($transaction['recorder_name'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td>
     <td>
         <span class="badge bg-<?= $statusBadge[$transaction['status']] ?? 'secondary'; ?>">

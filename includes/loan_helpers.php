@@ -117,6 +117,7 @@ function loan_generate_schedule($conn, $loanId, $principal, $annualRatePercent, 
 // BEFORE anything is saved, so a repayment that the funds cannot cover
 // returns an error and changes nothing.
 function loan_record_payment($conn, $loanId, $paymentDate, $amount, $notes, $recordedBy) {
+    try { require_once __DIR__ . '/ref_gen.php'; ref_ensure($conn); } catch (Throwable $e) { } // NEW (Task 8): before the transaction starts
     if ($amount <= 0) {
         return ['error' => 'Payment amount must be greater than zero.'];
     }
@@ -205,6 +206,7 @@ function loan_record_payment($conn, $loanId, $paymentDate, $amount, $notes, $rec
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     mysqli_stmt_bind_param($insertPayment, 'isdddssi', $loanId, $paymentDate, $amount, $principalApplied, $interestApplied, $newOutstanding, $notes, $recordedBy);
     mysqli_stmt_execute($insertPayment);
+    try { require_once __DIR__ . '/ref_gen.php'; ref_assign($conn, 'loan_payments', (int) mysqli_insert_id($conn)); } catch (Throwable $e) { error_log('ref loan payment: ' . $e->getMessage()); } // NEW (Task 8)
 
     // Auto-post to Transactions as Expenses — no approval needed, mirrors
     // how Restock posts its cost immediately. The repayment is posted as up to

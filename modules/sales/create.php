@@ -7,7 +7,7 @@ require_once '../../includes/sms_messages.php'; // NEW: customer SMS (MY MOTIVE 
 require_once '../../includes/digital_payment_helpers.php'; // NEW: Digital Payment (MTN MoMo through XentriPay)
 require_role(['Admin', 'Manager', 'Employee']);
 require_once '../../includes/price_approval.php'; // NEW (Customer First 3.5): the existing below-set-price approval, completed
-pa_ensure($conn);
+pa_ensure($conn); pa_reason_ensure($conn); // NEW (Task 12): discount reason codes
 
 $customers = mysqli_query($conn, 'SELECT id, name, phone FROM customers WHERE is_active = 1 ORDER BY name'); // CHANGED: phone, to fill in the Digital Payment pop-up
 $customerList = [];
@@ -197,9 +197,12 @@ if (isset($_POST['save'])) {
             // CHANGED (3.5): a unit price typed BELOW the set price needs the same approval as a discount (it used to go through).
             $belowSet = round($belowSet ?? 0, 2);
             $needsDiscountApproval = ($discountAmount > 0 || $belowSet > 0) && $role === 'Employee';
-            $priceReason = mb_substr(trim((string) ($_POST['price_reason'] ?? '')), 0, 255);
-            if ($needsDiscountApproval && mb_strlen($priceReason) < 3) {
-                $error = 'Selling below the set price (' . ($belowSet > 0 ? 'RWF ' . number_format($belowSet, 2) . ' below' : 'discount RWF ' . number_format($discountAmount, 2)) . ') needs manager approval: give the reason for the request.';
+            // CHANGED (Task 12): every discount (and every price below the set price) needs a reason chosen from the list;
+            // "Other" needs a written explanation. Employees' requests still wait for manager approval as before.
+            $priceReason = ''; $reasonCode = null;
+            if ($discountAmount > 0 || $belowSet > 0) {
+                [$reasonCode, $priceReason, $reasonErr] = pa_reason_from_post($_POST);
+                if ($reasonErr !== '') { $error = $reasonErr . ' (' . ($belowSet > 0 ? 'RWF ' . number_format($belowSet, 2) . ' below the set price' : 'discount RWF ' . number_format($discountAmount, 2)) . ')'; }
             }
         }
         if (empty($error) && isset($needsDiscountApproval)) {
@@ -241,7 +244,7 @@ if (isset($_POST['save'])) {
                 $saleId = mysqli_insert_id($conn);
                 br_stamp($conn, 'sales', (int) $saleId, $brBranch); // NEW (Multi-branch)
                 if ($priced) { // NEW (3.5): reason of the below-set-price request
-                    $pr = $priceReason !== '' ? $priceReason : null; $sid = (int) $saleId; $pa = mysqli_prepare($conn, 'UPDATE sales SET discount_reason = ? WHERE id = ?'); mysqli_stmt_bind_param($pa, 'si', $pr, $sid); mysqli_stmt_execute($pa);
+                    $pr = $priceReason !== '' ? $priceReason : null; $sid = (int) $saleId; $pa = mysqli_prepare($conn, 'UPDATE sales SET discount_reason = ?, discount_reason_code = ? WHERE id = ?'); mysqli_stmt_bind_param($pa, 'ssi', $pr, $reasonCode, $sid); mysqli_stmt_execute($pa);
                 }
 
                 foreach ($lineItems as $item) {
@@ -458,6 +461,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                    <input type="number" name="amount_paid" id="amountPaidInput" class="form-control rm-input" min="0.01" step="0.01" placeholder="Enter amount received" required>
                 </div>
             </div>
+            <div class="d-flex justify-content-end"><?= pa_reason_field($_POST); // NEW (Task 12): reason for a discount, from the list ?></div>
 
             <!-- NEW (Installments): Full payment or an installment agreement with its schedule -->
             <div class="mb-3" id="payOptionRow">
@@ -483,9 +487,8 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
             <!-- NEW (3.5): selling below the set price — visible, with the reason, and approval for Employees -->
             <div id="belowSetBox" class="alert alert-warning small py-2 mb-3" style="display:none; border-radius:10px;">
                 <div><i class="bi bi-shield-exclamation me-1"></i><strong>Below the set price.</strong> Set price <strong id="bsSet"></strong> · proposed <strong id="bsProp"></strong> · difference <strong id="bsDiff" class="text-danger"></strong></div>
-                <?php if (current_user_role() === 'Employee') { ?><div class="mt-1">This sale will wait for <strong>manager approval</strong> before the invoice is released. Reason for the request:</div>
-                <input name="price_reason" id="priceReason" maxlength="255" class="form-control form-control-sm mt-1" value="<?= htmlspecialchars((string) ($_POST['price_reason'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="e.g. loyal customer buying in bulk, matching a competitor price">
-                <?php } else { ?><div class="mt-1 text-muted">As <?= htmlspecialchars(current_user_role(), ENT_QUOTES, 'UTF-8'); ?>, you may approve it yourself. Reason (recorded):</div><input name="price_reason" maxlength="255" class="form-control form-control-sm mt-1"><?php } ?>
+                <?php if (current_user_role() === 'Employee') { ?><div class="mt-1">This sale will wait for <strong>manager approval</strong> before the invoice is released. Choose the discount reason above.</div>
+                <?php } else { ?><div class="mt-1 text-muted">As <?= htmlspecialchars(current_user_role(), ENT_QUOTES, 'UTF-8'); ?>, you may approve it yourself; the discount reason above is recorded.</div><?php } // CHANGED (Task 12): reason from the list ?>
             </div>
 
             <div class="text-end mb-4" style="font-size:14px;">
@@ -803,7 +806,9 @@ function recalcTotals() {
     let setTotal = 0; itemsBody.querySelectorAll('.item-row').forEach(function (row) { setTotal += parseFloat(row.dataset.set || 0); });
     const box = document.getElementById('belowSetBox'), below = setTotal - total; // NEW (3.5)
     if (box) { box.style.display = below > 0.004 ? '' : 'none'; document.getElementById('bsSet').textContent = 'RWF ' + setTotal.toFixed(2); document.getElementById('bsProp').textContent = 'RWF ' + total.toFixed(2); document.getElementById('bsDiff').textContent = '− RWF ' + below.toFixed(2);
-        const pr = document.getElementById('priceReason'); if (pr) { pr.required = below > 0.004; } }
+    }
+    const rb = document.getElementById('discReasonBox'), rs = document.getElementById('discReason'), ro = document.getElementById('discReasonOther'); // NEW (Task 12)
+    if (rb) { const need = discount > 0.004 || below > 0.004; rb.style.display = need ? '' : 'none'; rs.required = need; ro.required = need && rs.value === 'other'; ro.style.display = rs.value === 'other' ? 'block' : 'none'; }
     document.getElementById('subtotalDisplay').textContent = 'RWF ' + subtotal.toFixed(2);
     document.getElementById('totalDisplay').textContent = 'RWF ' + total.toFixed(2);
     amountPaidInput.max = total;
@@ -818,6 +823,7 @@ document.getElementById('addRow').addEventListener('click', function () {
 });
 
 discountInput.addEventListener('input', recalcTotals);
+if (document.getElementById('discReason')) { document.getElementById('discReason').addEventListener('change', recalcTotals); } // NEW (Task 12)
 
 // Start with one row.
 document.getElementById('addRow').click();

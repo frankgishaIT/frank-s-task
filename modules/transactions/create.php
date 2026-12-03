@@ -112,6 +112,7 @@ if (isset($_POST['save'])) {
                 $fa = mysqli_prepare($conn, 'UPDATE transactions SET account_id = ?, reference = ? WHERE id = ?'); $refV = $reference !== '' ? $reference : null; $nid = (int) $newId;
                 mysqli_stmt_bind_param($fa, 'isi', $accountId, $refV, $nid); mysqli_stmt_execute($fa);
             }
+            require_once '../../includes/ref_gen.php'; $ourRef = ref_assign($conn, 'transactions', (int) $newId); // NEW (Task 8): automatic reference
 
             // Approved expense = money leaves the fund now.
             // Pending expense = only reserved; the ledger entry is written on approval.
@@ -141,9 +142,9 @@ if (isset($_POST['save'])) {
                         'A new ' . strtolower($type) . ' of RWF ' . number_format($amount, 2) . ' is awaiting your approval (#' . $newId . ').'
                     );
                 }
-                header('Location: index.php?success=' . urlencode('Transaction submitted for admin approval.'));
+                header('Location: index.php?success=' . urlencode('Transaction submitted for admin approval.' . (!empty($ourRef) ? ' Reference ' . $ourRef . '.' : '')));
             } else {
-                header('Location: index.php?success=' . urlencode('Transaction recorded successfully.'));
+                header('Location: index.php?success=' . urlencode('Transaction recorded successfully.' . (!empty($ourRef) ? ' Reference ' . $ourRef . '.' : '')));
             }
             exit;
         } catch (InsufficientFundException $e) {
@@ -248,8 +249,9 @@ $modal_subtitle = $isAdmin ? 'Record a new income or expense entry.' : 'Submit a
                     <div class="col-md-6"><label class="form-label small fw-semibold text-muted">Financial account<?= $faAccounts ? ' <span class="text-danger">*</span>' : ''; ?></label>
                         <select name="account_id" class="form-select rm-input" <?= $faAccounts ? 'required' : 'disabled'; ?>><option value=""><?= $faAccounts ? 'Where was the money received / paid from?' : 'No financial account yet'; ?></option>
                         <?php foreach ($faAccounts as $fa) { ?><option value="<?= (int) $fa['id']; ?>" <?= (int) ($accountId ?? 0) === (int) $fa['id'] ? 'selected' : ''; ?>><?= htmlspecialchars($fa['name'] . ' (' . $fa['type'] . ')', ENT_QUOTES, 'UTF-8'); ?></option><?php } ?></select></div>
-                    <div class="col-md-6"><label class="form-label small fw-semibold text-muted">Reference (optional)</label>
-                        <input name="reference" maxlength="80" class="form-control rm-input" value="<?= htmlspecialchars($reference ?? '', ENT_QUOTES, 'UTF-8'); ?>" placeholder="Receipt no., bank slip, MoMo ID"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold text-muted">External reference (optional)</label>
+                        <input name="reference" maxlength="80" class="form-control rm-input" value="<?= htmlspecialchars($reference ?? '', ENT_QUOTES, 'UTF-8'); ?>" placeholder="Bank slip, MoMo ID or receipt number given to you">
+                        <?php require_once '../../includes/ref_gen.php'; echo ref_form_note(); // NEW (Task 8) ?></div>
                 </div>
 
                 <div class="row g-3 mb-3" id="budgetFields">

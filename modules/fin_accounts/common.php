@@ -28,7 +28,7 @@ function fa_date($v): string { return $v ? date('d M Y', strtotime((string) $v))
 function fa_tabs(mysqli $conn, string $active, string $title, string $right = ''): void
 {
     $tabs = [['index.php', 'Overview', 'view'], ['activity.php', 'Activity & history', 'view'], ['accounts.php', 'Accounts', 'view'], ['transfers.php', 'Transfers', 'view'],
-             ['reconcile.php', 'Bank reconciliation', 'reconcile'], ['assign.php', 'Link to accounts', 'manage'], ['adjustments.php', 'Adjustments', 'adjust']];
+             ['reconcile.php', 'Bank reconciliation', 'reconcile'], ['assign.php', 'Link to accounts', 'manage'], ['adjustments.php', 'Adjustments', 'adjust'], ['ref_codes.php', 'Reference codes', 'view']]; // NEW (Task 8): reference codes
     echo '<style>.fa-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.fa-tabs::-webkit-scrollbar{display:none}.fa-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
         .fa-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}.fa-k .lbl{font-size:12px;color:#6B7280}.fa-k .val{font-weight:700;font-size:1.25rem;color:#0B1A8C}.fa-k .sub{font-size:11.5px;color:#8A90A2}
         .fa-tbl td,.fa-tbl th{font-size:13px;vertical-align:middle}.fa-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}.fa-in{color:#0A7A4B}.fa-out{color:#B42318}</style>';

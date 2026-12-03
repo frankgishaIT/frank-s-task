@@ -431,7 +431,9 @@ function salesHeaderRow(): string
 function renderTransactionsRows(mysqli $conn, string $like, int $limit, bool $isAdmin, $currentUserId): string
 {
     $visibilityWhere = $isAdmin ? '1=1' : "(transactions.status = 'approved' OR transactions.recorded_by = " . (int) $currentUserId . ')';
-    $searchWhere = '(transactions.category LIKE ? OR transactions.description LIKE ? OR transactions.transaction_type LIKE ? OR transactions.expense_category LIKE ? OR funds.name LIKE ?)';
+    $hasRef = true; try { mysqli_query($conn, 'SELECT ref_no FROM transactions LIMIT 0'); } catch (Throwable $e) { $hasRef = false; } // NEW (Task 8): search by reference
+    $searchWhere = '(transactions.category LIKE ? OR transactions.description LIKE ? OR transactions.transaction_type LIKE ? OR transactions.expense_category LIKE ? OR funds.name LIKE ?'
+        . ($hasRef ? ' OR transactions.ref_no LIKE ? OR transactions.reference LIKE ?' : '') . ')';
 
     $sql = "SELECT transactions.*, users.names AS recorder_name, funds.name AS fund_name, linked_sale.id AS linked_sale_id
             FROM transactions
@@ -442,7 +444,7 @@ function renderTransactionsRows(mysqli $conn, string $like, int $limit, bool $is
             ORDER BY transactions.transaction_date DESC, transactions.id DESC
             LIMIT $limit";
     $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_bind_param($stmt, 'sssss', $like, $like, $like, $like, $like);
+    if ($hasRef) { mysqli_stmt_bind_param($stmt, 'sssssss', $like, $like, $like, $like, $like, $like, $like); } else { mysqli_stmt_bind_param($stmt, 'sssss', $like, $like, $like, $like, $like); }
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 
@@ -466,7 +468,7 @@ function renderTransactionsRows(mysqli $conn, string $like, int $limit, bool $is
         $html .= '<td><span class="badge bg-' . ($t['transaction_type'] === 'Income' ? 'success' : 'danger') . '">' . esc($t['transaction_type']) . '</span></td>';
         $html .= '<td>' . esc($t['fund_name'] ?? '—') . '</td>';
         $html .= '<td>RWF ' . number_format((float) $t['amount'], 2) . '</td>';
-        $html .= '<td>' . esc($t['description'] ?? '') . '</td>';
+        $html .= '<td>' . esc($t['description'] ?? '') . (!empty($t['ref_no']) ? '<div class="text-muted" style="font-size:11px">' . esc($t['ref_no']) . '</div>' : '') . '</td>';
         $html .= '<td>' . esc($t['recorder_name'] ?? '—') . '</td>';
         $html .= '<td><span class="badge bg-' . $badgeClass . '">' . esc(ucfirst($t['status'])) . '</span>';
         if ($t['status'] === 'rejected' && !empty($t['rejection_reason'])) {

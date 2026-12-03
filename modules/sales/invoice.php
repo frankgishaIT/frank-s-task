@@ -292,8 +292,13 @@ ob_start();
 
 <table class="totals">
   <tr><td>Subtotal</td><td class="val">RWF <?= money($sale['subtotal']); ?></td></tr>
-  <tr><td>Discount</td><td class="val">&minus; RWF <?= money($sale['discount_amount']); ?></td></tr>
-  <tr class="grand"><td>Total</td><td class="val">RWF <?= money($sale['total_amount']); ?></td></tr>
+  <?php if ((float) $sale['discount_amount'] > 0) { ?><tr><td>Discount</td><td class="val">&minus; RWF <?= money($sale['discount_amount']); ?></td></tr><?php } ?>
+  <?php // NEW (Task 11 / 1.4): every charge the customer agreed to, and the tax: treatment, rate and amount
+  require_once '../../includes/sale_charges.php'; $scInv = sc_for_sale($conn, (int) $sale['id']);
+  foreach (sc_invoice_rows($scInv) as $scRow) { ?>
+  <tr><td><?= htmlspecialchars($scRow[0], ENT_QUOTES, 'UTF-8'); ?></td><td class="val"><?= !empty($scRow[2]) ? '(RWF ' . money($scRow[1]) . ')' : '+ RWF ' . money($scRow[1]); ?></td></tr>
+  <?php } if (array_key_exists('vat_mode', $scInv) && empty($scInv['vat_mode']) && ($scInv['vat_note'] ?? null) !== null) { ?><tr><td colspan="2" style="font-size:10px;color:#6B7280">No VAT is charged on this invoice.</td></tr><?php } ?>
+  <tr class="grand"><td>Total payable</td><td class="val">RWF <?= money($sale['total_amount']); ?></td></tr>
   <?php if ($isUnpaidInvoice) { ?>
   <!-- NEW: what has been paid and what is still due on this invoice -->
   <tr><td>Amount Paid</td><td class="val">&minus; RWF <?= money($sale['amount_paid']); ?></td></tr>

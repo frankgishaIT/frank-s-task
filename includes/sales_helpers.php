@@ -243,6 +243,9 @@ function sales_finalize($conn, $saleId, $userId = null) {
     $category = $hasProduct ? 'Product' : 'Service';
 
     $description = 'Sale #' . $saleId . ' (' . $sale['payment_method'] . ')';
+    // NEW (Task 11 / 1.3): the income shows the charges and VAT it contains (VAT is tax collected for RRA, tracked in Tax Intelligence).
+    if ((float) ($sale['charges_total'] ?? 0) > 0) { $description .= ' · incl. charges RWF ' . number_format((float) $sale['charges_total'], 2); }
+    if ((float) ($sale['vat_amount'] ?? 0) > 0) { $description .= ' · incl. VAT RWF ' . number_format((float) $sale['vat_amount'], 2) . ' (tax collected)'; }
     $transactionStatement = mysqli_prepare($conn, "INSERT INTO transactions (category, transaction_type, amount, transaction_date, description, recorded_by, status) VALUES (?, 'Income', ?, ?, ?, ?, 'approved')");
     mysqli_stmt_bind_param($transactionStatement, 'sdssi', $category, $sale['total_amount'], $sale['sale_date'], $description, $sale['recorded_by']);
     mysqli_stmt_execute($transactionStatement);

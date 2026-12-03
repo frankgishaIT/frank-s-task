@@ -7,7 +7,7 @@ require_once '../../includes/sms_messages.php'; // NEW: customer SMS (MY MOTIVE 
 require_once '../../includes/digital_payment_helpers.php'; // NEW: Digital Payment (MTN MoMo through XentriPay)
 require_role(['Admin', 'Manager', 'Employee']);
 require_once '../../includes/price_approval.php'; // NEW (Customer First 3.5): the existing below-set-price approval, completed
-pa_ensure($conn); pa_reason_ensure($conn); // NEW (Task 12): discount reason codes
+pa_ensure($conn); pa_reason_ensure($conn); require_once '../../includes/sale_charges.php'; sc_ensure($conn); // NEW (Task 11 / 1.3): optional charges and VAT // NEW (Task 12): discount reason codes
 
 $customers = mysqli_query($conn, 'SELECT id, name, phone FROM customers WHERE is_active = 1 ORDER BY name'); // CHANGED: phone, to fill in the Digital Payment pop-up
 $customerList = [];
@@ -182,7 +182,12 @@ if (isset($_POST['save'])) {
         $error = $digitalProblem;
     } else {
         $totalAmount = $subtotal - $discountAmount;
-        if ($paymentMethod !== 'Credit' && $totalAmount > 0 && $amountPaidInput <= 0) {
+        // NEW (Task 11 / 1.3): the charges the employee ticked (and only those, plus any charge management made required) and VAT
+        // according to Tax Intelligence (never charged unless RISE MOTIVE is registered). The total payable includes them.
+        $scCalc = sc_compute($conn, $lineItems, (float) $subtotal, (float) $discountAmount, (array) ($_POST['charge'] ?? []), isset($_POST['vat_mode']) ? (string) $_POST['vat_mode'] : null, $saleDate, (string) current_user_role());
+        $totalAmount = $scCalc['total'];
+        if ($scCalc['error']) { $error = $scCalc['error']; }
+        elseif ($paymentMethod !== 'Credit' && $totalAmount > 0 && $amountPaidInput <= 0) {
             $error = 'Please enter the Amount Paid. It can only be zero when the payment method is Credit.';
         } elseif ($amountPaidInput < 0 || $amountPaidInput > $totalAmount + 0.01) {
             $error = 'Amount paid cannot be negative or greater than the total.';
@@ -247,6 +252,7 @@ if (isset($_POST['save'])) {
                     $pr = $priceReason !== '' ? $priceReason : null; $sid = (int) $saleId; $pa = mysqli_prepare($conn, 'UPDATE sales SET discount_reason = ?, discount_reason_code = ? WHERE id = ?'); mysqli_stmt_bind_param($pa, 'ssi', $pr, $reasonCode, $sid); mysqli_stmt_execute($pa);
                 }
 
+                sc_save($conn, (int) $saleId, $scCalc); // NEW (Task 11 / 1.3): a copy of each charge applied, and the VAT
                 foreach ($lineItems as $item) {
                     $itemStatement = mysqli_prepare($conn, 'INSERT INTO sale_items (sale_id, item_type, product_id, service_name, quantity, unit, unit_price, line_total, pack_label, pack_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                     mysqli_stmt_bind_param($itemStatement, 'isisssddsi', $saleId, $item['item_type'], $item['product_id'], $item['service_name'], $item['quantity'], $item['unit'], $item['unit_price'], $item['line_total'], $item['pack_label'], $item['pack_size']);
@@ -491,9 +497,13 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                 <?php } else { ?><div class="mt-1 text-muted">As <?= htmlspecialchars(current_user_role(), ENT_QUOTES, 'UTF-8'); ?>, you may approve it yourself; the discount reason above is recorded.</div><?php } // CHANGED (Task 12): reason from the list ?>
             </div>
 
+            <?= sc_form($conn, (string) ($_POST['sale_date'] ?? date('Y-m-d')), (string) current_user_role(), $_POST); // NEW (Task 11 / 1.3) ?>
             <div class="text-end mb-4" style="font-size:14px;">
                 <div>Subtotal: <strong id="subtotalDisplay">RWF 0.00</strong></div>
-                <div>Total: <strong id="totalDisplay" style="font-size:18px; color:var(--accent-blue);">RWF 0.00</strong></div>
+                <div id="scLineDisc" style="display:none">Discount: <strong id="discDisplay">− RWF 0.00</strong></div>
+                <div id="scLineCharges" style="display:none">Additional charges: <strong id="chargesDisplay">RWF 0.00</strong></div>
+                <div id="scLineVat" style="display:none"><span id="vatLabel">VAT</span>: <strong id="vatDisplay">RWF 0.00</strong></div>
+                <div>Total payable: <strong id="totalDisplay" style="font-size:18px; color:var(--accent-blue);">RWF 0.00</strong></div>
             </div>
 
             <div class="d-grid gap-2 d-md-flex justify-content-end">
@@ -802,10 +812,38 @@ function recalcTotals() {
         subtotal += parseFloat(row.querySelector('.line-total').textContent || 0);
     });
     const discount = parseFloat(discountInput.value || 0);
-    const total = Math.max(0, subtotal - discount);
+    const net = Math.max(0, subtotal - discount);
+    // NEW (Task 11 / 1.3): optional charges and VAT, calculated the same way as on the server
+    const lines = []; itemsBody.querySelectorAll('.item-row').forEach(function (row) { const t = row.querySelector('.type-select'), c = row.querySelector('input[name="catalog_id[]"]'); lines.push({ type: t ? t.value : '', pid: c ? parseInt(c.value || 0, 10) : 0, total: parseFloat(row.querySelector('.line-total').textContent || 0) }); });
+    let charges = 0, taxableCharges = 0;
+    document.querySelectorAll('#scTable .sc-row').forEach(function (r) {
+        const ids = (r.dataset.ids || '').split(',').map(function (x) { return parseInt(x, 10); });
+        const match = function (l) { return r.dataset.applies === 'all' || (r.dataset.applies === 'services' && l.type === 'Service') || (r.dataset.applies === 'products' && l.type !== 'Service') || (r.dataset.applies === 'selected' && ids.indexOf(l.pid) >= 0); };
+        const concerns = r.dataset.applies === 'all' || lines.some(match);
+        r.querySelector('.sc-na').style.display = concerns ? 'none' : ''; const chk = r.querySelector('.sc-chk'); chk.disabled = !concerns || chk.hasAttribute('data-req');
+        let base = r.dataset.base === 'net' && r.dataset.applies === 'all' ? net : lines.filter(match).reduce(function (s, l) { return s + l.total; }, 0);
+        if (r.dataset.base === 'net' && r.dataset.applies !== 'all' && subtotal > 0) { base = base * net / subtotal; }
+        const amt = r.dataset.method === 'percent' ? Math.round(base * parseFloat(r.dataset.rate) ) / 100 : parseFloat(r.dataset.amount);
+        const on = concerns && chk.checked;
+        r.querySelector('.sc-amt').textContent = on ? amt.toFixed(2) : '0.00'; r.style.opacity = on ? 1 : 0.6;
+        if (on) { charges += amt; if (r.dataset.taxable === '1') { taxableCharges += amt; } }
+    });
+    let vat = 0, vatAdd = 0, vatLabel = 'VAT';
+    const vm = document.getElementById('scVatMode');
+    if (window.SC_VAT && vm) {
+        const rate = window.SC_VAT.rate, base = net + taxableCharges;
+        if (vm.value === 'inclusive') { vat = Math.round(base * rate / (100 + rate) * 100) / 100; vatLabel = 'VAT ' + rate + '% (included)'; }
+        else if (vm.value === 'exclusive') { vat = Math.round(base * rate) / 100; vatAdd = vat; vatLabel = 'VAT ' + rate + '%'; }
+        else { vatLabel = vm.value === 'zero' ? 'VAT zero-rated' : 'VAT exempt'; }
+        document.getElementById('scVat').textContent = vat.toFixed(2);
+    }
+    const total = Math.round((net + charges + vatAdd) * 100) / 100;
+    document.getElementById('scLineDisc').style.display = discount > 0 ? '' : 'none'; document.getElementById('discDisplay').textContent = '− RWF ' + discount.toFixed(2);
+    document.getElementById('scLineCharges').style.display = charges > 0 ? '' : 'none'; document.getElementById('chargesDisplay').textContent = 'RWF ' + charges.toFixed(2);
+    document.getElementById('scLineVat').style.display = (window.SC_VAT && vm) ? '' : 'none'; document.getElementById('vatLabel').textContent = vatLabel; document.getElementById('vatDisplay').textContent = 'RWF ' + vat.toFixed(2);
     let setTotal = 0; itemsBody.querySelectorAll('.item-row').forEach(function (row) { setTotal += parseFloat(row.dataset.set || 0); });
-    const box = document.getElementById('belowSetBox'), below = setTotal - total; // NEW (3.5)
-    if (box) { box.style.display = below > 0.004 ? '' : 'none'; document.getElementById('bsSet').textContent = 'RWF ' + setTotal.toFixed(2); document.getElementById('bsProp').textContent = 'RWF ' + total.toFixed(2); document.getElementById('bsDiff').textContent = '− RWF ' + below.toFixed(2);
+    const box = document.getElementById('belowSetBox'), below = setTotal - net; // NEW (3.5) (charges and VAT are not part of the price)
+    if (box) { box.style.display = below > 0.004 ? '' : 'none'; document.getElementById('bsSet').textContent = 'RWF ' + setTotal.toFixed(2); document.getElementById('bsProp').textContent = 'RWF ' + net.toFixed(2); document.getElementById('bsDiff').textContent = '− RWF ' + below.toFixed(2);
     }
     const rb = document.getElementById('discReasonBox'), rs = document.getElementById('discReason'), ro = document.getElementById('discReasonOther'); // NEW (Task 12)
     if (rb) { const need = discount > 0.004 || below > 0.004; rb.style.display = need ? '' : 'none'; rs.required = need; ro.required = need && rs.value === 'other'; ro.style.display = rs.value === 'other' ? 'block' : 'none'; }
@@ -823,6 +861,8 @@ document.getElementById('addRow').addEventListener('click', function () {
 });
 
 discountInput.addEventListener('input', recalcTotals);
+document.querySelectorAll('#scTable .sc-chk').forEach(function (c) { if (c.disabled) { c.setAttribute('data-req', '1'); } c.addEventListener('change', recalcTotals); }); // NEW (Task 11)
+if (document.getElementById('scVatMode')) { document.getElementById('scVatMode').addEventListener('change', recalcTotals); }
 if (document.getElementById('discReason')) { document.getElementById('discReason').addEventListener('change', recalcTotals); } // NEW (Task 12)
 
 // Start with one row.

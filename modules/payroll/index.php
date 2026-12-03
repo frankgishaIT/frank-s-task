@@ -3,6 +3,15 @@ require '../../config/db.php';
 $pageSearchScope = 'payroll'; // tells the topbar search what module we're in
 require_role(['Admin']);
 require '../../includes/pagination.php';
+// NEW (Task 1.4): the decision to deduct PAYE and RSSB from net salaries (off until an Admin turns it on; logged)
+require_once __DIR__ . '/../../includes/payroll_statutory.php';
+if (empty($_SESSION['ps_csrf'])) { $_SESSION['ps_csrf'] = bin2hex(random_bytes(16)); }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ps_deduct'])) {
+    if (!hash_equals($_SESSION['ps_csrf'], (string) ($_POST['csrf'] ?? ''))) { header('Location: index.php?error=' . urlencode('The page had expired.')); exit; }
+    ps_set_deduct($conn, $_POST['ps_deduct'] === '1', (int) $_SESSION['user_id']);
+    header('Location: index.php?success=' . urlencode($_POST['ps_deduct'] === '1' ? 'PAYE and RSSB will be deducted on new and edited payroll lines. Existing lines are unchanged until edited.' : 'PAYE and RSSB will be shown on payslips for information only (not deducted).')); exit;
+}
+$psOn = ps_deduct_on($conn);
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
 define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in the list (10 / 20 / 50 / 100)
@@ -25,6 +34,11 @@ $payrolls = mysqli_query($conn, 'SELECT payroll.*, users.names AS employee_name,
         <a href="create.php" class="btn btn-primary">+ Generate Payroll</a>
     </div>
 </div>
+<form method="POST" class="small border rounded px-2 py-1 mb-3 d-flex align-items-center gap-2 flex-wrap" style="background:#FAFBFD" onsubmit="return confirm('Change how PAYE and RSSB are handled on new and edited payroll lines?')">
+    <input type="hidden" name="csrf" value="<?= $_SESSION['ps_csrf']; ?>"><input type="hidden" name="ps_deduct" value="<?= $psOn ? '0' : '1'; ?>">
+    <span><i class="bi bi-bank"></i> PAYE and RSSB (from the approved <a href="../tax/rules.php">tax rules</a>): <strong><?= $psOn ? 'deducted from net salaries' : 'shown on payslips for information, not deducted'; ?></strong>. Employer contributions are never taken from pay.</span>
+    <button class="btn btn-outline-secondary btn-sm py-0"><?= $psOn ? 'Stop deducting' : 'Deduct from net salaries'; ?></button>
+</form>
 <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
 <table class="table table-bordered table-hover bg-white mb-0">
 <tr><th>Pay Period</th><th>Employee</th><th>Basic</th><th>Attendance</th><th>Overtime</th><th>Performance</th><th>Commission</th><th>Bonus</th><th>Deductions</th><th>Net Salary</th><th>Status</th><th>Action</th></tr>

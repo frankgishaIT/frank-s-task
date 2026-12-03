@@ -138,6 +138,11 @@ if (isset($_POST['save'])) {
                 + $bonus
                 - $deductions
                 - $calc['attendance_deduction'], 2);
+            // NEW (Task 1.4): PAYE and RSSB from the approved tax rules of that month. Employee shares are taken from the net
+            // only when the payroll setting says so; employer contributions are never taken from the employee.
+            require_once __DIR__ . '/../../includes/payroll_statutory.php';
+            $psCalc = ps_compute($conn, round($calc['basic_salary'] + $calc['overtime_pay'] + $calc['performance_bonus'] + $salesCommission + $bonus - $calc['attendance_deduction'], 2), $netSalary, $period, ps_deduct_on($conn));
+            if ($psCalc['deduct']) { $netSalary = round($netSalary - $psCalc['employee'], 2); }
 
             if (mysqli_num_rows(mysqli_stmt_get_result($duplicateCheck)) > 0) {
                 $error = 'Payroll already exists for this employee and month.';
@@ -172,6 +177,7 @@ if (isset($_POST['save'])) {
                 );
                 mysqli_stmt_execute($statement);
                 $payrollId = (int) mysqli_insert_id($conn);
+                ps_store($conn, $payrollId, $psCalc); // NEW (Task 1.4): copy of PAYE / RSSB on the payroll line
                 require_once __DIR__ . '/../../includes/branch_helpers.php'; // NEW (Multi-branch): payroll belongs to the employee's primary branch
                 if (br_enabled($conn)) { br_stamp($conn, 'payroll', $payrollId, br_primary_id($conn, (int) $userId)); }
 

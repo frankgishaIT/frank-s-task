@@ -308,7 +308,26 @@ function money($value) {
         <tr><th>Description</th><th style="text-align:right;">Amount (RWF)</th></tr>
         <tr><td>Attendance Deduction <span style="color:var(--muted);">(<?= (int) $payroll['absent_days']; ?> absent day<?= (int) $payroll['absent_days'] === 1 ? '' : 's'; ?>)</span></td><td class="amount text-negative">&minus; <?= money($payroll['attendance_deduction']); ?></td></tr>
         <tr><td>Other Deductions</td><td class="amount text-negative">&minus; <?= money($payroll['deductions']); ?></td></tr>
+        <?php // NEW (Task 1.4): PAYE and RSSB, employee shares
+        require_once __DIR__ . '/../../includes/payroll_statutory.php'; $psSlip = ps_for_payslip($conn, $payroll);
+        if ($psSlip['deduct']) { foreach ($psSlip['lines'] as $psL) { if ($psL[1] === 'employer') { continue; } ?>
+        <tr><td><?= htmlspecialchars($psL[0], ENT_QUOTES, 'UTF-8'); ?> <span style="color:var(--muted);">(<?= strpos($psL[4], '·') === false ? htmlspecialchars($psL[4], ENT_QUOTES, 'UTF-8') . ' of ' : 'bands on '; ?>RWF <?= money($psL[2]); ?>)</span></td><td class="amount text-negative">&minus; <?= money($psL[3]); ?></td></tr>
+        <?php } } ?>
     </table>
+    <?php if ($psSlip['lines']) { ?>
+    <div class="section-title">Statutory contributions (PAYE and RSSB)</div>
+    <table class="breakdown">
+        <tr><th>Description</th><th>Rate · base</th><th style="text-align:right;">Employee (RWF)</th><th style="text-align:right;">Employer (RWF)</th></tr>
+        <?php foreach ($psSlip['lines'] as $psL) { ?>
+        <tr><td><?= htmlspecialchars($psL[0], ENT_QUOTES, 'UTF-8'); ?></td><td style="color:var(--muted);"><?= htmlspecialchars($psL[4], ENT_QUOTES, 'UTF-8'); ?> · <?= money($psL[2]); ?></td>
+            <td class="amount"><?= $psL[1] === 'employer' ? '—' : money($psL[3]); ?></td><td class="amount"><?= $psL[1] === 'employer' ? money($psL[3]) : '—'; ?></td></tr>
+        <?php } ?>
+        <tr><td><strong>Total</strong></td><td></td><td class="amount"><strong><?= money($psSlip['employee']); ?></strong></td><td class="amount"><strong><?= money($psSlip['employer']); ?></strong></td></tr>
+    </table>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:3px;"><?= $psSlip['deduct'] ? 'The employee amounts are deducted above. Employer contributions are paid by RISE MOTIVE and are not taken from your pay.' : 'For information: these amounts are <strong>not deducted</strong> on this payslip. Employer contributions are paid by RISE MOTIVE and are never taken from your pay.'; ?>
+        <?= $psSlip['stored'] ? '' : ' Calculated from the tax rules in force for this month (this payslip was made before PAYE / RSSB were recorded).'; ?>
+        <?= $psSlip['missing'] ? ' No approved rule yet for: ' . htmlspecialchars(implode(', ', $psSlip['missing']), ENT_QUOTES, 'UTF-8') . '.' : ''; ?></div>
+    <?php } ?>
 
     <div class="net-row">
         <span class="label">Net Salary</span>

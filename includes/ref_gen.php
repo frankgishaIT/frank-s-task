@@ -27,9 +27,10 @@ const REF_SOURCES = [
     'dl_payments'   => ['dl_payments', 'paid_on', 'created_at', 'recorded_by', 'account_id', 'method', 'RM Tasker payment', ['../delegations/view.php?id=', 'delegation_id']],
     'cl_payments'   => ['cl_payments', 'paid_on', 'created_at', 'verified_by', null, 'method', 'Customer loan repayment', ['../rm_loans/application.php?id=', 'application_id']],
     'loan_payments' => ['loan_payments', 'payment_date', 'created_at', 'recorded_by', null, null, 'Company loan repayment', ['../loans/view.php?id=', 'loan_id']],
+    'tax_payments'  => ['tax_payments', 'paid_on', 'created_at', 'recorded_by', null, 'method', 'Tax payment', ['../tax/obligations.php?id=', 'obligation_id']], // NEW (Task 1.5)
 ];
 const REF_TYPES = ['RCV' => 'Money received', 'PAY' => 'Money paid out', 'TRF' => 'Transfer between accounts', 'SPY' => 'Sale payment',
-    'DLP' => 'Payment to an RM Tasker', 'CLR' => 'Customer loan repayment', 'LNR' => 'Company loan repayment'];
+    'DLP' => 'Payment to an RM Tasker', 'CLR' => 'Customer loan repayment', 'LNR' => 'Company loan repayment', 'TAX' => 'Tax payment'];
 
 function ref_ensure(mysqli $conn): void
 {
@@ -116,6 +117,7 @@ function ref_type(string $source, array $row): string
         case 'dl_payments': return 'DLP';
         case 'cl_payments': return 'CLR';
         case 'loan_payments': return 'LNR';
+        case 'tax_payments': return 'TAX';
     }
     return 'GEN';
 }

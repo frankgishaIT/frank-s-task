@@ -160,6 +160,11 @@ if ($rmCompactUi) { ?>
         <i class="bi bi-bank"></i> Financial Accounts
     </a>
     <?php } ?>
+    <?php if (access_can('tax.view', $conn)) { // NEW (Task 1) ?>
+    <a href="../tax/index.php" class="<?= navActive('/tax/', $currentPath) ?>">
+        <i class="bi bi-percent"></i> Tax Intelligence
+    </a>
+    <?php } ?>
 
     <a href="../products/index.php" class="<?= navActive('products', $currentPath) ?>">
         <i class="bi bi-box-seam"></i> RM Offerings

@@ -148,13 +148,14 @@ function renderCustomersRows(mysqli $conn, string $like, int $limit, int $custom
         $allowed = $points >= $threshold;
         $balance = (float) $r['balance'];
         $phoneOk = phone_ok_txt($r['phone'] ?? '');
-        $location = implode(', ', array_filter([$r['sector'] ?? '', $r['district'] ?? '', $r['province'] ?? '']));
+        require_once __DIR__ . '/../../includes/customer_profile.php'; // NEW (Task 6)
+        $location = cp_location($r);
 
         $html .= '<tr>';
         $html .= '<td class="text-nowrap fw-semibold">' . esc(customer_code_txt($id)) . '</td>';
-        $html .= '<td>' . esc($r['name']) . '</td>';
+        $html .= '<td><a href="../customers/view.php?id=' . $id . '" class="d-inline-flex align-items-center gap-2 text-decoration-none">' . cp_avatar($r, 26) . '<span>' . esc($r['name']) . '</span></a></td>';
         $html .= '<td class="text-nowrap">' . esc($r['phone'] ?? '—')
-            . ($phoneOk ? '' : ' <span class="badge bg-warning text-dark" title="This number cannot receive SMS. It must be 10 digits starting with 07.">Check number</span>') . '</td>';
+            . (strpos((string) ($r['phone'] ?? ''), '+') === 0 ? ' <span class="badge bg-info text-dark" title="International number: no SMS is sent abroad">Intl</span>' : ($phoneOk ? '' : ' <span class="badge bg-warning text-dark" title="This number cannot receive SMS. It must be 10 digits starting with 07.">Check number</span>')) . '</td>';
         $html .= '<td>' . esc($r['email'] ?? '—') . '</td>';
         $html .= '<td>' . ($location !== '' ? esc($location) : '<span class="text-muted">—</span>') . '</td>';
         $html .= $balance > 0.009

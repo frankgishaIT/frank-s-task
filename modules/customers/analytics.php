@@ -21,7 +21,8 @@ if (!in_array(current_user_role(), ['Admin', 'Manager'], true) || !access_can('c
 if (empty($_GET['period'])) { $_GET['period'] = 'this_year'; }
 $period = report_period_from_request($_GET, true);
 if ($period['error'] ?? null) { $period = report_period_from_request(['period' => 'this_year'], true) + ['error_shown' => $period['error']]; }
-$level = in_array($_GET['level'] ?? '', ['province', 'district', 'sector'], true) ? $_GET['level'] : 'province';
+$level = in_array($_GET['level'] ?? '', ['country', 'region', 'province', 'district', 'sector'], true) ? $_GET['level'] : 'province'; // CHANGED (Task 6): + country, region
+require_once '../../includes/customer_profile.php'; cp_ensure($conn);
 $bm = preg_match('/^\d{4}-\d{2}$/', (string) ($_GET['bm'] ?? '')) ? $_GET['bm'] : date('Y-m');
 $by = preg_match('/^\d{4}$/', (string) ($_GET['by'] ?? '')) ? $_GET['by'] : date('Y');
 
@@ -117,7 +118,7 @@ include '../../includes/sidebar.php';
     <div class="col-6 col-md-2 ca-custom"><label class="form-label small mb-0">From</label><input type="date" name="from" class="form-control form-control-sm" value="<?= an_e($_GET['from'] ?? ''); ?>"></div>
     <div class="col-6 col-md-2 ca-custom"><label class="form-label small mb-0">To</label><input type="date" name="to" class="form-control form-control-sm" value="<?= an_e($_GET['to'] ?? ''); ?>"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-0">Location level</label><select name="level" class="form-select form-select-sm">
-        <?php foreach (['province' => 'Province', 'district' => 'District', 'sector' => 'Sector'] as $k => $l) { ?><option value="<?= $k; ?>" <?= $level === $k ? 'selected' : ''; ?>><?= $l; ?></option><?php } ?></select></div>
+        <?php foreach (['country' => 'Country', 'region' => 'Region (province / state)', 'province' => 'Province', 'district' => 'District', 'sector' => 'Sector'] as $k => $l) { ?><option value="<?= $k; ?>" <?= $level === $k ? 'selected' : ''; ?>><?= $l; ?></option><?php } ?></select></div>
     <input type="hidden" name="bm" value="<?= an_e($bm); ?>"><input type="hidden" name="by" value="<?= an_e($by); ?>">
     <div class="col-12 col-md-2"><button class="btn btn-sm btn-primary w-100">Show</button></div>
 </form>
@@ -143,7 +144,7 @@ include '../../includes/sidebar.php';
             </div>
             <?php if ($b) { $parts = preg_split('/\s+/', trim($b['name'])) ?: ['?']; ?>
                 <div class="d-flex align-items-center gap-3 mt-3 flex-wrap">
-                    <?php if ($b['photo']) { ?><img class="ca-avatar" src="<?= an_e('../../' . ltrim($b['photo'], '/')); ?>" alt=""><?php } else { ?><span class="ca-avatar"><?= an_e(strtoupper(mb_substr($parts[0], 0, 1) . (isset($parts[1]) ? mb_substr($parts[1], 0, 1) : ''))); ?></span><?php } ?>
+                    <?php if ($b['photo']) { ?><img class="ca-avatar" src="<?= an_e(cp_photo_src((int) $b['id'], $b['photo'], '')); ?>" alt="" style="object-fit:cover"><?php } else { ?><span class="ca-avatar"><?= an_e(strtoupper(mb_substr($parts[0], 0, 1) . (isset($parts[1]) ? mb_substr($parts[1], 0, 1) : ''))); ?></span><?php } ?>
                     <div style="min-width:0;">
                         <div class="ca-name"><?= an_e($b['name']); ?></div>
                         <div class="ca-id mt-1">Customer ID<span><?= an_e($b['code']); ?></span></div>

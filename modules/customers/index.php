@@ -6,6 +6,7 @@ require_once '../../includes/sms_messages.php'; // NEW: sms_customer_code() (the
 require_role(['Admin', 'Manager', 'Employee']);
 $pageSearchScope = 'customers'; // tells the topbar search what module we're in
 require '../../includes/pagination.php';
+require_once '../../includes/customer_profile.php'; cp_ensure($conn); // NEW (Task 6): photo, country, profile link
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
 
@@ -82,17 +83,17 @@ $customers = mysqli_query($conn, "SELECT customers.*,
 <tr>
     <!-- NEW: the Customer ID used in the welcome SMS (RMC + the customer number with 6 digits). -->
     <td class="text-nowrap fw-semibold"><?= htmlspecialchars(sms_customer_code($conn, (int) $customer['id']), ENT_QUOTES, 'UTF-8'); ?></td>
-    <td><?= htmlspecialchars($customer['name'], ENT_QUOTES, 'UTF-8'); ?></td>
+    <td><a href="view.php?id=<?= (int) $customer['id']; ?>" class="d-inline-flex align-items-center gap-2 text-decoration-none"><?= cp_avatar($customer, 26, ''); ?><span><?= htmlspecialchars($customer['name'], ENT_QUOTES, 'UTF-8'); ?></span></a></td>
     <td class="text-nowrap">
         <?= htmlspecialchars($customer['phone'] ?? '—', ENT_QUOTES, 'UTF-8'); ?>
-        <?php if (!$phoneOk) { ?>
+        <?php if (strpos((string) ($customer['phone'] ?? ''), '+') === 0) { ?><span class="badge bg-info text-dark" title="International number: no SMS is sent abroad">Intl</span><?php } elseif (!$phoneOk) { ?>
             <span class="badge bg-warning text-dark" title="This number cannot receive SMS. It must be 10 digits starting with 07.">Check number</span>
         <?php } ?>
     </td>
     <td><?= htmlspecialchars($customer['email'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td>
     <td><?php
-        $locationParts = array_filter([$customer['sector'] ?? '', $customer['district'] ?? '', $customer['province'] ?? '']);
-        echo $locationParts ? htmlspecialchars(implode(', ', $locationParts), ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>';
+        $locTxt = cp_location($customer); // CHANGED (Task 6): Rwanda or abroad
+        echo $locTxt !== '' ? htmlspecialchars($locTxt, ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>';
     ?></td>
     <td><?php if ($balance > 0.009) { ?>
     <span class="text-danger fw-semibold">RWF <?= number_format($balance, 2); ?></span>

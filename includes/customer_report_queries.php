@@ -28,6 +28,9 @@ function customer_report_types(): array
         'statement'   => 'Customer Statement',
         'top'         => 'Top Customers',
         'loyalty'     => 'Loyalty Points',
+        'countries'   => 'Customers by Country & Region',      // NEW (Task 6)
+        'idcomplete'  => 'Identification Completeness',        // NEW (Task 6)
+        'international' => 'International Customers',          // NEW (Task 6)
     ];
 }
 
@@ -115,11 +118,88 @@ function customer_report_build(mysqli $conn, string $type, array $req): array
         case 'statement':   return customer_report_statement($conn, $report, $period, $customer);
         case 'top':         return customer_report_top($conn, $report, $period, $cid);
         case 'loyalty':     return customer_report_loyalty($conn, $report, $period, $cid);
+        case 'countries': case 'idcomplete': case 'international': return customer_report_profile($conn, $report, $type, $period, $cid); // NEW (Task 6)
     }
     return $fail('Please choose a report.');
 }
 
 /* ---------------------------------------------------------------------------------------- */
+
+/** NEW (Task 6): country / region distribution, identification completeness, international customers.
+ *  Registered-in-period filter on the customer's registration date. ID numbers and passport copies are never listed:
+ *  the identification report says only whether each item is on file. */
+function customer_report_profile(mysqli $conn, array $report, string $type, array $period, int $cid): array
+{
+    require_once __DIR__ . '/customer_profile.php'; cp_ensure($conn);
+    $w = ['c.is_active = 1']; $t = ''; $p = [];
+    if (!empty($period['start'])) { $w[] = 'DATE(c.created_at) BETWEEN ? AND ?'; $t .= 'ss'; $p[] = $period['start']; $p[] = $period['end']; }
+    if ($cid) { $w[] = 'c.id = ?'; $t .= 'i'; $p[] = $cid; }
+    if ($type === 'international') { $w[] = "COALESCE(NULLIF(TRIM(c.country), ''), 'RW') <> 'RW'"; }
+    $rows = sales_report_fetch($conn, 'SELECT c.id, c.name, c.phone, c.email, c.country, c.province, c.district, c.sector, c.cell, c.village, c.region, c.city,
+            c.national_id, c.passport_number, c.passport_file, c.photo, c.created_at,
+            (SELECT COUNT(*) FROM sales s WHERE s.customer_id = c.id AND s.status IN ' . CUSTOMER_REPORT_PURCHASE_STATUSES . ') AS purchases,
+            (SELECT COALESCE(SUM(s.total_amount), 0) FROM sales s WHERE s.customer_id = c.id AND s.status IN ' . CUSTOMER_REPORT_PURCHASE_STATUSES . ') AS bought
+        FROM customers c WHERE ' . implode(' AND ', $w) . ' ORDER BY c.name', $t, $p);
+    $report['notes'][] = 'Customers registered before country was recorded are counted as Rwandan. Customer records were not changed.';
+    if ($type === 'countries') {
+        $g = [];
+        foreach ($rows as $r) {
+            $iso = cp_country($r);
+            $reg = $iso === 'RW' ? (($r['province'] ?? '') ?: 'Province not recorded') : (($r['region'] ?? '') ?: 'Region not recorded');
+            $k = $iso . '|' . $reg;
+            if (!isset($g[$k])) { $g[$k] = ['country' => cp_country_name($iso), 'region' => $reg, 'customers' => 0, 'buyers' => 0, 'bought' => 0.0]; }
+            $g[$k]['customers']++; $g[$k]['bought'] += (float) $r['bought']; if ((int) $r['purchases'] > 0) { $g[$k]['buyers']++; }
+        }
+        usort($g, function ($a, $b) { return [$a['country'] === 'Rwanda' ? 0 : 1, $a['country'], -$a['customers']] <=> [$b['country'] === 'Rwanda' ? 0 : 1, $b['country'], -$b['customers']]; });
+        $countries = array_unique(array_column($g, 'country'));
+        $intl = count(array_filter($rows, function ($r) { return cp_country($r) !== 'RW'; }));
+        $report['summary'] = [['Customers', number_format(count($rows))], ['Countries', number_format(count($countries))], ['International customers', number_format($intl) . ($rows ? ' (' . round(100 * $intl / count($rows), 1) . '%)' : '')]];
+        $report['columns'] = [['key' => 'country', 'label' => 'Country', 'w' => 16], ['key' => 'region', 'label' => 'Province / State / Region', 'w' => 22],
+            ['key' => 'customers', 'label' => 'Customers', 'w' => 10, 'align' => 'R', 'type' => 'int'], ['key' => 'buyers', 'label' => 'Have bought', 'w' => 10, 'align' => 'R', 'type' => 'int'],
+            ['key' => 'bought', 'label' => 'Bought (RWF)', 'w' => 14, 'align' => 'R', 'type' => 'money']];
+        $report['rows'] = array_values($g);
+        $report['totals'] = ['customers' => count($rows), 'buyers' => array_sum(array_column($g, 'buyers')), 'bought' => array_sum(array_column($g, 'bought'))];
+        return $report;
+    }
+    $n = [0, 0, 0, 0, 0]; $have = ['id' => 0, 'pp' => 0, 'ppf' => 0, 'photo' => 0];
+    foreach ($rows as &$r) {
+        [$score, $missing] = cp_completeness($r);
+        $n[$score]++;
+        $r['code'] = customer_report_code((int) $r['id']);
+        $r['country_name'] = cp_country_name(cp_country($r));
+        $r['location'] = cp_location($r);
+        $r['nid'] = trim((string) $r['national_id']) !== '' ? 'Yes' : '—';
+        $r['passport'] = trim((string) $r['passport_number']) !== '' ? 'Yes' : '—';
+        $r['passport_copy'] = !empty($r['passport_file']) ? 'Yes' : '—';
+        $r['has_photo'] = !empty($r['photo']) ? 'Yes' : '—';
+        $r['score'] = $score . '/4';
+        $r['missing'] = $missing ? implode(', ', $missing) : 'Complete';
+        $have['id'] += $r['nid'] === 'Yes'; $have['pp'] += $r['passport'] === 'Yes'; $have['ppf'] += $r['passport_copy'] === 'Yes'; $have['photo'] += $r['has_photo'] === 'Yes';
+    }
+    unset($r);
+    $tot = max(1, count($rows));
+    $pc = function ($x) use ($tot) { return number_format($x) . ' (' . round(100 * $x / $tot, 1) . '%)'; };
+    $report['summary'] = [['Customers', number_format(count($rows))], ['Fully identified (4/4)', $pc($n[4])], ['National ID on file', $pc($have['id'])],
+        ['Passport number on file', $pc($have['pp'])], ['Passport copy on file', $pc($have['ppf'])], ['Photograph on file', $pc($have['photo'])]];
+    $report['columns'] = [['key' => 'code', 'label' => 'Customer ID', 'w' => 10], ['key' => 'name', 'label' => 'Name', 'w' => 16], ['key' => 'country_name', 'label' => 'Country', 'w' => 10],
+        ['key' => 'location', 'label' => 'Location', 'w' => 18]];
+    if ($type === 'international') {
+        $report['columns'][] = ['key' => 'phone', 'label' => 'Phone', 'w' => 12];
+        $report['columns'][] = ['key' => 'passport', 'label' => 'Passport', 'w' => 7];
+        $report['columns'][] = ['key' => 'purchases', 'label' => 'Purchases', 'w' => 8, 'align' => 'R', 'type' => 'int'];
+        $report['columns'][] = ['key' => 'bought', 'label' => 'Bought (RWF)', 'w' => 12, 'align' => 'R', 'type' => 'money'];
+        $report['totals'] = ['purchases' => array_sum(array_column($rows, 'purchases')), 'bought' => array_sum(array_map('floatval', array_column($rows, 'bought')))];
+        $report['summary'] = array_merge([$report['summary'][0]], [['Countries', number_format(count(array_unique(array_column($rows, 'country_name'))))], $report['summary'][4]]);
+    } else {
+        foreach ([['nid', 'National ID'], ['passport', 'Passport'], ['passport_copy', 'Passport copy'], ['has_photo', 'Photo'], ['score', 'Score'], ['missing', 'Missing']] as [$k, $l]) {
+            $report['columns'][] = ['key' => $k, 'label' => $l, 'w' => $k === 'missing' ? 16 : 7];
+        }
+        usort($rows, function ($a, $b) { return [$a['score'], $a['name']] <=> [$b['score'], $b['name']]; });
+        $report['notes'][] = 'Completeness counts four items: phone, location, an identity document (National ID or passport number), photograph. ID numbers themselves are never shown in reports.';
+    }
+    $report['rows'] = $rows;
+    return $report;
+}
 
 // Every active customer with purchases in the period and what they owe now.
 function customer_report_list(mysqli $conn, array $report, array $period, int $cid): array

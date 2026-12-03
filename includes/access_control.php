@@ -37,7 +37,7 @@ function access_catalog(): array
         'purchases'         => ['Purchase History', ['view']],
         'purchase_orders'   => ['Purchase Orders', ['view', 'create', 'edit', 'approve', 'delete', 'reports']],
         'business_parties'  => ['Business Parties', ['view', 'create', 'edit', 'delete', 'reports']],
-        'customers'         => ['Customers', ['view', 'create', 'edit', 'delete', 'reports']],
+        'customers'         => ['Customers', ['view', 'create', 'edit', 'delete', 'reports', 'identity']], // CHANGED (Task 6): + identity = see ID numbers and passport copies
         'sales'             => ['Sales', array_merge($std, ['proforma_convert'])], // CHANGED: + convert a proforma into an invoice
         'loans'             => ['Loans', ['view', 'create', 'edit', 'delete', 'reports', 'executive_delete']],
         'asset_management'  => ['Assets', ['view', 'create', 'edit', 'delete', 'reports', 'executive_delete']],
@@ -74,6 +74,7 @@ function access_catalog(): array
 
 const ACCESS_ACTION_LABELS = [
     'view' => 'View', 'create' => 'Create', 'edit' => 'Edit', 'approve' => 'Approve / reject', 'delete' => 'Delete / cancel',
+    'identity' => 'See ID numbers and passport copies', // NEW (Task 6)
     'reports' => 'Reports', 'manage' => 'Manage', 'executive_delete' => 'Executive delete (fully paid / processed)',
     'replace' => 'Replace (new version)', 'download' => 'Download', 'share' => 'Share', 'publish' => 'Publish to customers / students',
     'archive' => 'Archive', 'templates' => 'Manage SMS templates and rules', 'essential' => 'Switch off essential SMS', 'test' => 'Send test SMS',
@@ -105,6 +106,7 @@ const ACCESS_SUGGESTED_ROLES = [
 ];
 
 const ACCESS_NEW_DEFAULTS = [
+    'customers.identity' => ['admin', 'manager'], // NEW (Task 6): passport copies and ID numbers
     'library.view' => ['admin', 'manager', 'employee'], 'library.download' => ['admin', 'manager', 'employee'],
     'library.create' => ['admin', 'manager'], 'library.edit' => ['admin', 'manager'], 'library.replace' => ['admin', 'manager'],
     'sms.templates' => ['admin'], 'sms.essential' => ['admin'], 'sms.test' => ['admin'],

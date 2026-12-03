@@ -68,6 +68,7 @@ function dld_record(mysqli $conn, int $itemId, int $by, string $on, string $note
     $l = mysqli_fetch_assoc(mysqli_query($conn, "SELECT si.id, si.sale_id, s.status, s.sale_date FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.id = $itemId"));
     if (!$l || $l['status'] === 'Cancelled') { return [false, 'Sale line not found (or the sale was cancelled).']; }
     $d = mysqli_fetch_row(mysqli_query($conn, "SELECT id, status FROM dl_delegations WHERE sale_item_id = $itemId AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
+    if (!isset(dld_states($conn, [(int) $l['sale_id']])[$itemId])) { return [false, 'This line is not a service that may be delegated, so it has no delivery status to record.']; } // Task 0 review fix
     if ($d) { return [false, 'This service is delegated (DL' . str_pad((string) $d[0], 6, '0', STR_PAD_LEFT) . ', ' . $d[1] . '): complete or cancel the delegation instead.']; }
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $on) || $on > date('Y-m-d') || $on < substr((string) $l['sale_date'], 0, 10)) { return [false, 'The delivery date must be between the sale date and today.']; }
     if (!mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM users WHERE id = $by"))) { return [false, 'Choose who delivered the service.']; }

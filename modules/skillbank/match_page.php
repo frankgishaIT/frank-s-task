@@ -5,6 +5,7 @@
  * the employees best placed to learn them (workload, performance, leave) and the RM Taskers who have them; and the next steps.
  * Same access as match.php (Admins / Managers, or skillbank.profiles).
  */
+if (!isset($skills, $priority)) { header('Location: match.php?view=page&skills=' . urlencode((string) ($_GET['skills'] ?? ''))); exit; } // opened directly
 $skillIds = array_slice($skills, 0, 10);
 $sk = $skillIds ? mysqli_fetch_all(mysqli_query($conn, 'SELECT id, name, required_level FROM sb_skills WHERE id IN (' . implode(',', $skillIds) . ') ORDER BY name'), MYSQLI_ASSOC) : [];
 $skillIds = array_map('intval', array_column($sk, 'id'));

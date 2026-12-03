@@ -1,15 +1,15 @@
 <?php
 require '../../config/db.php';
 require_role(['Admin']);
-include '../../includes/header.php';
-include '../../includes/sidebar.php';
-
+// CHANGED (Task 0 review): the id is checked before any output, so the redirect works.
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
 if (!$id) {
-    header('Location: index.php?success=Invalid employee selected.');
+    header('Location: index.php?error=Invalid employee selected.');
     exit;
 }
+include '../../includes/header.php';
+include '../../includes/sidebar.php';
 
 $statement = mysqli_prepare($conn, "
     SELECT users.*, departments.name AS department_name
@@ -22,7 +22,7 @@ mysqli_stmt_execute($statement);
 $user = mysqli_fetch_assoc(mysqli_stmt_get_result($statement));
 
 if (!$user) {
-    header('Location: index.php?success=Employee not found.');
+    echo '<div class="alert alert-danger m-3">Employee not found. <a href="index.php">Back to employees</a></div>'; include '../../includes/footer.php'; // CHANGED: the page has already started
     exit;
 }
 ?>

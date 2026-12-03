@@ -1,10 +1,10 @@
 <?php
 require '../../config/db.php';
+// CHANGED (Task 0 review): the id is checked before any output, so the redirect works.
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+if (!$id) { header('Location: index.php?error=Invalid notification.'); exit; }
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
-
-$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
-if (!$id) { header('Location: index.php?success=Invalid notification.'); exit; }
 
 $userId = current_user_id();
 $role = current_user_role();
@@ -31,7 +31,7 @@ if ($isAdmin) {
 mysqli_stmt_execute($statement);
 $notification = mysqli_fetch_assoc(mysqli_stmt_get_result($statement));
 
-if (!$notification) { header('Location: index.php?success=Notification not found.'); exit; }
+if (!$notification) { echo '<div class="alert alert-danger m-3">Notification not found. <a href="index.php">Back to notifications</a></div>'; include '../../includes/footer.php'; exit; } // CHANGED: the page has already started
 ?>
 
 <div class="card shadow">

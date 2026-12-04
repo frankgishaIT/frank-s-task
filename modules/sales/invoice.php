@@ -311,6 +311,25 @@ ob_start();
   <?php } ?>
 </table>
 
+<?php // NEW (Task 1.6): RRA electronic invoicing — the receipt details once RRA accepted it, else where it stands
+require_once __DIR__ . '/../../includes/rra_ebm.php'; $rraInv = null;
+try { if (rra_settings($conn)['mode'] !== 'off') { $rraInv = rra_for_sale($conn, (int) $sale['id']); } } catch (Throwable $e) { $rraInv = null; }
+if ($rraInv) { $rraTest = $rraInv['mode'] === 'simulation'; ?>
+<div style="margin-top:8px;border:1px solid #D8DCE6;border-radius:6px;padding:6px 8px;font-size:9.5px;">
+<?php if ($rraInv['status'] === 'Accepted') { require_once __DIR__ . '/../../includes/lc_qr.php'; ?>
+  <table style="width:100%;border-collapse:collapse;"><tr><td style="vertical-align:top;">
+    <strong>RRA EBM<?= $rraTest ? ' — TEST (simulation, not a fiscal receipt)' : ''; ?></strong><br>
+    Receipt no: <?= htmlspecialchars($rraInv['rcpt_no'] . ' / ' . $rraInv['tot_rcpt_no'], ENT_QUOTES, 'UTF-8'); ?> &middot; Invoice no: <?= (int) $rraInv['invoice_no']; ?><br>
+    SDC ID: <?= htmlspecialchars((string) $rraInv['sdc_id'], ENT_QUOTES, 'UTF-8'); ?> &middot; MRC: <?= htmlspecialchars((string) $rraInv['mrc_no'], ENT_QUOTES, 'UTF-8'); ?> &middot; Date: <?= htmlspecialchars((string) $rraInv['rcpt_date'], ENT_QUOTES, 'UTF-8'); ?><br>
+    Internal data: <?= htmlspecialchars((string) $rraInv['intrl_data'], ENT_QUOTES, 'UTF-8'); ?><br>
+    Receipt signature: <?= htmlspecialchars((string) $rraInv['rcpt_sign'], ENT_QUOTES, 'UTF-8'); ?><?= $rraInv['buyer_tin'] ? '<br>Buyer TIN: ' . htmlspecialchars((string) $rraInv['buyer_tin'], ENT_QUOTES, 'UTF-8') : ''; ?>
+  </td><td style="width:70px;text-align:right;vertical-align:top;"><img src="var:rraqr" style="width:64px;height:64px;"><?php $rraQrPng = lc_qr_png(rra_qr_text($rraInv), 4, 2); ?></td></tr></table>
+<?php } else { ?>
+  <strong>RRA EBM:</strong> <?= htmlspecialchars($rraInv['status'] === 'Cancelled' ? 'not declared' : 'not yet registered with RRA (' . strtolower($rraInv['status']) . ')', ENT_QUOTES, 'UTF-8'); ?> &middot; invoice no <?= (int) $rraInv['invoice_no']; ?>
+<?php } ?>
+</div>
+<?php } ?>
+
 <?php if ($showPaymentMethods) { ?>
 <div class="info-box">
 <table class="cols">
@@ -360,7 +379,11 @@ ob_start();
 <div class="terms">
   <div class="t-heading">TAX &amp; RECEIPT NOTICE</div>
   <ol>
+    <?php if (!empty($rraInv) && $rraInv['status'] === 'Accepted' && $rraInv['mode'] === 'vsdc') { // NEW (Task 1.6) ?>
+    <li>This receipt is registered with RRA (EBM receipt <?= htmlspecialchars((string) $rraInv['rcpt_no'], ENT_QUOTES, 'UTF-8'); ?>, SDC <?= htmlspecialchars((string) $rraInv['sdc_id'], ENT_QUOTES, 'UTF-8'); ?>).</li>
+    <?php } else { ?>
     <li>This Receipt is not an official RRA/EBM tax receipt. For an official EBM Receipt, contact <?= INVOICE_HELP_PHONE; ?>.</li>
+    <?php } ?>
     <li>This system-generated RM Receipt is valid without a handwritten signature.</li>
   </ol>
 </div>
@@ -414,6 +437,7 @@ if ($isCustomerCopy) {
 $mpdf->SetTitle($docTitle . ' ' . $docNumber);
 $mpdf->SetHTMLHeader($headerHtml);
 $mpdf->SetHTMLFooter($footerHtml);
+if (!empty($rraQrPng)) { $mpdf->imageVars['rraqr'] = $rraQrPng; } // NEW (Task 1.6): RRA receipt QR
 $mpdf->WriteHTML($bodyHtml);
 
 $filename = ($isPending ? 'Draft-Invoice' : ($isCancelled ? 'Cancelled-Sale' : ($isUnpaidInvoice ? 'Invoice' : 'Receipt')))

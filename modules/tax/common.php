@@ -40,7 +40,7 @@ function tx_pill(string $status): string
 function tx_tabs(mysqli $conn, string $active, string $title, string $right = ''): void
 {
     $tabs = [['index.php', 'Overview', 'view'], ['taxes.php', 'Taxes & status', 'view'], ['rules.php', 'Rules & rates', 'view'], ['obligations.php', 'Obligations & payments', 'view'],
-             ['planning.php', 'Planning & reserve', 'view'], ['reports.php', 'Reports', 'reports']];
+             ['planning.php', 'Planning & reserve', 'view'], ['reports.php', 'Reports', 'reports'], ['rra.php', 'RRA EBM', 'view']]; // NEW (Task 1.6)
     echo '<style>.tx-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.tx-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
         .tx-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}.tx-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}
         .tx-k .lbl{font-size:12px;color:#6B7280}.tx-k .val{font-weight:700;font-size:1.2rem;color:#0B1A8C}.tx-k .sub{font-size:11.5px;color:#8A90A2}.tx-tbl td,.tx-tbl th{font-size:13px;vertical-align:middle}.tx-note{font-size:12px;color:#6B7280}</style>';

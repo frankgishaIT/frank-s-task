@@ -166,6 +166,7 @@ try { if (is_file(__DIR__ . '/../../includes/sb_perf.php')) { require_once __DIR
 // NEW (accountability): overdue tasks are detected and notified even when nobody opens Tasks (throttled to every 30 minutes)
 try { require_once __DIR__ . '/../../includes/task_overdue.php'; to_sweep($conn); } catch (Throwable $e) { error_log('to_sweep: ' . $e->getMessage()); }
 try { require_once __DIR__ . '/../../includes/tax_helpers.php'; tax_sweep($conn); } catch (Throwable $e) { error_log('tax_sweep: ' . $e->getMessage()); } // NEW (Task 1.5): tax deadlines and reminders
+try { require_once __DIR__ . '/../../includes/rra_ebm.php'; rra_sweep($conn); } catch (Throwable $e) { error_log('rra_sweep: ' . $e->getMessage()); } // NEW (Task 1.6): queue and send sales to RRA EBM (only when switched on)
 try { require_once __DIR__ . '/../../includes/ref_gen.php'; ref_sweep($conn, 200); } catch (Throwable $e) { error_log('ref_sweep: ' . $e->getMessage()); } // NEW (Task 8): references for records made anywhere
 // NEW (Business Insights): cross-module recommendations recomputed at most every 6 hours; one digest to Admins / Managers for new high-priority ones.
 $riCard = null;

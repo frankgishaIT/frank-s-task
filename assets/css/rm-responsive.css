@@ -57,7 +57,8 @@ html, body { max-width: 100%; }
 .modal-dialog.modal-lg, .modal-dialog.modal-xl { max-width: min(var(--bs-modal-width, 800px), calc(100vw - 1rem)); }
 .modal-content { max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); }
 .modal-body { overflow-y: auto; overflow-x: auto; min-height: 0; }
-.rm-modal, .rm-modal-box { max-width: calc(100vw - 16px) !important; max-height: calc(100vh - 16px); overflow: auto; }
+/* FIX: the page-style forms (Add / Edit …) keep their own width on computers (e.g. 700px, centred); only on small screens are they narrowed to the screen */
+@media (max-width: 760px) { .rm-modal-backdrop { padding: 8px; } .rm-modal, .rm-modal-box { max-width: calc(100vw - 16px) !important; } }
 .dropdown-menu { max-width: calc(100vw - 16px); max-height: min(70vh, 520px); overflow-y: auto; }
 .dropdown-menu .dropdown-item { white-space: normal; }
 

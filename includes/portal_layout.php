@@ -122,7 +122,7 @@ function portal_header(string $title, ?array $customer = null): void
         .table { font-size: .8rem; } .table > :not(caption) > * > * { padding: .45rem .35rem; } .table .ps-4 { padding-left: .6rem !important; } .table .btn-sm { padding: .15rem .55rem; font-size: .75rem; }
     }
     .offcanvas .p-side { width: auto; padding-bottom: 0; }
-</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=2"></head><body>
+</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=3"></head><body>
 <header class="p-head"><div class="inner">
     <div class="d-flex align-items-center gap-2">
         <?php if ($customer) { ?><button class="btn btn-sm btn-light d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#pMenu" aria-label="Menu"><i class="bi bi-list"></i></button><?php } ?>

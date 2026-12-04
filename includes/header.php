@@ -317,7 +317,7 @@
     </style>
     <link rel="stylesheet"
 href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/rm-responsive.css?v=2"><!-- NEW: layout safety net for mobile, tablet and desktop -->
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/rm-responsive.css?v=3"><!-- NEW: layout safety net for mobile, tablet and desktop -->
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 

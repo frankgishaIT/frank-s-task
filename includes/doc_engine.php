@@ -15,8 +15,9 @@
 require_once __DIR__ . '/evidence_store.php';
 require_once __DIR__ . '/rich_text.php'; // NEW: rich editor (formatted body, header, footer, positioned elements)
 
-const DE_SCHEMA = '4'; // 2: admission letter type; 3: service agreement type (Phase 5); 4: RM Tasker partnership agreement and task completion declaration (Task 3)
-const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter'];
+const DE_SCHEMA = '5'; // 2: admission letter type; 3: service agreement type (Phase 5); 4: RM Tasker partnership agreement and task completion declaration (Task 3); 5: employee ID card and field authorization letter (Task 5)
+const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter', 'CR80' => 'ID card (85.6 × 54 mm)']; // NEW (Task 5): CR80 = standard ID card size
+const DE_PAGE_MM = ['CR80' => [85.6, 54.0]];
 const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
 const DE_FONTS = RT_FONTS; // CHANGED: seven fonts available in the PDF (serif, sans, Times-like, Arial-like, condensed, typewriter)
 const DE_COLORS = ['#0B1A8C' => 'RISE MOTIVE dark blue', '#1E2FE0' => 'RISE MOTIVE blue', '#0FA968' => 'Green', '#B8860B' => 'Gold', '#1E2333' => 'Ink'];
@@ -64,6 +65,22 @@ function de_types(): array
                 'hosting_terms' => ['Hosting and third-party dependencies', 'Hosting and domain are paid by the customer to the provider chosen.'], 'special_terms' => ['Other service-specific provisions', ''],
                 'sale_ref' => ['Sales record / invoice', 'RM000123'], 'version' => ['Agreement version', '1'], 'governing_law' => ['Applicable law', 'the laws of the Republic of Rwanda']] + $org,
             'blocks' => ['fees_table' => 'Fees: the lines of the sale / invoice', 'schedule_table' => 'Payment schedule (installments), when there is one']],
+        // NEW (Task 5): employee identification card and field assignment authorization letter (layouts editable here, nothing hard-coded)
+        'employee_id_card' => ['label' => 'Employee identification card', 'prefix' => 'RM-IDC', 'legal' => false,
+            'fields' => ['employee_name' => ['Full name', 'Aline Uwase'], 'employee_id' => ['Employee ID', 'RME0007'], 'position' => ['Position / title', 'Customer Service Officer'],
+                'department' => ['Department', 'Operations'], 'branch' => ['Branch', 'Huye Branch'], 'card_number' => ['Card number', 'RM-IDC-' . date('Y') . '-0007'],
+                'valid_from' => ['Valid from', date('d M Y')], 'valid_until' => ['Valid until', date('d M Y', strtotime('+1 year'))], 'verify_url' => ['Verification page', 'https://myspace.risemotive.rw/verify/employee.php?t=…'],
+                'organization' => ['Organisation', 'RISE MOTIVE Ltd'], 'org_phone' => ['Organisation phone', '+250 788 000 000']],
+            'blocks' => ['photo' => 'Employee photograph', 'qr' => 'QR code to the verification page', 'logo' => 'RISE MOTIVE logo']],
+        'field_authorization' => ['label' => 'Field assignment authorization letter', 'prefix' => 'RM-AUTH', 'legal' => false,
+            'fields' => ['employee_name' => ['Employee', 'Aline Uwase'], 'employee_id' => ['Employee ID', 'RME0007'], 'position' => ['Position / title', 'Customer Service Officer'],
+                'department' => ['Department', 'Operations'], 'id_card_number' => ['ID card number', 'RM-IDC-' . date('Y') . '-0007'], 'purpose' => ['Purpose of the visit', 'Collect documents for a company registration'],
+                'visited' => ['Organisation / person visited', 'Huye District Office'], 'location' => ['Location', 'Huye, Ngoma sector'], 'assignment_date' => ['Assignment date', date('d F Y')],
+                'duration' => ['Expected duration', '1 day'], 'valid_from' => ['Valid from', date('d F Y')], 'valid_until' => ['Valid until', date('d F Y', strtotime('+1 day'))],
+                'instructions' => ['Additional instructions', 'Present your RISE MOTIVE ID card on arrival.'], 'reference' => ['Authorization reference', 'RM-AUTH-' . date('Y') . '-0001'],
+                'manager_name' => ['Approving manager', 'Joe H. Patrick'], 'manager_title' => ['Manager title', 'Managing Director'], 'approved_at' => ['Approved on', date('d F Y H:i')],
+                'verify_url' => ['Verification page', 'https://myspace.risemotive.rw/verify/authorization.php?t=…']] + $org,
+            'blocks' => ['qr' => 'QR code to the verification page', 'photo' => 'Employee photograph']],
         // NEW (Task 3): RM Tasker documents. LEGAL types: used only after an approver records the legal review and activates the template.
         'tasker_agreement' => ['label' => 'RM Tasker partnership agreement', 'prefix' => 'RMT-PA', 'legal' => true,
             'fields' => ['tasker_name' => ['RM Tasker (legal / business name)', 'Aline Studio'], 'tasker_representative' => ['Representative', 'Aline Design'], 'tasker_code' => ['RM Tasker code', 'RMT0002'],
@@ -156,6 +173,24 @@ function de_default_settings(string $type): array
                 . "## 14. Termination\n\nEither party may terminate this agreement by written notice if the other party seriously breaches it and does not remedy the breach within 14 days. The Customer pays for work completed up to termination.\n\n"
                 . "## 15. Disputes and applicable law\n\nThe parties will first try to settle any dispute amicably. This agreement is governed by {governing_law}, and unresolved disputes go to the competent courts.\n\n"
                 . "## 16. Other provisions\n\n{special_terms}\n\n{custom_text}\n\nThis agreement, version {version}, is the whole agreement between the parties for this service. Any amendment creates a new version that must be accepted again."];
+    }
+    if ($type === 'employee_id_card') { // NEW (Task 5): CR80 card, landscape; front only. Everything is editable in Document Templates.
+        return ['page' => 'CR80', 'orientation' => 'L', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 0, 'logo_ref' => null, 'number_prefix' => 'RM-IDC', 'flow' => 1,
+            'show_title' => 0, 'base_size' => 7, 'line_height' => 1.25, 'para_space' => 0, 'margins' => [3, 3, 3, 3], 'footer' => '', 'skills_mode' => 'confirmed', 'show_achievements' => 0, 'min_level' => 1,
+            'signatures' => [], 'title' => 'Employee Identification Card', 'subtitle' => '', 'body' => "{employee_name}\n{employee_id}",
+            'body_html' => '<table style="width:100%;border-collapse:collapse"><tr><td style="background:#0B1A8C;color:#ffffff;padding:1.2mm 2.5mm" colspan="3"><table style="width:100%"><tr><td style="width:11mm">{logo}</td><td style="color:#ffffff;font-weight:bold;font-size:9pt">{organization}<br><span style="font-size:6pt;font-weight:normal">EMPLOYEE IDENTIFICATION CARD</span></td></tr></table></td></tr>'
+                . '<tr><td style="width:22mm;padding:1.5mm 2mm 0 0;vertical-align:top">{photo}</td><td style="vertical-align:top;padding-top:1.5mm;font-size:7pt;line-height:1.3"><span style="font-size:9.5pt;font-weight:bold;color:#0B1A8C">{employee_name}</span><br>{position}<br>{department}<br><b>ID:</b> {employee_id}<br><b>Valid until:</b> {valid_until}</td>'
+                . '<td style="width:19mm;vertical-align:bottom;text-align:center;padding-top:1.5mm">{qr}<br><span style="font-size:5pt;color:#5B6275">Scan to verify</span></td></tr>'
+                . '<tr><td colspan="3" style="font-size:5pt;color:#5B6275;padding-top:0.8mm">Card {card_number} · If found, please return to {organization}, {org_phone}</td></tr></table>'];
+    }
+    if ($type === 'field_authorization') { // NEW (Task 5): official letter on letterhead
+        return ['page' => 'A4', 'orientation' => 'P', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 1, 'logo_ref' => null, 'number_prefix' => 'RM-AUTH', 'flow' => 1,
+            'footer' => '{organization} · Authorization {reference} · verify at {verify_url}', 'skills_mode' => 'confirmed', 'show_achievements' => 0, 'min_level' => 1,
+            'signatures' => [['name' => '{manager_name}', 'title' => '{manager_title} · approved digitally on {approved_at}', 'image_ref' => null], ['name' => '', 'title' => '', 'image_ref' => null]],
+            'title' => 'Official Field Assignment Authorization', 'subtitle' => 'Reference {reference}',
+            'body' => "**To whom it may concern**\n\nRISE MOTIVE Ltd hereby confirms that **{employee_name}**, {position} in the {department} department (employee ID {employee_id}, ID card {id_card_number}), is authorized to carry out the following official assignment on behalf of RISE MOTIVE:\n\n"
+                . "**Purpose:** {purpose}\n**Organisation / person visited:** {visited}\n**Location:** {location}\n**Assignment date:** {assignment_date} · expected duration: {duration}\n**Valid from {valid_from} to {valid_until}**\n\n"
+                . "**Instructions:** {instructions}\n\n{qr}\n\nThis authorization is valid only for the assignment and period above and must be presented with the employee's RISE MOTIVE identification card. Its authenticity can be checked by scanning the QR code or at {verify_url}. We thank you for the assistance you may give to our employee.\n\n{custom_text}"];
     }
     if ($type === 'tasker_agreement') { // NEW (Task 3): to be reviewed by legal personnel before activation
         return ['page' => 'A4', 'orientation' => 'P', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 1, 'logo_ref' => null, 'number_prefix' => 'RMT-PA', 'flow' => 1,
@@ -318,7 +353,7 @@ function de_render(mysqli $conn, array $s, array $values, array $blocks = []): s
         $sig .= '<td style="width:50%;text-align:center;vertical-align:bottom;padding:0 20px">' . ($img ? '<img src="' . $img . '" style="height:48px">' : '<div style="height:48px"></div>')
             . '<div style="border-top:1px solid #1E2333;padding-top:4px;font-weight:bold">' . de_fill((string) $g['name'], $values) . '</div><div style="font-size:10pt;color:#5B6275">' . de_fill((string) $g['title'], $values) . '</div></td>';
     }
-    $css = 'body{font-family:' . $font . ';color:' . $tcol . ';font-size:' . $base . 'pt}.pv-foot{display:none}@media screen{htmlpageheader{display:block;border-bottom:1px dashed #D9DEEA;margin-bottom:6px}htmlpagefooter{display:none}.pv-foot{display:block;border-top:1px dashed #D9DEEA;margin-top:8px;color:#5B6275}}.b table{border-collapse:collapse}.b td,.b th{padding:3pt 5pt;vertical-align:top}.b h1{font-size:' . ($base + 9) . 'pt;margin:6pt 0}.b h2{font-size:' . ($base + 5) . 'pt;margin:6pt 0}.b h3{font-size:' . ($base + 2) . 'pt;color:' . $acc . ';margin:8pt 0 3pt}.b blockquote{margin:0 0 6pt 10mm}.b ul,.b ol{margin:0 0 ' . $psp . 'pt}.frame{border:' . $border . ';padding:' . ($land ? '22px 40px' : '26px 34px') . (empty($s['flow']) ? ';height:' . de_frame_height($s) . 'mm' : '') . '}h4.sec{font-size:11.5pt;color:' . $acc . ';margin:12px 0 4px}'
+    $css = 'body{font-family:' . $font . ';color:' . $tcol . ';font-size:' . $base . 'pt}.pv-foot{display:none}@media screen{htmlpageheader{display:block;border-bottom:1px dashed #D9DEEA;margin-bottom:6px}htmlpagefooter{display:none}.pv-foot{display:block;border-top:1px dashed #D9DEEA;margin-top:8px;color:#5B6275}}.b table{border-collapse:collapse}.b td,.b th{padding:3pt 5pt;vertical-align:top}.b h1{font-size:' . ($base + 9) . 'pt;margin:6pt 0}.b h2{font-size:' . ($base + 5) . 'pt;margin:6pt 0}.b h3{font-size:' . ($base + 2) . 'pt;color:' . $acc . ';margin:8pt 0 3pt}.b blockquote{margin:0 0 6pt 10mm}.b ul,.b ol{margin:0 0 ' . $psp . 'pt}.frame{border:' . $border . ';padding:' . (isset(DE_PAGE_MM[$s['page'] ?? '']) ? '0' : ($land ? '22px 40px' : '26px 34px')) . (empty($s['flow']) ? ';height:' . de_frame_height($s) . 'mm' : '') . '}h4.sec{font-size:11.5pt;color:' . $acc . ';margin:12px 0 4px}'
         . '.t{font-size:' . ($land ? '30pt' : '22pt') . ';color:' . $acc . ';text-align:center;font-weight:bold;margin:6px 0 2px}.st{text-align:center;font-size:13pt;color:#5B6275;margin-bottom:14px}'
         . '.b{' . ($land && empty($s['body_html']) ? 'text-align:center;' : '') . 'line-height:' . $lh . '}.b p{margin:0 0 ' . $psp . 'pt}table.sk{width:100%;border-collapse:collapse;margin:8px 0;font-size:10pt}table.sk th{background:#EEF3FF;color:' . $acc . ';text-align:left;padding:4px 6px}table.sk td{border-bottom:1px solid #E4E7EF;padding:4px 6px;text-align:left}'
         . '.f{text-align:center;font-size:8.5pt;color:#8A90A2;margin-top:16px}';
@@ -335,7 +370,8 @@ function de_render(mysqli $conn, array $s, array $values, array $blocks = []): s
 /** Inner frame height in mm, so the border always closes around the page (page height minus margins and border / padding allowance). */
 function de_frame_height(array $s): int
 {
-    $dims = ['A4' => [210, 297], 'A5' => [148, 210], 'Letter' => [216, 279]][$s['page'] ?? 'A4'] ?? [210, 297];
+    $dims = ['A4' => [210, 297], 'A5' => [148, 210], 'Letter' => [216, 279], 'CR80' => [54, 85.6]][$s['page'] ?? 'A4'] ?? [210, 297]; // CHANGED (Task 5): + ID card
+    if (isset(DE_PAGE_MM[$s['page'] ?? ''])) { $h = ($s['orientation'] ?? 'L') === 'P' ? $dims[1] : $dims[0]; $m = de_margins($s); return max(20, (int) ($h - $m[0] - $m[2])); }
     $h = ($s['orientation'] ?? 'P') === 'L' ? $dims[0] : $dims[1];
     $m = de_margins($s); // CHANGED: follows the page margins and the page header / footer
     $extra = (trim(strip_tags((string) ($s['header_html'] ?? ''))) !== '' ? 12 : 0) + (trim(strip_tags((string) ($s['pfooter_html'] ?? ''))) !== '' ? 12 : 0);
@@ -356,6 +392,9 @@ function de_sample(string $type): array
     $blocks = [];
     if (isset(de_types()[$type]['blocks']['fees_table'])) { $blocks['fees_table'] = de_table(['Invoice', 'Amount', 'Paid', 'Balance', 'Payment plan'], [['LC-INV-0042', 'RWF 260,000', 'RWF 0', 'RWF 260,000', '15 Dec 2026: RWF 156,000; 15 Feb 2027: RWF 104,000']]); }
     if (isset(de_types()[$type]['blocks']['schedule_table'])) { $blocks['fees_table'] = de_table(['Service / item', 'Qty', 'Unit price', 'Amount'], [['Website development', '1', 'RWF 1,200,000', 'RWF 1,200,000']]); $blocks['schedule_table'] = de_table(['Installment', 'Due date', 'Amount'], [['1', date('d M Y'), 'RWF 600,000'], ['2', date('d M Y', strtotime('+6 weeks')), 'RWF 600,000']]); }
+    if (isset(de_types()[$type]['blocks']['qr'])) { require_once __DIR__ . '/lc_qr.php'; $blocks['qr'] = '<img src="' . lc_qr_data_uri('https://myspace.risemotive.rw/verify/', 4) . '" style="width:' . ($type === 'employee_id_card' ? '17mm' : '28mm') . '">'; } // NEW (Task 5)
+    if (isset(de_types()[$type]['blocks']['photo'])) { $blocks['photo'] = '<div style="width:' . ($type === 'employee_id_card' ? '22mm;height:27mm' : '25mm;height:30mm') . ';background:#E8ECFF;border:0.3mm solid #C9D1F5;text-align:center;color:#8A90A2;font-size:6pt;padding-top:10mm">PHOTO</div>'; }
+    if (isset(de_types()[$type]['blocks']['logo'])) { $lu = de_company_logo_uri(); $blocks['logo'] = $lu ? '<img src="' . $lu . '" style="height:9mm">' : ''; }
     if (isset(de_types()[$type]['blocks']['skills_table'])) { $blocks['skills_table'] = de_skills_table([['name' => 'Tax declarations', 'category' => 'Finance and Accounting', 'level' => 'Advanced', 'status' => 'Workplace Proven'], ['name' => 'Customer care', 'category' => 'Customer Service', 'level' => 'Intermediate', 'status' => 'Verified']]); }
     return [$v, $blocks];
 }
@@ -377,16 +416,33 @@ function de_skills_table(array $rows): string
     return $h . '</table>';
 }
 
-function de_pdf(array $settings, string $html, string $filename, bool $download = true): void
+/** NEW (Task 5): the configured mPDF of a template (page, card size, margins, font) — shared by de_pdf and de_pdf_bytes. */
+function de_mpdf(array $settings): \Mpdf\Mpdf
 {
     require_once __DIR__ . '/../vendor/autoload.php';
     @set_time_limit(120);
     @ini_set('pcre.backtrack_limit', '20000000');
     $fmt = (DE_PAGES[$settings['page'] ?? 'A4'] ?? 'A4') . (($settings['orientation'] ?? 'P') === 'L' ? '-L' : '');
+    if (isset(DE_PAGE_MM[$settings['page'] ?? ''])) { [$cw, $ch] = DE_PAGE_MM[$settings['page']]; $fmt = ($settings['orientation'] ?? 'L') === 'P' ? [$ch, $cw] : [$cw, $ch]; } // NEW (Task 5): card size
     $mg = de_margins($settings); // CHANGED: margins, header and footer from the template
     $hasH = trim(strip_tags((string) ($settings['header_html'] ?? ''))) !== ''; $hasF = trim(strip_tags((string) ($settings['pfooter_html'] ?? ''))) !== '';
     $m = new \Mpdf\Mpdf(['format' => $fmt, 'margin_left' => $mg[3], 'margin_right' => $mg[1], 'margin_top' => $mg[0] + ($hasH ? 12 : 0), 'margin_bottom' => $mg[2] + ($hasF ? 12 : 0),
         'margin_header' => max(3, $mg[0] - 2), 'margin_footer' => max(3, $mg[2] - 2), 'default_font' => isset(DE_FONTS[$settings['font'] ?? '']) ? $settings['font'] : 'dejavuserif', 'tempDir' => sys_get_temp_dir() . '/mpdf']);
+    return $m;
+}
+
+/** NEW (Task 5): the PDF as a string (e.g. to convert an ID card to JPG). */
+function de_pdf_bytes(array $settings, string $html, string $title): string
+{
+    $m = de_mpdf($settings);
+    $m->SetTitle($title);
+    $m->WriteHTML($html);
+    return $m->Output('', \Mpdf\Output\Destination::STRING_RETURN);
+}
+
+function de_pdf(array $settings, string $html, string $filename, bool $download = true): void
+{
+    $m = de_mpdf($settings);
     $m->SetTitle($filename);
     $m->WriteHTML($html);
     while (ob_get_level()) { ob_end_clean(); }

@@ -132,6 +132,11 @@ if ($rmCompactUi) { ?>
         <i class="bi bi-calendar-plus"></i> Leave Requests
     </a>
 
+    <!-- NEW (Task 5): every employee's ID card and field authorization letters -->
+    <a href="../staffdocs/id_card.php" class="<?= navActive('/staffdocs/', $currentPath) ?>">
+        <i class="bi bi-person-vcard"></i> My ID &amp; Authorizations
+    </a>
+
     <!-- NEW: MULTI-BRANCH MANAGEMENT -->
     <a href="../branches/index.php" class="<?= navActive('/branches/', $currentPath) ?>">
         <i class="bi bi-diagram-3"></i> Branch Management

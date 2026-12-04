@@ -56,6 +56,20 @@ if ($miId) {
         $miSell = $R['price'] !== null ? (string) round((float) $R['price'], 2) : '';
     }
 }
+// NEW (Task 4.1): "Approve as a new service" from an RM Tasker's service suggestion — prefilled, and linked back on save.
+$sgSug = null; $sgId = (int) ($_POST['dl_suggestion_id'] ?? $_GET['sug'] ?? 0);
+if ($sgId) {
+    require_once __DIR__ . '/../../includes/dl_suggestions.php';
+    require_once __DIR__ . '/../../includes/access_control.php';
+    $sgSug = dls_get($conn, $sgId);
+    if ($sgSug && !in_array($sgSug['status'], DLS_OPEN, true)) { $sgSug = null; }
+    if ($sgSug && !isset($_POST['save'])) {
+        $itemType = 'Service'; $product_name = $sgSug['name'];
+        $description = trim($sgSug['description'] . "\n\nCoverage: " . $sgSug['coverage'] . "\nCompletion time: " . $sgSug['est_time']);
+        if ($sgSug['category'] && in_array($sgSug['category'], $serviceCategories, true)) { $category = $sgSug['category']; }
+        if ($sgSug['currency'] === 'RWF') { $miSell = (string) round(((float) $sgSug['min_price'] + (float) $sgSug['max_price']) / 2, 2); }
+    }
+}
 if (isset($_POST['save'])) {
     // The database value stays 'Item' for products (all existing records use it); on screen it is "Product".
     $itemType = in_array($_POST['item_type'] ?? '', ['Item', 'Service'], true) ? $_POST['item_type'] : 'Item';
@@ -132,6 +146,9 @@ if (isset($_POST['save'])) {
             mysqli_stmt_bind_param($statement, 'ssssddisis', $itemType, $product_name, $product_code, $description, $buying_price, $selling_price, $quantity, $unit, $reorderLevel, $category);
             mysqli_stmt_execute($statement);
             $newProductId = mysqli_insert_id($conn);
+            if ($sgSug) { // NEW (Task 4.1): the suggestion becomes "Approved — new service", linked to the new service
+                dls_decide($conn, $sgSug, 'approve_link', 'Added to RM Offerings as ' . $product_code, (int) ($_SESSION['user_id'] ?? 0), (int) $newProductId, null);
+            }
             if ($miOpp) { // NEW (RM Market Insights): link the new item to the approved opportunity
                 mysqli_query($conn, 'UPDATE mi_opportunities SET product_id = ' . (int) $newProductId . ' WHERE id = ' . (int) $miOpp['id']);
                 mi_audit($conn, (int) $miOpp['id'], null, 'linked', 'Added to RM Offerings as ' . $product_code . ' (item #' . (int) $newProductId . ')');
@@ -151,6 +168,7 @@ if (isset($_POST['save'])) {
 
         if (!isset($error)) {
             notify($conn, ($itemType === 'Service' ? 'Service' : 'Product') . ' Added', '"' . $product_name . '" (' . $product_code . ') has been added.');
+            if ($sgSug) { header('Location: ../delegations/suggestions.php?id=' . (int) $sgSug['id'] . '&success=' . urlencode('Service added to RM Offerings with code ' . $product_code . ' and the suggestion approved. You can now register the RM Tasker as provider.')); exit; }
             if ($miOpp) { header('Location: ../market/decision.php?id=' . (int) $miOpp['id'] . '&success=' . urlencode('Added to RM Offerings with code ' . $product_code . '.' . ($itemType === 'Item' ? ' Next: create the purchase order.' : ''))); exit; } // NEW (RM Market Insights)
             header('Location: index.php?success=' . urlencode(($itemType === 'Service' ? 'Service' : 'Product') . ' added successfully with code ' . $product_code . '.'));
             exit;
@@ -180,6 +198,7 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             <?php } ?>
 
             <form method="POST" id="productForm">
+                <?php if ($sgSug) { ?><input type="hidden" name="dl_suggestion_id" value="<?= (int) $sgSug['id']; ?>"><div class="alert alert-info small py-2" style="border-radius:10px">From RM Tasker service suggestion <?= $h($sgSug['ref']); ?> (proposed <?= $h($sgSug['currency']); ?> <?= number_format((float) $sgSug['min_price']); ?>–<?= number_format((float) $sgSug['max_price']); ?>). Check and set RISE MOTIVE's own price, then save: the suggestion is approved and linked.</div><?php } ?>
                 <?php if ($miOpp) { ?><input type="hidden" name="mi_opportunity_id" value="<?= (int) $miOpp['id']; ?>"><div class="alert alert-info small py-2" style="border-radius:10px">From RM Market Insights: approved opportunity "<?= $h($miOpp['name']); ?>". Check the details, then save. Opening quantity stays 0: stock comes from the purchase order.</div><?php } // NEW ?>
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">

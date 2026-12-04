@@ -50,6 +50,9 @@ function portal_header(string $title, ?array $customer = null): void
         $menu = [['tasker.php', 'list-check', 'My Tasks']];
         if (is_file(__DIR__ . '/../portal/tasker_payments.php')) { $menu[] = ['tasker_payments.php', 'cash-stack', 'My Payments']; }
         if (is_file(__DIR__ . '/../portal/tasker_skills.php')) { $menu[] = ['tasker_skills.php', 'patch-check', 'My Skills']; } // NEW: RM SkillBank for Taskers
+        if (is_file(__DIR__ . '/../portal/tasker_suggest.php')) { $menu[] = ['tasker_suggest.php', 'lightbulb', 'Suggest a Service']; } // NEW (Task 4.1)
+        if (is_file(__DIR__ . '/../portal/tasker_profile.php')) { $menu[] = ['tasker_profile.php', 'person', 'My Profile']; } // NEW (Task 4.2)
+        if ($here === 'tasker_agreement.php') { $here = 'tasker.php'; }
     }
     ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

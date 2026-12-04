@@ -30,7 +30,7 @@ function dl_users(mysqli $conn): array { return array_column(mysqli_fetch_all(my
 
 function dl_tabs(mysqli $conn, string $active, string $title, string $right = ''): void
 {
-    $tabs = [['index.php', 'Overview', 'view'], ['list.php', 'Delegations', 'view'], ['taskers.php', 'RM Taskers', 'view'], ['offerings.php', 'Services & Taskers', 'view'], ['agreements.php', 'Agreements', 'view'], ['compare.php', 'Compare', 'view'],
+    $tabs = [['index.php', 'Overview', 'view'], ['list.php', 'Delegations', 'view'], ['taskers.php', 'RM Taskers', 'view'], ['offerings.php', 'Services & Taskers', 'view'], ['agreements.php', 'Agreements', 'view'], ['suggestions.php', 'Suggestions', 'view'], ['compare.php', 'Compare', 'view'],
         ['payments.php', 'Payments', 'finance'], ['disputes.php', 'Payment disputes', 'finance'], ['issues.php', 'Quality & issues', 'view'], ['performance.php', 'Performance', 'view'],
         ['staff.php', 'Staff delegation', 'reports'], ['reports.php', 'Reports', 'reports'], ['internal.php', 'Internalization', 'reports'], ['lost.php', 'Unavailable requests', 'view'], ['settings.php', 'Settings', 'settings']];
     echo '<style>.dl-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.dl-tabs::-webkit-scrollbar{display:none}

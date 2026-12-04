@@ -116,13 +116,17 @@ dl_tabs($conn, 'taskers.php', $t['code'] . ' · ' . $t['display'], ($canEdit ? '
 ?>
 <div class="row g-3 mb-3">
 <div class="col-lg-7"><div class="card h-100"><div class="card-body py-2 small">
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><span class="dl-st dl-blue">RM Tasker</span><?= dl_status_chip($t['tasker_status']); ?><?= dl_status_chip($t['availability']); ?>
+    <?php require_once __DIR__ . '/../../includes/dl_suggestions.php'; $tpf = dls_profile($conn, $pid); // NEW (Task 4.2): communication profile and photo (staff only)
+    $tsg = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM dl_suggestions WHERE party_id = $pid AND status <> 'Withdrawn'"))[0]; ?>
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><?= dls_avatar(['photo_ref' => $tpf['photo_ref'], 'display' => $t['display']], 'tasker_photo.php?party=' . $pid, 44); ?><span class="dl-st dl-blue">RM Tasker</span><?= dl_status_chip($t['tasker_status']); ?><?= dl_status_chip($t['availability']); ?>
         <?php if ((int) $t['preferred']) { ?><span class="dl-st dl-gold"><i class="bi bi-award"></i> PREFERRED RM TASKER</span><?php } ?>
         <?php if (!$h || $h['done'] < (int) dl_setting($conn, 'min_history')) { ?><span class="dl-st">New / limited history</span><?php } ?></div>
     <table class="table table-sm mb-0 dl-tbl"><tbody>
         <tr><th style="width:38%">Name</th><td><?= dl_e($t['name']); ?><?= $t['business_name'] ? ' · ' . dl_e($t['business_name']) : ''; ?><?= $t['tin'] ? ' · TIN ' . dl_e($t['tin']) : ''; ?></td></tr>
         <tr><th>Phone / email</th><td><?= dl_e($t['phone']); ?><?= $t['email'] ? ' · ' . dl_e($t['email']) : ' · <span class="text-danger">no email</span>'; ?></td></tr>
         <tr><th>Location</th><td><?= dl_e(implode(', ', array_filter([$t['sector'], $t['district'], $t['province']]))); ?></td></tr>
+        <?php if ($tpf['alt_phone'] || $tpf['whatsapp'] || $tpf['contact_pref'] || $tpf['languages']) { ?><tr><th>Contact (set by the Tasker)</th><td><?= dl_e(implode(' · ', array_filter([$tpf['alt_phone'] ? 'other phone ' . $tpf['alt_phone'] : '', $tpf['whatsapp'] ? 'WhatsApp ' . $tpf['whatsapp'] : '', $tpf['contact_pref'] ? 'prefers ' . (DLS_CONTACT[$tpf['contact_pref']] ?? $tpf['contact_pref']) : '', $tpf['contact_hours'], $tpf['languages'] ? 'speaks ' . $tpf['languages'] : '']))); ?></td></tr><?php } ?>
+        <tr><th>Service suggestions</th><td><?= $tsg ? '<a href="suggestions.php?status=all&tasker=' . $pid . '">' . $tsg . ' suggestion(s)</a>' : '—'; ?></td></tr>
         <tr><th>Specialization</th><td><?= dl_e($t['specialization']); ?></td></tr>
         <tr><th>Experience</th><td><?= nl2br(dl_e($t['experience'])); ?></td></tr>
         <tr><th>Working availability</th><td><?= dl_e($t['availability_note'] ?: '—'); ?></td></tr>

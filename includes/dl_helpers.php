@@ -234,6 +234,8 @@ function dl_candidates(mysqli $conn, int $productId, ?float $price = null): arra
         if ($price !== null && $r['max_price'] !== null && (float) $r['max_price'] > 0 && $price > (float) $r['max_price']) { $why[] = 'price above the Tasker maximum (' . dl_money($r['max_price']) . ')'; }
         $avail = $r['availability'] === 'Unavailable' || $r['t_availability'] === 'Unavailable' ? 'Unavailable' : ($r['availability'] === 'Limited' || $r['t_availability'] === 'Limited' ? 'Limited' : 'Available');
         if ($avail === 'Unavailable') { $why[] = 'not available now'; }
+        // NEW (Task 3): no delegation without a valid partnership agreement (once the agreement template is legally reviewed and active)
+        try { require_once __DIR__ . '/dl_agreements.php'; if ($agrWhy = dla_block_reason($conn, (int) $r['party'])) { $why[] = $agrWhy; } } catch (Throwable $e) { error_log('dla_block_reason: ' . $e->getMessage()); }
         $h = $hist[(int) $r['party']] ?? ['done' => 0, 'ontime' => null, 'accepted' => null, 'quality' => null, 'perf' => null, 'assigned' => 0, 'complaints' => 0];
         $r['hist'] = $h;
         $r['limited'] = $h['done'] < $minHist;

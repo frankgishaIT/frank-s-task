@@ -23,6 +23,11 @@ $list = function (array $rs) use ($e) {
     }
 };
 ?>
+<?php // NEW (Task 3): the partnership agreement — needed to receive tasks
+require_once __DIR__ . '/../includes/dl_agreements.php'; [$agrOk, $agrLabel, $agrA] = dla_state($conn, $pid);
+if ($agrA && $agrA['status'] === 'Awaiting Acceptance') { ?><div class="alert alert-warning small">Your <b>RM Tasker Partnership Agreement</b> is waiting for your acceptance<?= dla_required($conn) ? ': you receive new tasks only once it is accepted' : ''; ?>. <a href="tasker_agreement.php" class="fw-semibold">Read and accept it</a></div>
+<?php } elseif (!$agrOk && dla_required($conn) && ($agrBlock = dla_block_reason($conn, $pid)) !== 'x') { ?><div class="alert alert-<?= $agrBlock ? 'danger' : 'warning'; ?> small">You have no valid partnership agreement (<?= $e(strtolower($agrLabel)); ?>)<?= $agrBlock ? ': you do not receive new tasks' : ': you will stop receiving new tasks after ' . $e(date('d M Y', strtotime(dla_setting($conn, 'agr_grace_until', date('Y-m-d'))))); ?>. Please contact RISE MOTIVE.</div>
+<?php } elseif ($agrA) { ?><div class="small text-muted mb-2"><?= $e($agrLabel); ?> · <a href="tasker_agreement.php">my agreement</a></div><?php } ?>
 <h1 class="mb-1">My Tasks</h1>
 <p class="text-muted mb-3">Work RISE MOTIVE has given you. Answer new requests quickly: if we cannot reach you, a RISE MOTIVE staff member may call you or write on WhatsApp so the customer is not kept waiting.</p>
 <h2>Open</h2>

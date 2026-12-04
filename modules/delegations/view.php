@@ -95,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             dl_set_status($conn, $id, 'Completed – Awaiting Verification', ['completed_at' => $now, 'completed_by_staff' => dl_uid(), 'completion_note' => $note ?: $reason, 'started_at' => $d['started_at'] ?: $now]);
             [$nf] = dl_save_files($conn, $id, 'evidence', 'evidence');
             dl_event($conn, $id, 'completed', 'Completion recorded by staff for the Tasker' . ($nf ? ' · ' . $nf . ' evidence file(s)' : ''), 'staff', 1, $reason, 1);
+            try { require_once __DIR__ . '/../../includes/dl_agreements.php'; dla_declare($conn, $id, null, dl_uid()); } catch (Throwable $e) { error_log('dla_declare: ' . $e->getMessage()); } // NEW (Task 3): waits for the Tasker's confirmation
             dl_go($back, 'success', 'Completion recorded. Verify the work next.');
         case 'deadline':
             $need(($canApprove || $isCreator) && in_array($d['status'], DL_LIVE, true), 'Not allowed.');
@@ -258,6 +259,13 @@ dl_tabs($conn, 'list.php', $d['ref'] . ' · ' . $d['product_name'], dl_status_ba
             <?php if ($files) { ?><div class="col-12"><div class="text-muted">Files</div><?php foreach ($files as $fl) { ?><a href="file.php?id=<?= (int) $fl['id']; ?>" target="_blank" class="me-2"><i class="bi bi-paperclip"></i><?= dl_e($fl['name']); ?></a><span class="text-muted me-3">(<?= $fl['kind'] === 'evidence' ? 'evidence' : 'instruction'; ?><?= $fl['party_id'] ? ', from the Tasker' : ''; ?>)</span><?php } ?></div><?php } ?>
         </div>
     </div></div>
+    <?php require_once __DIR__ . '/../../includes/dl_agreements.php'; $decls = dla_declarations($conn, $id); if ($decls) { // NEW (Task 3) ?>
+    <div class="card mb-3"><div class="card-body py-2 small"><div class="fw-semibold mb-1">Task Completion Declaration</div>
+        <?php foreach ($decls as $dc) { ?><div class="<?= $dc['status'] === 'Superseded' ? 'text-muted' : ''; ?>"><?= dl_e($dc['number']); ?> · <span class="dl-st <?= $dc['status'] === 'Confirmed' ? 'dl-ok' : ($dc['status'] === 'Superseded' ? '' : 'dl-warn'); ?>"><?= dl_e($dc['status']); ?></span>
+            <?= $dc['confirmed_name'] ? ' · ' . dl_e($dc['confirmed_name']) . ', ' . dl_e(date('d M Y H:i', strtotime($dc['confirmed_at']))) : ''; ?><?= !(int) $dc['template_reviewed'] ? ' · <span class="text-warning">standard text (template not yet legally reviewed)</span>' : ''; ?>
+            · <a href="declaration.php?id=<?= (int) $dc['id']; ?>&view=1" target="_blank">PDF</a></div><?php } ?>
+    </div></div>
+    <?php } ?>
     <?php if ($dlfFields || $dlfAns) { // NEW (Task 2): the customer information, seen by the RM Tasker too ?>
     <div class="card mb-3"><div class="card-body py-2">
         <div class="d-flex align-items-center gap-2 mb-1"><span class="fw-semibold small">Customer information</span>

@@ -15,7 +15,7 @@
 require_once __DIR__ . '/evidence_store.php';
 require_once __DIR__ . '/rich_text.php'; // NEW: rich editor (formatted body, header, footer, positioned elements)
 
-const DE_SCHEMA = '3'; // 2: admission letter type; 3: service agreement type (Phase 5)
+const DE_SCHEMA = '4'; // 2: admission letter type; 3: service agreement type (Phase 5); 4: RM Tasker partnership agreement and task completion declaration (Task 3)
 const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter'];
 const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
 const DE_FONTS = RT_FONTS; // CHANGED: seven fonts available in the PDF (serif, sans, Times-like, Arial-like, condensed, typewriter)
@@ -64,6 +64,21 @@ function de_types(): array
                 'hosting_terms' => ['Hosting and third-party dependencies', 'Hosting and domain are paid by the customer to the provider chosen.'], 'special_terms' => ['Other service-specific provisions', ''],
                 'sale_ref' => ['Sales record / invoice', 'RM000123'], 'version' => ['Agreement version', '1'], 'governing_law' => ['Applicable law', 'the laws of the Republic of Rwanda']] + $org,
             'blocks' => ['fees_table' => 'Fees: the lines of the sale / invoice', 'schedule_table' => 'Payment schedule (installments), when there is one']],
+        // NEW (Task 3): RM Tasker documents. LEGAL types: used only after an approver records the legal review and activates the template.
+        'tasker_agreement' => ['label' => 'RM Tasker partnership agreement', 'prefix' => 'RMT-PA', 'legal' => true,
+            'fields' => ['tasker_name' => ['RM Tasker (legal / business name)', 'Aline Studio'], 'tasker_representative' => ['Representative', 'Aline Design'], 'tasker_code' => ['RM Tasker code', 'RMT0002'],
+                'tasker_tin' => ['TIN / ID or registration number', '123456789'], 'tasker_phone' => ['Phone', '0788 000 001'], 'tasker_email' => ['E-mail', 'aline@example.rw'],
+                'tasker_address' => ['Address', 'Kigali City, Gasabo, Remera'], 'tasker_services' => ['Services the RM Tasker may receive', 'Logo design; Large format printing'],
+                'payment_terms' => ['Payment of the RM Tasker', 'The share agreed for each task, paid after RISE MOTIVE verifies the work.'], 'start_date' => ['Start date', date('d F Y')],
+                'valid_until' => ['Valid until', date('d F Y', strtotime('+1 year'))], 'version' => ['Agreement version', '1'], 'governing_law' => ['Applicable law', 'the laws of the Republic of Rwanda']] + $org,
+            'blocks' => []],
+        'completion_declaration' => ['label' => 'RM Tasker task completion declaration', 'prefix' => 'RMT-TCD', 'legal' => true,
+            'fields' => ['tasker_name' => ['RM Tasker', 'Aline Studio'], 'tasker_code' => ['RM Tasker code', 'RMT0002'], 'tasker_phone' => ['RM Tasker phone', '0788 000 001'],
+                'task_ref' => ['Task reference', 'DL000012'], 'customer_ref' => ['Customer reference', 'RMC000121 · sale RM000123'], 'service_name' => ['Service performed', 'Logo design'],
+                'completion_date' => ['Completion date', date('d F Y H:i')], 'completion_note' => ['What was delivered (RM Tasker)', 'Logo delivered in PNG and PDF.'],
+                'documents_list' => ['Supporting documents submitted', 'logo_final.pdf; logo.png'], 'agreement_ref' => ['Partnership agreement in force', 'RMT-PA-' . date('Y') . '-0001'],
+                'confirmed_by' => ['Confirmed by (typed name)', 'Aline Design'], 'confirmed_at' => ['Confirmed on', date('d F Y H:i')]] + $org,
+            'blocks' => []],
     ];
 }
 
@@ -141,6 +156,34 @@ function de_default_settings(string $type): array
                 . "## 14. Termination\n\nEither party may terminate this agreement by written notice if the other party seriously breaches it and does not remedy the breach within 14 days. The Customer pays for work completed up to termination.\n\n"
                 . "## 15. Disputes and applicable law\n\nThe parties will first try to settle any dispute amicably. This agreement is governed by {governing_law}, and unresolved disputes go to the competent courts.\n\n"
                 . "## 16. Other provisions\n\n{special_terms}\n\n{custom_text}\n\nThis agreement, version {version}, is the whole agreement between the parties for this service. Any amendment creates a new version that must be accepted again."];
+    }
+    if ($type === 'tasker_agreement') { // NEW (Task 3): to be reviewed by legal personnel before activation
+        return ['page' => 'A4', 'orientation' => 'P', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 1, 'logo_ref' => null, 'number_prefix' => 'RMT-PA', 'flow' => 1,
+            'footer' => '{organization} · RM Tasker partnership agreement {document_number} · version {version}', 'skills_mode' => 'confirmed', 'show_achievements' => 1, 'min_level' => 1,
+            'signatures' => [['name' => '{signatory}', 'title' => 'For RISE MOTIVE Ltd', 'image_ref' => null], ['name' => '{tasker_representative}', 'title' => 'For the RM Tasker ({tasker_name})', 'image_ref' => null]],
+            'title' => 'RM Tasker Partnership Agreement', 'subtitle' => '{tasker_name} · {document_number}',
+            'body' => "## 1. The parties\n\nThis agreement is made on {issue_date} between **RISE MOTIVE Ltd** (RISE MOTIVE) and **{tasker_name}**, represented by {tasker_representative} (the RM Tasker), RM Tasker code {tasker_code}, TIN / ID {tasker_tin}, of {tasker_address}, phone {tasker_phone}, e-mail {tasker_email}.\n\n"
+                . "## 2. Nature of the partnership\n\nThe RM Tasker is an independent service provider, not an employee, agent or legal representative of RISE MOTIVE. RISE MOTIVE may offer the RM Tasker tasks for its customers; the RM Tasker is free to accept or decline each task. Services covered: {tasker_services}.\n\n"
+                . "## 3. Service delivery obligations\n\nFor each task accepted, the RM Tasker will: follow the instructions and quality requirements given; deliver by the agreed deadline or report any delay at once; keep RISE MOTIVE informed; deliver the work and its evidence through the RM Tasker Portal; and not subcontract the task without RISE MOTIVE's written consent.\n\n"
+                . "## 4. Payment\n\n{payment_terms} The RM Tasker is responsible for its own taxes and statutory obligations as an independent provider.\n\n"
+                . "## 5. Confidentiality\n\nThe RM Tasker keeps confidential all information received from RISE MOTIVE or its customers, uses it only to perform the task, and does not keep it longer than needed. This obligation continues after the agreement ends.\n\n"
+                . "## 6. Data protection and customer information security\n\nPersonal data of customers is processed only for the task and in accordance with Law N° 058/2021 of 13/10/2021 relating to the protection of personal data and privacy and other applicable law. The RM Tasker protects documents and data against loss, unauthorised access and disclosure, does not copy them to unsecured places, and deletes or returns them when the task is finished, unless the law requires otherwise. Any loss or unauthorised access must be reported to RISE MOTIVE without delay.\n\n"
+                . "## 7. Prohibition of unauthorised disclosure or misuse\n\nThe RM Tasker must not disclose, sell, share or use customer information or documents for any purpose other than the task, contact RISE MOTIVE customers to offer services outside RISE MOTIVE in breach of this agreement, or present itself as acting for RISE MOTIVE beyond the task.\n\n"
+                . "## 8. Responsibility for submitted work\n\nThe RM Tasker is responsible for the accuracy, quality and lawfulness of the work it submits and will correct, without additional charge, work that does not meet the agreed instructions.\n\n"
+                . "## 9. Liability\n\nThe RM Tasker is liable, in accordance with the law, for loss or damage caused by its negligence, misconduct, unauthorised actions or breach of this agreement. Nothing in this agreement limits or excludes RISE MOTIVE's own responsibilities towards its customers, the RM Tasker or third parties under the applicable law, nor any liability that cannot be limited by law.\n\n"
+                . "## 10. Dispute resolution\n\nThe parties will first try to settle any dispute amicably, including through the dispute procedure of the RM Tasker Portal. Unresolved disputes may be referred to mediation and then to the competent courts. This agreement is governed by {governing_law}.\n\n"
+                . "## 11. Duration and termination\n\nThis agreement starts on {start_date} and is valid until {valid_until}, unless renewed. Either party may end it by written notice of 14 days. RISE MOTIVE may suspend or end it at once in case of serious breach, in particular of sections 5 to 7. Tasks already accepted are completed or handed back as RISE MOTIVE reasonably directs, and work done is paid for.\n\n"
+                . "## 12. Acceptance\n\nBy accepting this agreement electronically (typed full name and a one-time code sent to the RM Tasker's phone) or by signing it, the RM Tasker confirms that it has read and understood it and agrees to it. Version {version}.\n\n{custom_text}"];
+    }
+    if ($type === 'completion_declaration') { // NEW (Task 3)
+        return ['page' => 'A4', 'orientation' => 'P', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 1, 'logo_ref' => null, 'number_prefix' => 'RMT-TCD', 'flow' => 1,
+            'footer' => '{organization} · Task completion declaration {document_number} · task {task_ref}', 'skills_mode' => 'confirmed', 'show_achievements' => 1, 'min_level' => 1,
+            'signatures' => [['name' => '{confirmed_by}', 'title' => 'RM Tasker ({tasker_name}) · {confirmed_at}', 'image_ref' => null], ['name' => '', 'title' => '', 'image_ref' => null]],
+            'title' => 'Task Completion Declaration', 'subtitle' => '{task_ref} · {document_number}',
+            'body' => "**RM Tasker:** {tasker_name} ({tasker_code}), phone {tasker_phone}\n**Task reference:** {task_ref}\n**Customer reference:** {customer_ref}\n**Service performed:** {service_name}\n**Completion date:** {completion_date}\n**Partnership agreement:** {agreement_ref}\n\n"
+                . "## Work delivered\n\n{completion_note}\n\n**Supporting documents:** {documents_list}\n\n"
+                . "## Declaration\n\nI, the undersigned, for the RM Tasker named above, declare that:\n\n1. the work and the information I submitted for this task are, to the best of my knowledge, accurate and complete;\n2. the customer's information and documents were used only for this task and handled securely, and I have not disclosed or kept them beyond what the task and the law require;\n3. I remain responsible, in accordance with the partnership agreement and the law, for any issue arising from negligence, misconduct or breach of the agreement on my part.\n\n"
+                . "This declaration does not limit RISE MOTIVE's own responsibilities towards its customers. It was confirmed by {confirmed_by} on {confirmed_at}.\n\n{custom_text}"];
     }
     return $base + ['title' => 'Competency Recommendation', 'subtitle' => '{employment_period}',
         'body' => "To whom it may concern,\n\n**{employee_name}** worked at RISE MOTIVE Ltd as {position} ({department}) during {employment_period}.\n\nDuring this period the following competencies were assessed and verified by RISE MOTIVE:\n\n{skills_table}\n\nCompetencies proven through actual work: {proven_skills}.\nRelevant work: {work_summary}.\nNotable achievements: {achievements}.\n\n{statement}\n\nThis recommendation is based on RISE MOTIVE's records and does not describe skills that were not verified. {custom_text}"];

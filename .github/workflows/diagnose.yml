@@ -1,0 +1,29 @@
+name: Diagnose live server (manual)
+
+# Run it from GitHub: Actions -> "Diagnose live server (manual)" -> Run workflow.
+# It only READS: the deployed version and the last PHP errors. It changes nothing on the server.
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read version and recent PHP errors
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          script: |
+            cd /var/www/risemotive-legacy
+            echo "== deployed commit"; git log --oneline -1
+            echo "== files changed on the server (should be empty)"; git status --short | head -20
+            echo "== PHP version"; php -v | head -1
+            echo "== syntax of the sale page and its helpers"
+            for f in modules/sales/create.php includes/sale_charges.php includes/tax_helpers.php includes/price_approval.php includes/sales_helpers.php; do php -l "$f" 2>&1 | tail -1; done
+            echo "== last PHP errors"
+            for log in /var/log/apache2/error.log /var/log/nginx/error.log /var/log/php*-fpm.log /var/www/risemotive-legacy/error_log /var/www/risemotive-legacy/modules/sales/error_log; do
+              [ -f "$log" ] && { echo "-- $log"; grep -i "php" "$log" | tail -n 25; }
+            done
+            true

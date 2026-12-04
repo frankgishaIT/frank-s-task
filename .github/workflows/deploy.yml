@@ -15,4 +15,11 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
-          script: bash /var/www/risemotive-legacy/deploy.sh
+          script: |
+            cd /var/www/risemotive-legacy
+            mkdir -p ~/server_backup_dec4
+            git diff > ~/server_backup_dec4/server_changes.diff
+            cp --parents includes/pawapay.php includes/digital_payment_helpers.php modules/rm_loans/application.php modules/sales/create.php modules/sales/digital_payment_callback.php modules/sales/digital_payments.php ~/server_backup_dec4/ || true
+            git stash
+            rm -f includes/pawapay.php
+            bash /var/www/risemotive-legacy/deploy.sh

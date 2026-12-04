@@ -84,7 +84,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $go('error', 'Unknown action.');
 }
 
-$files = dl_files($conn, $id);
+$files = array_values(array_filter(dl_files($conn, $id), function ($x) { return $x['kind'] !== 'info'; }));
+// NEW (Task 2): the customer information and documents RISE MOTIVE gave for this task (not after it was reassigned / cancelled)
+require_once __DIR__ . '/../includes/dl_forms.php';
+$dlfShow = !in_array($d['status'], ['Reassigned', 'Cancelled', 'Rejected'], true);
+$dlfAns = $dlfShow ? dlf_answers($conn, $id) : [];
+$dlfFields = $dlfShow ? dlf_fields($conn, (int) $d['product_id'], false) : [];
 $ev = mysqli_fetch_all(mysqli_query($conn, "SELECT created_at, details, reason, actor, on_behalf FROM dl_events WHERE delegation_id = $id AND (visible_to_tasker = 1 OR (actor = 'tasker' AND party_id = $pid)) ORDER BY id DESC"), MYSQLI_ASSOC);
 $o = dl_offering($conn, (int) $d['product_id']);
 $e = 'portal_e';
@@ -111,6 +116,10 @@ portal_alerts();
             <?php if ($files) { ?><div class="col-12"><div class="small text-muted">Files</div><?php foreach ($files as $f) { ?><div><a href="tasker_file.php?ref=<?= $e($d['ref']); ?>&f=<?= (int) $f['id']; ?>" target="_blank"><i class="bi bi-paperclip"></i> <?= $e($f['name']); ?></a> <span class="small text-muted"><?= $f['kind'] === 'evidence' ? '(delivery)' : ''; ?></span></div><?php } ?></div><?php } ?>
         </div>
     </div></div>
+    <?php if ($dlfAns) { ?>
+    <div class="card mb-3"><div class="card-body"><h2>Customer information</h2><div class="small text-muted mb-1">Given by RISE MOTIVE for this task. Use it as it is; ask RISE MOTIVE if something is missing.</div>
+        <?= dlf_render_answers($dlfAns, function ($fid) use ($d) { return 'tasker_file.php?ref=' . urlencode($d['ref']) . '&f=' . $fid; }, $dlfFields); ?></div></div>
+    <?php } ?>
     <?php if ($d['verified_at']) { ?>
     <div class="card mb-3"><div class="card-body"><h2>Feedback from RISE MOTIVE</h2>
         <div>Quality <?= $e((float) $d['quality_rating']); ?>/5 · customer satisfaction <?= $e((float) $d['satisfaction_rating']); ?>/5 · instructions <?= $e((float) $d['instructions_rating']); ?>/5 · communication <?= $e((float) $d['communication_rating']); ?>/5 · <?= (int) $d['ontime'] ? 'on time' : 'late'; ?></div>

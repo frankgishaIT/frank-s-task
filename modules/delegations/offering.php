@@ -102,6 +102,11 @@ dl_tabs($conn, 'offerings.php', $p['product_name'], dl_fulfilment_badge($o['fulf
 </div></form>
 </div>
 <div class="col-xl-5">
+<?php // NEW (Task 2): the customer information form of this service
+require_once __DIR__ . '/../../includes/dl_forms.php'; $dlfN = count(dlf_fields($conn, $id)); $dlfReq = count(array_filter(dlf_fields($conn, $id), function ($x) { return (int) $x['required'] === 1; })); ?>
+<div class="card mb-3"><div class="card-body py-2 small d-flex align-items-center gap-2">
+    <div><div class="fw-semibold">Delegation Requirements / Customer Information Form</div><div class="text-muted"><?= $dlfN ? $dlfN . ' field(s), ' . $dlfReq . ' mandatory: filled when this service is delegated, seen by the RM Tasker.' : 'No form yet: the RM Tasker only gets the work instructions.'; ?></div></div>
+    <a href="form.php?id=<?= $id; ?>" class="btn btn-outline-primary btn-sm ms-auto text-nowrap"><?= $dlfN ? 'Open the form' : 'Build the form'; ?></a></div></div>
 <div class="card"><div class="card-body py-2">
     <div class="d-flex justify-content-between align-items-center mb-1"><span class="fw-semibold small">RM Taskers who can provide it (<?= count($c['eligible']); ?>)</span><?php if ($c['eligible']) { ?><a href="compare.php?product=<?= $id; ?>" class="btn btn-outline-primary btn-sm py-0">Compare</a><?php } ?></div>
     <?php foreach ($c['eligible'] as $r) { ?>

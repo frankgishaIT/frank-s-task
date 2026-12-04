@@ -22,12 +22,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 2000);
     $now = dl_now();
     $need = function (bool $ok, string $msg) use ($back) { if (!$ok) { dl_go($back, 'error', $msg); } };
-    $sendToTasker = function () use ($conn, $id) {
+    $sendToTasker = function () use ($conn, &$id) { // FIX: by reference, so after a reassignment it sends the NEW delegation (it used to reopen the old one)
         $urgent = (bool) mysqli_fetch_row(mysqli_query($conn, 'SELECT urgent FROM dl_delegations WHERE id = ' . $id))[0];
         $dd = dl_get($conn, $id);
         dl_set_status($conn, $id, 'Awaiting Tasker Acceptance', ['notified_at' => dl_now(), 'followup_due_at' => dl_followup_due($conn, $urgent, $dd['deadline']), 'followup_notified_at' => null]);
         return dl_notify_tasker($conn, dl_get($conn, $id), 'assigned');
     };
+    if ($act === 'info') { // NEW (Task 2): give or correct the customer information of the task
+        require_once __DIR__ . '/../../includes/dl_forms.php';
+        $need($canAct || $isCreator || $canApprove, 'You cannot change this delegation.');
+        $need(!in_array($d['status'], DLF_CLOSED, true), 'This delegation is ' . $d['status'] . ': its information can no longer change.');
+        $flds = dlf_fields($conn, (int) $d['product_id']);
+        $need((bool) $flds, 'This service has no customer information form.');
+        $old = dlf_answers($conn, $id);
+        [$vals, $errs, $pend, $doc] = dlf_collect($flds, $_POST, $_FILES, $old);
+        $need(!$errs, implode(' ', $errs));
+        $ch = dlf_save($conn, $id, $flds, $vals, $pend, $doc, dl_uid());
+        if (!$ch) { dl_go($back, 'success', 'Nothing changed.'); }
+        dl_event($conn, $id, 'info_saved', ($old ? 'Customer information updated: ' : 'Customer information given: ') . implode(', ', array_slice($ch, 0, 12)) . (count($ch) > 12 ? '…' : ''), 'staff', 0, $reason ?: null, 1);
+        if ($old && $d['party_id'] && !in_array($d['status'], ['Pending Approval', 'Draft'], true)) { dl_notify_tasker($conn, $d, 'update', 'RISE MOTIVE updated the customer information of ' . $d['product_name'] . ' (' . $d['ref'] . '). Open the task to see it.'); }
+        dl_go($back, 'success', 'Customer information saved' . ($old ? ' and the RM Tasker informed.' : '.'));
+    }
     switch ($act) {
         case 'approve':
             $need($canApprove, 'Only an approver can approve.');
@@ -111,6 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nid = (int) mysqli_insert_id($conn);
             mysqli_query($conn, "INSERT INTO dl_costs (delegation_id, stage, kind, product_id, description, qty, unit_cost, amount, created_by, created_at) SELECT $nid, stage, kind, product_id, description, qty, unit_cost, amount, created_by, created_at FROM dl_costs WHERE delegation_id = $id AND stage = 'expected'");
             mysqli_query($conn, "INSERT INTO dl_files (delegation_id, kind, ref, name, user_id, party_id, created_at) SELECT $nid, kind, ref, name, user_id, party_id, created_at FROM dl_files WHERE delegation_id = $id AND kind = 'instruction'");
+            try { require_once __DIR__ . '/../../includes/dl_forms.php'; dlf_copy($conn, $id, $nid); } catch (Throwable $e) { error_log('dlf_copy: ' . $e->getMessage()); } // NEW (Task 2): the customer information follows the task
             dl_set_status($conn, $id, 'Reassigned', ['reassigned_to' => $nid, 'cancel_reason' => 'Reassigned to ' . $to['display'] . ': ' . $reason]);
             dl_event($conn, $id, 'reassigned', 'Reassigned to ' . $to['display'] . ' as ' . dl_ref($nid), 'staff', 0, $reason, 1);
             dl_event($conn, $nid, 'created', 'Reassigned from ' . $d['ref'] . ' (' . ($d['tasker']['display'] ?? '') . ') to ' . $to['display'] . ' at ' . dl_pct($rate) . ': expected payment ' . dl_money($f['tasker']), 'staff', 0, $reason);
@@ -201,9 +217,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $names = dl_users($conn);
 $ev = mysqli_fetch_all(mysqli_query($conn, 'SELECT * FROM dl_events WHERE delegation_id = ' . $id . ' ORDER BY id DESC'), MYSQLI_ASSOC);
-$sale = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT s.id, s.status, s.total_amount, s.amount_paid, s.sale_date, c.name customer, c.phone FROM sales s LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = ' . (int) $d['sale_id']));
+$sale = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT s.id, s.status, s.total_amount, s.amount_paid, s.sale_date, c.name customer, c.phone, c.phone AS customer_phone, c.email AS customer_email FROM sales s LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = ' . (int) $d['sale_id']));
 $exp = dl_costs($conn, $id, 'expected'); $act = dl_costs($conn, $id, 'actual');
-$files = dl_files($conn, $id);
+$files = array_values(array_filter(dl_files($conn, $id), function ($x) { return $x['kind'] !== 'info'; })); // NEW (Task 2): customer documents are shown with the customer information
+require_once __DIR__ . '/../../includes/dl_forms.php'; $dlfFields = dlf_fields($conn, (int) $d['product_id']); $dlfAns = dlf_answers($conn, $id); $dlfMiss = $dlfFields ? dlf_missing($conn, $id, (int) $d['product_id']) : [];
+$dlfEdit = ($canAct || $isCreator || $canApprove) && $dlfFields && !in_array($d['status'], DLF_CLOSED, true);
 $o = dl_offering($conn, (int) $d['product_id']);
 $items = mysqli_fetch_all(mysqli_query($conn, "SELECT id, product_name, buying_price FROM products WHERE item_type = 'Item' AND is_active = 1 ORDER BY product_name"), MYSQLI_ASSOC);
 $overdue = in_array($d['status'], DL_WORKING, true) && $d['deadline'] && strtotime($d['deadline']) < time();
@@ -240,6 +258,21 @@ dl_tabs($conn, 'list.php', $d['ref'] . ' · ' . $d['product_name'], dl_status_ba
             <?php if ($files) { ?><div class="col-12"><div class="text-muted">Files</div><?php foreach ($files as $fl) { ?><a href="file.php?id=<?= (int) $fl['id']; ?>" target="_blank" class="me-2"><i class="bi bi-paperclip"></i><?= dl_e($fl['name']); ?></a><span class="text-muted me-3">(<?= $fl['kind'] === 'evidence' ? 'evidence' : 'instruction'; ?><?= $fl['party_id'] ? ', from the Tasker' : ''; ?>)</span><?php } ?></div><?php } ?>
         </div>
     </div></div>
+    <?php if ($dlfFields || $dlfAns) { // NEW (Task 2): the customer information, seen by the RM Tasker too ?>
+    <div class="card mb-3"><div class="card-body py-2">
+        <div class="d-flex align-items-center gap-2 mb-1"><span class="fw-semibold small">Customer information</span>
+            <?php if ($dlfMiss) { ?><span class="dl-st dl-bad"><?= count($dlfMiss); ?> mandatory missing</span><?php } elseif ($dlfAns) { ?><span class="dl-st dl-ok">complete</span><?php } ?>
+            <span class="small text-muted">· the RM Tasker sees the same, with the documents</span>
+            <?php if ($dlfEdit) { ?><button type="button" class="btn btn-outline-primary btn-sm py-0 ms-auto" onclick="var x=document.getElementById('dlfEdit');x.style.display=x.style.display==='none'?'':'none'"><?= $dlfAns ? 'Correct / complete' : 'Fill in'; ?></button><?php } ?></div>
+        <?php if ($dlfMiss) { ?><div class="small text-danger mb-1">Missing: <?= dl_e(implode(', ', $dlfMiss)); ?></div><?php } ?>
+        <?= dlf_render_answers($dlfAns, function ($fid) { return 'file.php?id=' . $fid; }, $dlfFields); ?>
+        <?php if ($dlfEdit) { ?>
+        <form method="post" enctype="multipart/form-data" id="dlfEdit" class="mt-2 border-top pt-2" style="<?= $dlfMiss && !$dlfAns ? '' : 'display:none'; ?>"><?= dl_csrf_field(); ?><input type="hidden" name="act" value="info">
+            <?= dlf_render_form($dlfFields, $dlfAns ? dlf_answer_values($dlfAns) : dlf_defaults($dlfFields, $sale ? ['name' => $sale['customer'] ?? '', 'phone' => $sale['customer_phone'] ?? '', 'email' => $sale['customer_email'] ?? ''] : null), $dlfAns, function ($fid) { return 'file.php?id=' . $fid; }); ?>
+            <div class="d-flex gap-1 mt-2"><input name="reason" class="form-control form-control-sm" placeholder="Reason for the change (optional)" style="max-width:320px"><button class="btn btn-primary btn-sm">Save the customer information</button></div>
+        </form><?php } ?>
+    </div></div>
+    <?php } ?>
     <div class="row g-2 mb-3">
         <?php foreach ([['Assigned', $d['notified_at']], ['Accepted', $d['response_at']], ['Started', $d['started_at']], ['Completed', $d['completed_at']], ['Verified', $d['verified_at']]] as [$l, $v]) { ?>
         <div class="col"><div class="dl-kpi py-1"><div class="l"><?= $l; ?></div><div class="small fw-semibold"><?= $v ? dl_e(date('d M H:i', strtotime($v))) : '—'; ?></div></div></div>

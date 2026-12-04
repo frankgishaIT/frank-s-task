@@ -66,7 +66,7 @@ if (!$line) {
 
 $pid = (int) $line['product_id'];
 $o = dl_offering($conn, $pid);
-$customer = $line['customer_id'] ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, name, phone FROM customers WHERE id = ' . (int) $line['customer_id'])) : null;
+$customer = $line['customer_id'] ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, name, phone, email FROM customers WHERE id = ' . (int) $line['customer_id'])) : null;
 $live = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id FROM dl_delegations WHERE sale_item_id = ' . $itemId . " AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
 // NEW (delivery status): a service RISE MOTIVE already delivered is not delegated
 require_once __DIR__ . '/../../includes/dl_delivery.php'; $dlDone = dld_internal($conn, [(int) $line['sale_id']])[$itemId] ?? null;
@@ -81,6 +81,11 @@ $sbCap = []; try { require_once __DIR__ . '/../../includes/sb_match.php'; $sbCap
 // NEW (RM SkillBank for Taskers): does each eligible Tasker hold verified skills for this service?
 $sbtChk = []; try { require_once __DIR__ . '/../../includes/sb_tasker.php'; foreach ($c['eligible'] as $r) { $sbtChk[(int) $r['party']] = sbt_check($conn, (int) $r['party'], $pid); } } catch (Throwable $e) { error_log('sbt_check: ' . $e->getMessage()); }
 $sbtReason = mb_substr(trim((string) ($_POST['skill_reason'] ?? '')), 0, 255);
+// NEW (Task 2): the customer information form of this service (filled now, seen by the RM Tasker)
+require_once __DIR__ . '/../../includes/dl_forms.php';
+$dlfFields = dlf_fields($conn, $pid);
+$dlfC = $_SERVER['REQUEST_METHOD'] === 'POST' && $dlfFields ? dlf_collect($dlfFields, $_POST, $_FILES) : [[], [], [], []];
+$dlfVals = $_SERVER['REQUEST_METHOD'] === 'POST' ? $dlfC[0] : dlf_defaults($dlfFields, $customer);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $chosenId = (int) ($_POST['party_id'] ?? 0);
@@ -103,6 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif (!$chosen) { $error = 'Choose an eligible RM Tasker.'; }
     elseif ($best && (int) $best['party'] !== $chosenId && $override === '') { $error = 'You chose another RM Tasker than the recommended one: give the reason.'; }
     elseif ($instr === '') { $error = 'Give the work instructions for the RM Tasker.'; }
+    elseif ($dlfC[1]) { $error = 'Customer information: ' . implode(' ', $dlfC[1]); } // NEW (Task 2)
     elseif (strtotime($deadline) <= time()) { $error = 'The deadline must be in the future.'; }
     elseif ($changed && $dlReason === '') { $error = 'You changed the calculated deadline (' . dl_deadline_text($auto) . '): give the reason.'; }
     elseif ($sbE = sbm_referral_error($sbCap, $_POST)) { $error = $sbE; } // NEW (RM SkillBank)
@@ -143,6 +149,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$error) {
             if ($sbCap) { try { sbm_referral_record($conn, 'delegation', $did, $pid, $line['product_name'], $cid, $customer['name'] ?? null, $rev, (int) $u, $sbCap, $_POST); } catch (Throwable $e) { error_log('sbm_referral_record: ' . $e->getMessage()); } } // NEW (RM SkillBank)
             [$nf, $ferr] = dl_save_files($conn, $did, 'files', 'instruction');
+            if ($dlfFields) { // NEW (Task 2): the customer information and documents stay with the delegation
+                try { $dlfCh = dlf_save($conn, $did, $dlfFields, $dlfC[0], $dlfC[2], $dlfC[3], (int) $u); dl_event($conn, $did, 'info_saved', 'Customer information given (' . count($dlfC[0]) . ' answer(s))', 'staff', 0, null, 1); }
+                catch (Throwable $e) { error_log('dlf_save: ' . $e->getMessage()); $ferr = trim(($ferr ? $ferr . ' ' : '') . 'Some customer information could not be saved (' . $e->getMessage() . '): complete it on the delegation page.'); }
+            }
             if ($reasons && $canApprove) {
                 dl_set_status($conn, $did, $status, ['approved_by' => $u, 'approved_at' => dl_now(), 'approval_note' => 'Approved when created (approver)']);
                 dl_event($conn, $did, 'approved', 'Approved when created: ' . $reasonTxt, 'staff');
@@ -219,6 +229,7 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . dl_e($error) 
         <div class="col-5 d-flex align-items-end"><label class="small"><input type="checkbox" name="urgent" value="1" id="urg" <?= $o['urgent_hours'] ? '' : 'disabled'; ?> <?= !empty($_POST['urgent']) ? 'checked' : ''; ?>> Urgent<?= $o['urgent_hours'] ? ' (' . dl_hours_text($o['urgent_hours']) . ')' : ' (not supported)'; ?></label></div>
         <div class="col-12" id="dlReasonBox" style="display:none"><input name="deadline_reason" class="form-control form-control-sm" placeholder="Why another deadline?" value="<?= dl_e($_POST['deadline_reason'] ?? ''); ?>"></div>
         <?php if ($o['max_hours']) { ?><div class="col-12 small text-muted">Maximum allowed time: <?= dl_hours_text($o['max_hours']); ?> (beyond it a manager approves).</div><?php } ?>
+        <?php if ($dlfFields) { // NEW (Task 2) ?><div class="col-12"><div class="border rounded p-2" style="background:#FAFBFF"><div class="fw-semibold small mb-1">Customer information for the RM Tasker <span class="text-muted fw-normal">· required by this service; the Tasker sees it with the task</span></div><?= dlf_render_form($dlfFields, $dlfVals); ?></div></div><?php } ?>
         <div class="col-12"><label class="form-label small mb-0">Instructions for the RM Tasker *</label><textarea name="instructions" rows="3" class="form-control form-control-sm" required placeholder="What exactly to deliver, format, size, colours, quantity…"><?= dl_e($_POST['instructions'] ?? ''); ?></textarea>
             <?php if ($o['quality_requirements']) { ?><div class="form-text">Quality requirements: <?= dl_e($o['quality_requirements']); ?></div><?php } ?></div>
         <div class="col-12"><label class="form-label small mb-0">Location / delivery details</label><textarea name="delivery" rows="2" class="form-control form-control-sm" placeholder="Where to deliver or pick up; who to ask for"><?= dl_e($_POST['delivery'] ?? ''); ?></textarea><div class="form-text">The RM Tasker sees only these instructions and details, not the customer's account.</div></div>

@@ -254,6 +254,11 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                     <a href="index.php" class="rm-btn rm-btn-light">Cancel</a>
                 </div>
             </form>
+            <?php if ($product['item_type'] === 'Service') { // NEW (Task 2): the delegation requirements of this service
+                $pfN = 0; try { require_once __DIR__ . '/../../includes/dl_forms.php'; $pfN = count(dlf_fields($conn, (int) $id)); } catch (Throwable $e) { $pfN = 0; } ?>
+            <div class="small mt-3 p-2 border rounded" style="background:#FAFBFF">Delegation Requirements / Customer Information Form: <b><?= $pfN ? $pfN . ' field(s)' : 'none yet'; ?></b> ·
+                <a href="../delegations/form.php?id=<?= (int) $id; ?>"><?= $pfN ? 'open the form' : 'build the form'; ?></a> · <a href="../delegations/offering.php?id=<?= (int) $id; ?>">delegation settings</a></div>
+            <?php } ?>
         </div> <!-- rm-modal-body -->
     </div> <!-- rm-modal -->
 </div> <!-- rm-modal-backdrop -->

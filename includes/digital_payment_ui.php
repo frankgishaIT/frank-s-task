@@ -12,8 +12,11 @@
  * The customer approves on their OWN phone, in MTN's own prompt. This pop-up never asks for, shows or sends a PIN.
  */
 require_once __DIR__ . '/digital_payment_helpers.php';
+// The provider is PawaPay now (XentriPay before): use whichever is installed, and never stop the page if neither is.
+$dpEnabled = false;
+foreach (['pawapay_configured', 'xentripay_configured'] as $dpFn) { if (function_exists($dpFn)) { try { $dpEnabled = (bool) $dpFn(); } catch (Throwable $e) { $dpEnabled = false; } break; } }
 $dpConfig = [
-    'enabled'  => xentripay_configured(),
+    'enabled'  => $dpEnabled,
     'endpoint' => 'digital_payment.php',
     'csrf'     => dp_csrf_token(),
     'pollMs'   => 3000,

@@ -420,7 +420,8 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                         <option value="Mobile Money">Mobile Money</option>
                         <option value="Bank Transfer">Bank Transfer</option>
                         <option value="Credit">Credit</option>
-                        <?php $dpReady = xentripay_configured(); ?>
+                        <?php // Digital Payment provider: PawaPay (current) or XentriPay (earlier). The option is offered only when the provider is set up.
+                        $dpReady = false; foreach (['pawapay_configured', 'xentripay_configured'] as $dpFn) { if (function_exists($dpFn)) { try { $dpReady = (bool) $dpFn(); } catch (Throwable $e) { $dpReady = false; } break; } } ?>
                         <option value="Digital Payment"<?= $dpReady ? '' : ' disabled'; ?>>Digital Payment<?= $dpReady ? '' : ' (not set up yet)'; ?></option>
                         <?php if (!$pfConvert) { ?><option value="Proforma"<?= ($_POST['payment_method'] ?? '') === 'Proforma' ? ' selected' : ''; ?>>Proforma (quotation only)</option><?php } ?><!-- NEW (Proforma) -->
                     </select>

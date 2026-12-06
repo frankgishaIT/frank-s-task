@@ -3,7 +3,8 @@
  * NEW FILE: modules/staffdocs/id_card.php — EMPLOYEE ID CARD (Task 5.1). Every employee sees and downloads their own card
  * (PDF or JPG). With staffdocs.view_all: any employee's card and the list of all cards. With staffdocs.issue: reissue (new
  * photo / position) or revoke (lost card, departure) — the old card at once shows "not valid" on the verification page.
- * The layout is the "Employee identification card" template of Document Templates.
+ * CHANGED: by default the card is the RISE MOTIVE blue design drawn as one picture (same on screen, JPG and PDF); the
+ * "Employee identification card" template of Document Templates can still be chosen under "Card design".
  */
 require __DIR__ . '/common.php';
 $uid = isset($_GET['user']) ? (int) $_GET['user'] : $sdUid;
@@ -11,6 +12,12 @@ if ($uid !== $sdUid && !sdc('view_all')) { sd_go('id_card.php', 'error', 'You ca
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!sd_csrf_ok()) { sd_go('id_card.php?user=' . $uid, 'error', 'The form expired.'); }
     if (!sdc('issue')) { sd_go('id_card.php?user=' . $uid, 'error', 'Only HR / Admins can reissue or revoke cards.'); }
+    if (($_POST['do'] ?? '') === 'design') { // NEW: card design (RM blue drawn card, or the Document Templates layout) and tagline
+        sd_setting_set($conn, 'card_design', ($_POST['design'] ?? '') === 'template' ? 'template' : 'rm_blue');
+        $tg = mb_substr(trim((string) ($_POST['tagline'] ?? '')), 0, 40); sd_setting_set($conn, 'card_tagline', $tg !== '' ? $tg : 'Rise Beyond Limits');
+        sd_log($conn, 'card', 0, 'design', sd_card_design($conn), $sdUid);
+        sd_go('id_card.php?user=' . $uid, 'success', 'Card design saved.');
+    }
     [$ok, $m] = sd_card_end($conn, (int) ($_POST['card'] ?? 0), (string) ($_POST['how'] ?? ''), (string) ($_POST['reason'] ?? ''), $sdUid);
     sd_go('id_card.php?user=' . $uid, $ok ? 'success' : 'error', $m);
 }
@@ -20,8 +27,12 @@ if (isset($_GET['pdf']) || isset($_GET['jpg'])) {
     [$s, $html, $u] = sd_card_render($conn, $card);
     $fn = $card['card_no'] . '-' . preg_replace('/[^A-Za-z0-9]+/', '-', (string) $u['names']);
     if (!isset($_GET['inline'])) { sd_log($conn, 'card', (int) $card['id'], isset($_GET['jpg']) ? 'jpg' : 'pdf', null, $sdUid); }
-    if (isset($_GET['pdf'])) { de_pdf($s, $html, $fn, !isset($_GET['view'])); }
-    $jpg = sd_card_jpg($s, $html, $fn) ?? sd_card_jpg_gd($conn, $card);
+    $blue = sd_card_design($conn) === 'rm_blue' ? sd_card_image($conn, $card) : null; // NEW: RM blue design (same picture on screen, JPG and PDF)
+    if (isset($_GET['pdf'])) {
+        if ($blue) { $pdf = sd_card_image_pdf($blue, $fn); while (ob_get_level()) { ob_end_clean(); } header('Content-Type: application/pdf'); header('Content-Disposition: ' . (isset($_GET['view']) ? 'inline' : 'attachment') . '; filename="' . $fn . '.pdf"'); header('Content-Length: ' . strlen($pdf)); echo $pdf; exit; }
+        de_pdf($s, $html, $fn, !isset($_GET['view']));
+    }
+    $jpg = $blue ?? sd_card_jpg($s, $html, $fn) ?? sd_card_jpg_gd($conn, $card);
     if (!$jpg) { sd_go('id_card.php?user=' . $uid, 'error', 'The JPG could not be produced on this server. Please download the PDF.'); }
     while (ob_get_level()) { ob_end_clean(); }
     header('Content-Type: image/jpeg'); header('Content-Disposition: ' . (isset($_GET['inline']) ? 'inline' : 'attachment') . '; filename="' . $fn . '.jpg"'); header('Cache-Control: private, no-store'); header('Content-Length: ' . strlen($jpg)); echo $jpg; exit;
@@ -59,7 +70,13 @@ sd_tabs('id_card.php');
         <div class="fw-semibold mb-1">Reissue or revoke this card</div>
         <input name="reason" class="form-control form-control-sm mb-1" placeholder="Reason (e.g. new photograph, card lost, left the company)">
         <button name="how" value="reissue" class="btn btn-outline-primary btn-sm">Reissue (new card)</button> <button name="how" value="revoke" class="btn btn-outline-danger btn-sm" onclick="return confirm('Revoke this card?')">Revoke</button>
-        <div class="text-muted mt-1">The layout is edited in <a href="../doc_templates/index.php">Document Templates</a> ("Employee identification card").</div>
+    </div></form>
+    <form method="post" class="card border-0 shadow-sm mt-3"><div class="card-body small"><?= sd_csrf_field(); ?><input type="hidden" name="do" value="design">
+        <div class="fw-semibold mb-1">Card design (all cards)</div>
+        <label class="d-block"><input type="radio" name="design" value="rm_blue" <?= sd_card_design($conn) === 'rm_blue' ? 'checked' : ''; ?>> RISE MOTIVE blue (logo, tagline, icons, QR “Scan to Verify”)</label>
+        <label class="d-block mb-1"><input type="radio" name="design" value="template" <?= sd_card_design($conn) === 'template' ? 'checked' : ''; ?>> Layout from <a href="../doc_templates/index.php">Document Templates</a> (“Employee identification card”)</label>
+        <label class="d-block">Tagline <input name="tagline" maxlength="40" class="form-control form-control-sm d-inline-block" style="width:220px" value="<?= sd_e(sd_setting($conn, 'card_tagline', 'Rise Beyond Limits')); ?>"></label>
+        <button class="btn btn-outline-primary btn-sm mt-2">Save design</button>
     </div></form>
     <?php } ?>
 </div>

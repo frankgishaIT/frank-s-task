@@ -97,6 +97,14 @@ function sd_setting(mysqli $conn, string $k, string $default): string
     return $default;
 }
 
+/** NEW: saves a card / letter setting (same table and prefix as sd_setting). */
+function sd_setting_set(mysqli $conn, string $k, string $v): void
+{
+    $key = 'sd_' . $k;
+    try { $s = mysqli_prepare($conn, 'REPLACE INTO dl_settings (k, v) VALUES (?, ?)'); mysqli_stmt_bind_param($s, 'ss', $key, $v); mysqli_stmt_execute($s); }
+    catch (Throwable $e) { error_log('sd_setting_set: ' . $e->getMessage()); }
+}
+
 /* ---------------------------------------------------------------- ID card */
 
 /** The current card of an employee; created (or renewed after expiry) automatically. */
@@ -318,4 +326,153 @@ function sd_card_jpg_gd(mysqli $conn, array $card): ?string
     imagettftext($im, 15, 0, 35, 600, $muted, $font, 'Card ' . $card['card_no'] . ' · If found, please return to RISE MOTIVE Ltd, ' . sd_setting($conn, 'org_phone', '+250 788 000 000'));
     ob_start(); imagejpeg($im, null, 92); $out = (string) ob_get_clean(); imagedestroy($im);
     return $out;
+}
+
+/* ---------------------------------------------------------------- RM blue card design (drawn as one image) */
+
+/**
+ * NEW: the RISE MOTIVE blue staff card design (header with logo and tagline, "STAFF IDENTIFICATION CARD" bar, photo,
+ * Name / Position / Department / Branch / Staff ID / Validity with icons, QR "Scan to Verify", wave footer).
+ * Drawn with GD as one image at 20 px per mm (1712 × 1080 px, CR80 85.6 × 54 mm), so the screen, the JPG and the PDF
+ * look exactly the same on every server. Fonts: DejaVu Sans (shipped with mPDF). Returns JPEG bytes, or null.
+ * The older layout from Document Templates stays available (setting "Card design").
+ */
+function sd_card_design(mysqli $conn): string { return sd_setting($conn, 'card_design', 'rm_blue') === 'template' ? 'template' : 'rm_blue'; }
+
+function sd_card_image(mysqli $conn, array $card): ?string
+{
+    if (!function_exists('imagecreatetruecolor') || !function_exists('imagettftext')) { return null; }
+    $fd = __DIR__ . '/../vendor/mpdf/mpdf/ttfonts/';
+    $F = ['r' => $fd . 'DejaVuSans.ttf', 'b' => $fd . 'DejaVuSans-Bold.ttf', 'bi' => $fd . 'DejaVuSans-BoldOblique.ttf', 'cb' => $fd . 'DejaVuSansCondensed-Bold.ttf', 'c' => $fd . 'DejaVuSansCondensed.ttf'];
+    if (!is_file($F['r'])) { return null; }
+    foreach ($F as $k => $p) { if (!is_file($p)) { $F[$k] = $F['r']; } }
+    require_once __DIR__ . '/lc_qr.php';
+    $u = sd_employee($conn, (int) $card['user_id']);
+    if (!$u) { return null; }
+    $verify = sd_public_base() . '/verify/employee.php?t=' . $card['token'];
+    // drawn at 2× (40 px per mm) and reduced at the end, for smooth curves and text
+    $W = 3424; $H = 2160; $X = function ($x) use ($W) { return (int) round($x * $W / 1536); }; $Y = function ($y) use ($H) { return (int) round($y * $H / 1024); };
+    $im = imagecreatetruecolor($W, $H); imagealphablending($im, true);
+    $c = function ($hex, $a = 0) use ($im) { return imagecolorallocatealpha($im, hexdec(substr($hex, 0, 2)), hexdec(substr($hex, 2, 2)), hexdec(substr($hex, 4, 2)), $a); };
+    $white = $c('FFFFFF'); $navy = $c('0B2A9C'); $blue = $c('1440C0'); $label = $c('163AA6'); $ink = $c('111827'); $rule = $c('C9D3EE'); $green = $c('22A63A');
+    imagefilledrectangle($im, 0, 0, $W, $H, $c('F7F9FE'));
+    $poly = function (array $pts, $col) use ($im, $X, $Y) { $p = []; foreach ($pts as [$x, $y]) { $p[] = $X($x); $p[] = $Y($y); } imagefilledpolygon($im, $p, $col); };
+    $bez = function ($a, $b, $cc, $n = 40) { $o = []; for ($i = 0; $i <= $n; $i++) { $t = $i / $n; $o[] = [(1 - $t) ** 2 * $a[0] + 2 * (1 - $t) * $t * $cc[0] + $t * $t * $b[0], (1 - $t) ** 2 * $a[1] + 2 * (1 - $t) * $t * $cc[1] + $t * $t * $b[1]]; } return $o; };
+    $rrect = function ($x1, $y1, $x2, $y2, $r, $col, $filled = true, $th = 0) use ($im, $X, $Y) {
+        [$x1, $y1, $x2, $y2] = [$X($x1), $Y($y1), $X($x2), $Y($y2)]; $r = (int) round($r * 2.1);
+        if ($filled) {
+            imagefilledrectangle($im, $x1 + $r, $y1, $x2 - $r, $y2, $col); imagefilledrectangle($im, $x1, $y1 + $r, $x2, $y2 - $r, $col);
+            foreach ([[$x1 + $r, $y1 + $r], [$x2 - $r, $y1 + $r], [$x1 + $r, $y2 - $r], [$x2 - $r, $y2 - $r]] as [$cx, $cy]) { imagefilledellipse($im, $cx, $cy, 2 * $r, 2 * $r, $col); }
+        } else { for ($i = 0; $i < $th; $i++) { imagesetthickness($im, 1); $rr = max(1, $r - $i);
+            imageline($im, $x1 + $r, $y1 + $i, $x2 - $r, $y1 + $i, $col); imageline($im, $x1 + $r, $y2 - $i, $x2 - $r, $y2 - $i, $col); imageline($im, $x1 + $i, $y1 + $r, $x1 + $i, $y2 - $r, $col); imageline($im, $x2 - $i, $y1 + $r, $x2 - $i, $y2 - $r, $col);
+            imagearc($im, $x1 + $r, $y1 + $r, 2 * $rr, 2 * $rr, 180, 270, $col); imagearc($im, $x2 - $r, $y1 + $r, 2 * $rr, 2 * $rr, 270, 360, $col); imagearc($im, $x1 + $r, $y2 - $r, 2 * $rr, 2 * $rr, 90, 180, $col); imagearc($im, $x2 - $r, $y2 - $r, 2 * $rr, 2 * $rr, 0, 90, $col); } }
+    };
+    $line = function ($x1, $y1, $x2, $y2, $col, $th) use ($im, $X, $Y) { imagesetthickness($im, $th); imageline($im, $X($x1), $Y($y1), $X($x2), $Y($y2), $col); imagesetthickness($im, 1); };
+    // text: $cap = capital-letter height in design px; align l / c; shrinks to fit $maxW (design px)
+    $text = function (string $s, string $font, float $cap, float $x, float $y, $col, string $al = 'l', float $maxW = 0) use ($im, $X, $Y, $F) {
+        $size = $Y($cap) / 0.729 * 0.75;
+        $w = function ($sz) use ($s, $font, $F) { $b = imagettfbbox($sz, 0, $F[$font], $s); return $b[2] - $b[0]; };
+        if ($maxW > 0) { $lim = $X($maxW); $min = $size * 0.68; while ($w($size) > $lim && $size > $min) { $size *= 0.96; }
+            if ($w($size) > $lim) { $base = $s; while (mb_strlen($base) > 3 && $w($size) > $lim) { $base = mb_substr($base, 0, -1); $s = rtrim($base) . '…'; } } }
+        $px = $X($x) - ($al === 'c' ? (int) ($w($size) / 2) : 0);
+        imagettftext($im, $size, 0, $px, $Y($y), $col, $F[$font], $s);
+    };
+    // ---- header band (gradient), logo block, stripes, faint bars
+    for ($i = $X(295); $i < $W; $i++) { $t = ($i - $X(295)) / ($W - $X(295)); imageline($im, $i, 0, $i, $Y(226), $c(sprintf('%02X%02X%02X', 11 + (int) (16 * $t), 42 + (int) (40 * $t), 156 + (int) (60 * $t)))); }
+    $poly([[1215, 226], [1262, 226], [1407, 0], [1360, 0]], $white);
+    $poly([[1270, 226], [1322, 226], [1467, 0], [1415, 0]], $green);
+    $poly([[1322, 226], [1536, 226], [1536, 0], [1467, 0]], $navy);
+    foreach ([[1418, 168], [1456, 138], [1494, 98]] as [$bx, $by]) { imagefilledrectangle($im, $X($bx), $Y($by), $X($bx + 24), $Y(214), $c('3C6BE8', 50)); }
+    imagefilledrectangle($im, 0, 0, $X(295), $Y(226), $white);
+    $logo = __DIR__ . '/../assets/images/rise.jpg';
+    if (is_file($logo) && ($lg = @imagecreatefromstring((string) file_get_contents($logo)))) { imagecopyresampled($im, $lg, $X(48), $Y(14), 0, 0, $X(250) - $X(48), $Y(214) - $Y(14), imagesx($lg), imagesy($lg)); imagedestroy($lg); }
+    $line(325, 36, 325, 196, $c('FFFFFF', 30), 5);
+    $text('RISE MOTIVE Ltd', 'b', 72, 765, 124, $white, 'c', 820);
+    $tag = sd_setting($conn, 'card_tagline', 'Rise Beyond Limits');
+    $text($tag, 'bi', 34, 775, 186, $white, 'c', 520);
+    $line(388, 172, 500, 172, $c('FFFFFF', 40), 4); $line(1045, 172, 1145, 172, $c('FFFFFF', 40), 4);
+    // ---- title bar
+    $line(25, 284, 1510, 284, $blue, 6);
+    $rrect(305, 246, 1230, 320, 18, $blue);
+    $text('STAFF IDENTIFICATION CARD', 'b', 44, 768, 303, $white, 'c', 880);
+    // ---- bottom: green line, light swoosh, navy footer
+    $g1 = $bez([0, 812], [900, 893], [420, 830]); $g2 = array_reverse($bez([0, 832], [900, 900], [420, 850]));
+    $poly(array_merge($g1, $g2), $green);
+    $poly(array_merge($bez([820, 900], [1536, 760], [1250, 880]), [[1536, 1024], [820, 1024]]), $c('5D8BEE'));
+    $poly(array_merge($bez([0, 905], [1536, 838], [800, 925]), [[1536, 1024], [0, 1024]]), $navy);
+    $text($tag, 'bi', 32, 778, 975, $white, 'c', 500);
+    $line(330, 960, 470, 960, $c('FFFFFF', 30), 4); $line(1086, 960, 1226, 960, $c('FFFFFF', 30), 4);
+    // ---- photo
+    $rrect(52, 332, 422, 800, 14, $blue); $rrect(57, 337, 417, 795, 12, $white);
+    $pp = __DIR__ . '/../assets/uploads/users/' . basename((string) ($u['photo'] ?? ''));
+    $ph = (!empty($u['photo']) && is_file($pp)) ? @imagecreatefromstring((string) file_get_contents($pp)) : false;
+    [$px1, $py1, $px2, $py2] = [$X(62), $Y(342), $X(412), $Y(790)];
+    if ($ph) { // cover: crop to the frame's proportions, keep the face (upper part)
+        $sw = imagesx($ph); $sh = imagesy($ph); $tw = $px2 - $px1; $th = $py2 - $py1; $sr = $sw / $sh; $tr = $tw / $th;
+        if ($sr > $tr) { $cw = (int) ($sh * $tr); $cx = (int) (($sw - $cw) / 2); $cy = 0; $ch = $sh; } else { $cw = $sw; $ch = (int) ($sw / $tr); $cx = 0; $cy = (int) max(0, ($sh - $ch) * 0.2); }
+        imagecopyresampled($im, $ph, $px1, $py1, $cx, $cy, $tw, $th, $cw, $ch); imagedestroy($ph);
+    } else {
+        $pw = $px2 - $px1; $phh = $py2 - $py1; $pl = imagecreatetruecolor($pw, $phh);
+        imagefill($pl, 0, 0, imagecolorallocate($pl, 232, 237, 251)); $sil = imagecolorallocate($pl, 182, 195, 234);
+        imagefilledellipse($pl, (int) ($pw / 2), (int) ($phh * .36), (int) ($pw * .42), (int) ($pw * .42), $sil);
+        imagefilledellipse($pl, (int) ($pw / 2), (int) ($phh * 1.02), (int) ($pw * .9), (int) ($phh * .62), $sil);
+        imagecopy($im, $pl, $px1, $py1, 0, 0, $pw, $phh); imagedestroy($pl);
+    }
+    // ---- fields with icons
+    $ic = function (string $k, float $x, float $y) use ($im, $X, $Y, $blue, $white, $c) { // icon centred on (x, y), about 60 design px
+        $cx = $X($x); $cy = $Y($y); $s = $Y(30); $w2 = $white;
+        if ($k === 'name') { imagefilledellipse($im, $cx, $cy, 2 * $s, 2 * $s, $blue); imagefilledellipse($im, $cx, $cy - (int) ($s * .32), (int) ($s * .72), (int) ($s * .72), $w2); imagefilledarc($im, $cx, $cy + (int) ($s * .62), (int) ($s * 1.25), (int) ($s * .95), 180, 360, $w2, IMG_ARC_PIE); }
+        elseif ($k === 'pos') { imagefilledrectangle($im, $cx - $s, $cy - (int) ($s * .55), $cx + $s, $cy + (int) ($s * .8), $blue); imagesetthickness($im, (int) ($s * .18)); imagerectangle($im, $cx - (int) ($s * .38), $cy - (int) ($s * .95), $cx + (int) ($s * .38), $cy - (int) ($s * .55), $blue); imagesetthickness($im, (int) ($s * .12)); imageline($im, $cx - $s, $cy + (int) ($s * .05), $cx + $s, $cy + (int) ($s * .05), $w2); imagesetthickness($im, 1); }
+        elseif ($k === 'dept') {
+            $box = function ($x, $y, $h) use ($im, $blue) { imagefilledrectangle($im, (int) ($x - $h), (int) ($y - $h * .8), (int) ($x + $h), (int) ($y + $h * .8), $blue); };
+            $box($cx, $cy - (int) ($s * .62), $s * .34); foreach ([-.86, 0, .86] as $j) { $box($cx + (int) ($s * $j), $cy + (int) ($s * .66), $s * .27); }
+            imagesetthickness($im, max(2, (int) ($s * .11)));
+            imageline($im, $cx, $cy - (int) ($s * .35), $cx, $cy + (int) ($s * .45), $blue); imageline($im, $cx - (int) ($s * .86), $cy + (int) ($s * .08), $cx + (int) ($s * .86), $cy + (int) ($s * .08), $blue);
+            foreach ([-.86, .86] as $j) { imageline($im, $cx + (int) ($s * $j), $cy + (int) ($s * .08), $cx + (int) ($s * $j), $cy + (int) ($s * .45), $blue); }
+            imagesetthickness($im, 1); }
+        elseif ($k === 'branch') { imagefilledellipse($im, $cx, $cy - (int) ($s * .3), (int) ($s * 1.45), (int) ($s * 1.45), $blue); imagefilledpolygon($im, [$cx - (int) ($s * .66), $cy - (int) ($s * .05), $cx + (int) ($s * .66), $cy - (int) ($s * .05), $cx, $cy + $s], $blue); imagefilledellipse($im, $cx, $cy - (int) ($s * .3), (int) ($s * .55), (int) ($s * .55), $w2); }
+        elseif ($k === 'id') { imagefilledrectangle($im, $cx - $s, $cy - (int) ($s * .72), $cx + $s, $cy + (int) ($s * .72), $blue); imagefilledellipse($im, $cx - (int) ($s * .45), $cy - (int) ($s * .2), (int) ($s * .45), (int) ($s * .45), $w2); imagefilledarc($im, $cx - (int) ($s * .45), $cy + (int) ($s * .45), (int) ($s * .8), (int) ($s * .6), 180, 360, $w2, IMG_ARC_PIE);
+            foreach ([-.3, 0, .3] as $j) { imagefilledrectangle($im, $cx + (int) ($s * .1), $cy + (int) ($s * $j) - (int) ($s * .06), $cx + (int) ($s * .75), $cy + (int) ($s * $j) + (int) ($s * .06), $w2); } }
+        else { imagefilledrectangle($im, $cx - (int) ($s * .85), $cy - (int) ($s * .7), $cx + (int) ($s * .85), $cy + $s, $blue); foreach ([-.45, .45] as $j) { imagefilledrectangle($im, $cx + (int) ($s * $j) - (int) ($s * .08), $cy - $s, $cx + (int) ($s * $j) + (int) ($s * .08), $cy - (int) ($s * .55), $blue); }
+            for ($r = 0; $r < 2; $r++) { for ($q = 0; $q < 3; $q++) { $gx = $cx - (int) ($s * .55) + $q * (int) ($s * .45); $gy = $cy - (int) ($s * .1) + $r * (int) ($s * .45); imagefilledrectangle($im, $gx, $gy, $gx + (int) ($s * .28), $gy + (int) ($s * .28), $w2); } } }
+    };
+    $rows = [['name', 'Name:', (string) $u['names'], 735, 'b'], ['pos', 'Position:', (string) $u['position'], 830, 'r'], ['dept', 'Department:', (string) ($u['department'] ?: '—'), 830, 'r'],
+        ['branch', 'Branch:', (string) ($u['branch'] ?: '—'), 830, 'r'], ['id', 'Staff ID:', (string) $u['code'], 830, 'r'], ['cal', 'Validity:', date('d M Y', strtotime($card['valid_until'])), 830, 'r']];
+    $ys = [390, 477, 556, 637, 716, 794];
+    foreach ($rows as $i => [$k, $l, $v, $vx, $vf]) {
+        $y = $ys[$i]; $ic($k, 500, $y);
+        $text($l, 'b', 29, 565, $y + 15, $label, 'l', $vx - 575);
+        $vw = function ($str, $cap) use ($F, $vf, $X, $Y) { $b = imagettfbbox($Y($cap) / 0.729 * 0.75, 0, $F[$vf], $str); return ($b[2] - $b[0]) / ($X(1536) / 1536); };
+        if ($vw($v, 29) * 0.68 <= 1185 - $vx) { $text($v, $vf, 29, $vx, $y + 15, $ink, 'l', 1185 - $vx); }
+        else { // two lines, split at the space closest to the middle
+            $words = preg_split('/\s+/', $v); $best = [$v, '']; $bd = PHP_INT_MAX;
+            for ($k2 = 1; $k2 < count($words); $k2++) { $a1 = implode(' ', array_slice($words, 0, $k2)); $a2 = implode(' ', array_slice($words, $k2)); $d = abs($vw($a1, 22) - $vw($a2, 22)); if ($d < $bd) { $bd = $d; $best = [$a1, $a2]; } }
+            $text($best[0], $vf, 22, $vx, $y - 2, $ink, 'l', 1185 - $vx); $text($best[1], $vf, 22, $vx, $y + 32, $ink, 'l', 1185 - $vx);
+        }
+        if ($i < 5) { $line(565, $y + 43, 1185, $y + 43, $rule, 4); }
+    }
+    $line(1237, 365, 1237, 800, $blue, 5);
+    // ---- QR "Scan to Verify"
+    $rrect(1265, 398, 1508, 660, 14, $blue); $rrect(1270, 403, 1503, 655, 12, $white);
+    $qr = @imagecreatefromstring(lc_qr_png($verify, 10, 2));
+    if ($qr) { $q = min($X(1490) - $X(1283), $Y(642) - $Y(416)); imagecopyresized($im, $qr, (int) (($X(1265) + $X(1508) - $q) / 2), (int) (($Y(398) + $Y(660) - $q) / 2), 0, 0, $q, $q, imagesx($qr), imagesy($qr)); imagedestroy($qr); }
+    $rrect(1265, 678, 1508, 732, 26, $blue);
+    $text('Scan to Verify', 'b', 22, 1386, 717, $white, 'c', 220);
+    $text($card['card_no'], 'c', 15, 1386, 768, $c('5B6275'), 'c', 240);
+    // reduce to 1712 × 1080 (20 px per mm) and encode
+    $out = imagecreatetruecolor(1712, 1080); imagecopyresampled($out, $im, 0, 0, 0, 0, 1712, 1080, $W, $H); imagedestroy($im);
+    ob_start(); imagejpeg($out, null, 93); imagedestroy($out);
+    return (string) ob_get_clean();
+}
+
+/** The PDF of the blue card: the drawn image placed edge to edge on a CR80 page. */
+function sd_card_image_pdf(string $jpg, string $title): string
+{
+    require_once __DIR__ . '/../vendor/autoload.php';
+    $m = new \Mpdf\Mpdf(['format' => [85.6, 54.0], 'margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0, 'margin_header' => 0, 'margin_footer' => 0, 'tempDir' => sys_get_temp_dir()]);
+    $m->SetTitle($title); $m->AddPage();
+    $tmp = tempnam(sys_get_temp_dir(), 'idc') . '.jpg'; file_put_contents($tmp, $jpg);
+    $m->Image($tmp, 0, 0, 85.6, 54.0, 'jpg', '', true, false);
+    $pdf = $m->Output('', \Mpdf\Output\Destination::STRING_RETURN); @unlink($tmp);
+    return $pdf;
 }

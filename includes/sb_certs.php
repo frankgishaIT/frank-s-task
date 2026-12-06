@@ -94,12 +94,27 @@ function sbc_proven(array $rows): string
 }
 
 /** Monthly competency certificate (only when the employee has at least one verified skill). */
-function sbc_competency(mysqli $conn, int $uid, string $monthStart, ?int $actor, string $source = 'auto'): ?int
+/** NEW (Task 9): the template to use for a SkillBank document: the one chosen, else the default set in SkillBank, else the usual active one. */
+function sbc_template(mysqli $conn, string $type, ?int $chosen = null): ?array
+{
+    $t = $chosen ? de_pick($conn, $type, $chosen) : null;
+    if (!$t) { $def = (int) (sb_setting($conn, 'tpl_' . $type) ?? 0); $t = $def ? de_pick($conn, $type, $def) : null; }
+    return $t ?: de_pick($conn, $type);
+}
+
+/** NEW (Task 9): active templates of a type (to choose from). id => name (version). */
+function sbc_templates(mysqli $conn, string $type): array
+{
+    $o = []; foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, name, version, is_default FROM doc_templates WHERE doc_type = '" . mysqli_real_escape_string($conn, $type) . "' AND status = 'Active' ORDER BY is_default DESC, name"), MYSQLI_ASSOC) as $t) { $o[(int) $t['id']] = $t['name'] . ' (v' . (int) $t['version'] . ')'; }
+    return $o;
+}
+
+function sbc_competency(mysqli $conn, int $uid, string $monthStart, ?int $actor, string $source = 'auto', ?int $templateId = null): ?int
 {
     sbc_ensure($conn);
     $p = substr($monthStart, 0, 7);
     if (mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM doc_issues WHERE doc_type = 'competency' AND subject_id = $uid AND ref_type = 'month' AND ref_period = '$p' AND status <> 'Rejected'"))) { return null; }
-    $t = de_pick($conn, 'competency');
+    $t = sbc_template($conn, 'competency', $templateId); // CHANGED (Task 9)
     if (!$t) { return null; }
     $to = date('Y-m-t', strtotime($monthStart));
     $rows = sbc_skill_rows($conn, $uid, $t['s'], $to); // only skills verified by the end of that month
@@ -116,10 +131,10 @@ function sbc_competency(mysqli $conn, int $uid, string $monthStart, ?int $actor,
 }
 
 /** Employment-period recommendation: prepared from the complete history; always needs approval. */
-function sbc_recommendation(mysqli $conn, int $uid, string $statement, ?string $endDate, ?int $actor, string $note = ''): int
+function sbc_recommendation(mysqli $conn, int $uid, string $statement, ?string $endDate, ?int $actor, string $note = '', ?int $templateId = null): int
 {
     sbc_ensure($conn);
-    $t = de_pick($conn, 'recommendation');
+    $t = sbc_template($conn, 'recommendation', $templateId); // CHANGED (Task 9)
     if (!$t) { throw new RuntimeException('No active recommendation template.'); }
     $v = sbc_employee_values($conn, $uid);
     $start = $v['_created'] ? substr($v['_created'], 0, 10) : date('Y-m-d');

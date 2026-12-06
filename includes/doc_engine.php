@@ -15,7 +15,7 @@
 require_once __DIR__ . '/evidence_store.php';
 require_once __DIR__ . '/rich_text.php'; // NEW: rich editor (formatted body, header, footer, positioned elements)
 
-const DE_SCHEMA = '5'; // 2: admission letter type; 3: service agreement type (Phase 5); 4: RM Tasker partnership agreement and task completion declaration (Task 3); 5: employee ID card and field authorization letter (Task 5)
+const DE_SCHEMA = '6'; // 2: admission letter type; 3: service agreement type (Phase 5); 4: RM Tasker partnership agreement and task completion declaration (Task 3); 5: employee ID card and field authorization letter (Task 5); 6: SkillBank skill verification statement and assessment record (Task 9)
 const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter', 'CR80' => 'ID card (85.6 × 54 mm)']; // NEW (Task 5): CR80 = standard ID card size
 const DE_PAGE_MM = ['CR80' => [85.6, 54.0]];
 const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
@@ -65,6 +65,18 @@ function de_types(): array
                 'hosting_terms' => ['Hosting and third-party dependencies', 'Hosting and domain are paid by the customer to the provider chosen.'], 'special_terms' => ['Other service-specific provisions', ''],
                 'sale_ref' => ['Sales record / invoice', 'RM000123'], 'version' => ['Agreement version', '1'], 'governing_law' => ['Applicable law', 'the laws of the Republic of Rwanda']] + $org,
             'blocks' => ['fees_table' => 'Fees: the lines of the sale / invoice', 'schedule_table' => 'Payment schedule (installments), when there is one']],
+        // NEW (Task 9): more SkillBank documents, each with its own template(s)
+        'skill_verification' => ['label' => 'Skill verification statement (RM SkillBank)', 'prefix' => 'RM-SKV', 'legal' => false,
+            'fields' => $emp + ['skill' => ['Skill', 'Tax declarations'], 'skill_category' => ['Skill category', 'Finance and Accounting'], 'level' => ['Verified level', 'Advanced'],
+                'skill_status' => ['SkillBank status', 'Verified'], 'verified_on' => ['Verified on', date('d F Y')], 'verified_by' => ['Verified by', 'Mary Manager'],
+                'method' => ['Assessment method', 'Practical test'], 'assessed_by' => ['Assessed by', 'Joe H. Patrick'], 'times_used' => ['Services delivered with this skill', '12'], 'next_review' => ['Next reassessment', date('d F Y', strtotime('+1 year'))]] + $org,
+            'blocks' => []],
+        'assessment_form' => ['label' => 'Skill assessment record (RM SkillBank)', 'prefix' => 'RM-SKA', 'legal' => false,
+            'fields' => $emp + ['skill' => ['Skill', 'Tax declarations'], 'skill_category' => ['Skill category', 'Finance and Accounting'], 'required_level' => ['Level required', 'Intermediate'],
+                'declared_level' => ['Level declared', 'Advanced'], 'method' => ['Assessment method', 'Practical test'], 'result' => ['Result', 'Passed'], 'level' => ['Level awarded', 'Advanced'],
+                'assessed_on' => ['Assessed on', date('d F Y')], 'assessed_by' => ['Assessor', 'Joe H. Patrick'], 'assessment_notes' => ['Assessor notes', 'Prepared and filed three VAT declarations without error.'],
+                'verification' => ['Second-person verification', 'Approved by Mary Manager'], 'evidence' => ['Evidence on file', '2 document(s)']] + $org,
+            'blocks' => []],
         // NEW (Task 5): employee identification card and field assignment authorization letter (layouts editable here, nothing hard-coded)
         'employee_id_card' => ['label' => 'Employee identification card', 'prefix' => 'RM-IDC', 'legal' => false,
             'fields' => ['employee_name' => ['Full name', 'Aline Uwase'], 'employee_id' => ['Employee ID', 'RME0007'], 'position' => ['Position / title', 'Customer Service Officer'],
@@ -173,6 +185,14 @@ function de_default_settings(string $type): array
                 . "## 14. Termination\n\nEither party may terminate this agreement by written notice if the other party seriously breaches it and does not remedy the breach within 14 days. The Customer pays for work completed up to termination.\n\n"
                 . "## 15. Disputes and applicable law\n\nThe parties will first try to settle any dispute amicably. This agreement is governed by {governing_law}, and unresolved disputes go to the competent courts.\n\n"
                 . "## 16. Other provisions\n\n{special_terms}\n\n{custom_text}\n\nThis agreement, version {version}, is the whole agreement between the parties for this service. Any amendment creates a new version that must be accepted again."];
+    }
+    if ($type === 'skill_verification') { // NEW (Task 9)
+        return $base + ['title' => 'Skill Verification Statement', 'subtitle' => '{skill} · {level}',
+            'body' => "RISE MOTIVE Ltd confirms that **{employee_name}**, {position} ({department}), holds the skill **{skill}** ({skill_category}) at the level **{level}**, as verified through the RM SkillBank assessment procedure.\n\n**Status:** {skill_status} · verified on {verified_on} by {verified_by}\n**Assessment:** {method}, by {assessed_by}\n**Services delivered with this skill:** {times_used}\n**Next reassessment:** {next_review}\n\n{custom_text}"];
+    }
+    if ($type === 'assessment_form') { // NEW (Task 9)
+        return array_merge($base, ['orientation' => 'P', 'border' => 'classic']) + ['title' => 'Skill Assessment Record', 'subtitle' => '{skill}',
+            'body' => "**Employee:** {employee_name} · {position} · {department}\n**Skill:** {skill} ({skill_category}) · level required: {required_level} · level declared: {declared_level}\n\n**Method:** {method}\n**Result:** {result} · level awarded: {level}\n**Assessed on:** {assessed_on} by {assessed_by}\n**Assessor notes:** {assessment_notes}\n**Verification:** {verification}\n**Evidence on file:** {evidence}\n\n{custom_text}"];
     }
     if ($type === 'employee_id_card') { // NEW (Task 5): CR80 card, landscape; front only. Everything is editable in Document Templates.
         return ['page' => 'CR80', 'orientation' => 'L', 'border' => 'none', 'accent' => '#0B1A8C', 'font' => 'dejavusans', 'show_logo' => 0, 'logo_ref' => null, 'number_prefix' => 'RM-IDC', 'flow' => 1,

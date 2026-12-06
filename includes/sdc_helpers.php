@@ -417,7 +417,8 @@ function sdc_card_html(mysqli $conn, array $it, string $base, bool $showPhotos =
             $pr = (int) $c['priority'];
             if ($pr >= 5) { $chips .= '<span class="sdc-chip sdc-out">Urgent</span>'; } elseif ($pr >= 4) { $chips .= '<span class="sdc-chip sdc-low">Important</span>'; }
             $sub = ($c['end_date'] ? 'Until ' . $e(date('d M Y', strtotime($c['end_date']))) : '');
-            $big = '<div class="sdc-text">' . nl2br($e($c['body'])) . '</div>';
+            require_once __DIR__ . '/rich_content.php'; // CHANGED (Task 10): formatted announcements keep their formatting (old ones unchanged)
+            $big = '<div class="sdc-text">' . rc_render((string) $c['body']) . '</div>';
             if (!empty($c['media_url']) && preg_match('#^https?://#i', $c['media_url'])) { $rows[] = '<div class="sdc-row"><a href="' . $e($c['media_url']) . '" target="_blank" rel="noopener"><i class="bi bi-play-circle"></i> Open the attached media</a></div>'; }
             break;
     }

@@ -131,7 +131,7 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . sdc_e($error)
     <div class="col-md-4"><label class="form-label small mb-0">Intended audience</label><select name="audience" class="form-select form-select-sm">
         <option value="all">All staff</option><?php foreach (['Admin', 'Manager', 'Employee'] as $ro) { ?><option value="role:<?= $ro; ?>" <?= $v['audience'] === 'role:' . $ro ? 'selected' : ''; ?>><?= $ro; ?>s only</option><?php } ?>
         <?php foreach ($depts as $dp) { ?><option value="dept:<?= (int) $dp['id']; ?>" <?= $v['audience'] === 'dept:' . (int) $dp['id'] ? 'selected' : ''; ?>>Department: <?= sdc_e($dp['name']); ?></option><?php } ?></select></div>
-    <?= $ta('body', 'Message', $f('body'), 3); ?>
+    <div class="col-12"><label class="form-label small mb-0">Message</label><?php require_once __DIR__ . '/../../includes/rich_content.php'; echo rc_editor('body', (string) $v['body'], 120, 2000, 'Write the announcement…'); // CHANGED (Task 10) ?></div>
     <div class="col-md-12"><label class="form-label small mb-0">Media link (optional: video or document, https://…)</label><input name="media_url" class="form-control form-control-sm" value="<?= $f('media_url'); ?>"></div>
 <?php } ?>
 

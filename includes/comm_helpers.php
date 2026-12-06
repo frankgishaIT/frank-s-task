@@ -130,9 +130,12 @@ function comm_store_files(mysqli $conn, ?array $files, int $userId): array
 /** Adds a message (with its files) to a conversation and notifies the right people. Own transaction. */
 function comm_add_message(mysqli $conn, array $c, int $userId, string $body, array $files): int
 {
-    $body = trim($body);
+    // CHANGED (Task 10): formatted messages (rich text editor) are cleaned; the limits count the TEXT, not the formatting
+    require_once __DIR__ . '/rich_content.php';
+    $body = rc_clean(trim($body));
+    if (rc_text($body) === '') { $body = ''; }
     if ($body === '' && !$files) { throw new RuntimeException('Write a message or attach a file.'); }
-    if (mb_strlen($body) > 5000) { throw new RuntimeException('The message is too long (maximum 5000 characters).'); }
+    if (mb_strlen(rc_text($body)) > 5000 || mb_strlen($body) > 60000) { throw new RuntimeException('The message is too long (maximum 5000 characters).'); }
     mysqli_begin_transaction($conn);
     try {
         $s = mysqli_prepare($conn, 'INSERT INTO comm_messages (conversation_id, user_id, body) VALUES (?, ?, ?)');
@@ -238,7 +241,8 @@ function comm_notify(mysqli $conn, array $c, int $authorId, string $body, int $m
         $author = mysqli_fetch_row(mysqli_query($conn, 'SELECT names FROM users WHERE id = ' . $authorId))[0] ?? 'Someone';
         $isFirst = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM comm_messages WHERE conversation_id = $cid"))[0] === 1;
         $what = ['announcement' => 'New announcement', 'question' => $isFirst ? 'New question' : 'New response', 'private' => 'New private message'][$c['type']];
-        $preview = $body !== '' ? ': ' . mb_substr($body, 0, 120) . (mb_strlen($body) > 120 ? '…' : '') : ' (file attached)';
+        require_once __DIR__ . '/rich_content.php'; $plain = preg_replace('/\s+/', ' ', rc_text($body)); // CHANGED (Task 10): notification preview in plain text
+        $preview = $plain !== '' ? ': ' . mb_substr($plain, 0, 120) . (mb_strlen($plain) > 120 ? '…' : '') : ' (file attached)';
         // Private messages: the notification does not repeat the content (it may be confidential).
         $message = $c['type'] === 'private'
             ? $author . ' sent you a private message in "' . $c['title'] . '". Open Messages to read it.'

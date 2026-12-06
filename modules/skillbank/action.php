@@ -402,6 +402,7 @@ try {
             sb_setting_set($conn, 'cert_competency_auto', !empty($_POST['competency_auto']) ? '1' : '0');
             sb_setting_set($conn, 'cert_competency_approval', !empty($_POST['competency_approval']) ? '1' : '0');
             if ($txt('signatory', 120) !== '') { sb_setting_set($conn, 'cert_signatory', $txt('signatory', 120)); }
+            foreach (['competency', 'recommendation', 'skill_verification', 'assessment_form'] as $tt) { if (isset($_POST['tpl_' . $tt])) { $tv = (int) $_POST['tpl_' . $tt]; if ($tv === 0 || array_key_exists($tv, sbc_templates($conn, $tt))) { sb_setting_set($conn, 'tpl_' . $tt, (string) $tv); } } } // NEW (Task 9): default template per purpose
             sb_log($conn, $me, null, null, null, 'Certificate settings changed', '');
             sb_go('cert_categories.php', 'success', 'Saved.');
         }
@@ -437,11 +438,11 @@ try {
             }
             if ($do === 'cert_competency') {
                 $m = preg_match('/^\d{4}-\d{2}$/', (string) ($_POST['month'] ?? '')) ? $_POST['month'] . '-01' : date('Y-m-01', strtotime('first day of last month'));
-                $id = sbc_competency($conn, $uid, $m, $me, 'manual');
+                $id = sbc_competency($conn, $uid, $m, $me, 'manual', (int) ($_POST['tpl_competency'] ?? 0) ?: null); // CHANGED (Task 9): template chosen
                 if (!$id) { sb_go('certificates.php', 'error', 'Not prepared: the employee has no verified skill (as the template selects them), or this month\'s certificate already exists.'); }
                 sb_go('certificate.php?id=' . $id, 'success', 'Competency certificate prepared.');
             }
-            $id = sbc_recommendation($conn, $uid, $txt('statement', 1500), (string) ($_POST['end'] ?? '') ?: null, $me);
+            $id = sbc_recommendation($conn, $uid, $txt('statement', 1500), (string) ($_POST['end'] ?? '') ?: null, $me, '', (int) ($_POST['tpl_recommendation'] ?? 0) ?: null); // CHANGED (Task 9)
             sb_go('certificate.php?id=' . $id, 'success', 'Recommendation prepared; complete the statement if needed, then it is approved.');
         }
         $d = de_get($conn, (int) ($_POST['id'] ?? 0));

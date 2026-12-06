@@ -62,6 +62,10 @@ sb_tabs($conn, 'certificates.php', 'Certificates & recommendations', 'Recognitio
     <div class="row g-1 mb-1"><div class="col-6"><label>Month (competency certificate)</label><input type="month" name="month" class="form-control" value="<?= date('Y-m', strtotime('first day of last month')); ?>"></div>
         <div class="col-6"><label>Employment end (recommendation)</label><input type="date" name="end" class="form-control"></div></div>
     <div class="mb-1"><label>Recommendation statement (for a recommendation)</label><textarea name="statement" class="form-control" rows="2" maxlength="1500"></textarea></div>
+    <?php // NEW (Task 9): choose among the existing templates (Document Templates); the default is the one set in Award categories
+    $tc = sbc_templates($conn, 'competency'); $tr = sbc_templates($conn, 'recommendation'); $dc = (int) (sb_setting($conn, 'tpl_competency') ?? 0); $dr = (int) (sb_setting($conn, 'tpl_recommendation') ?? 0); ?>
+    <div class="row g-1 mb-1"><div class="col-6"><label>Template (certificate)</label><select name="tpl_competency" class="form-select"><?php foreach ($tc as $k => $n) { ?><option value="<?= $k; ?>" <?= $k === $dc ? 'selected' : ''; ?>><?= sb_e($n); ?></option><?php } ?></select></div>
+        <div class="col-6"><label>Template (recommendation)</label><select name="tpl_recommendation" class="form-select"><?php foreach ($tr as $k => $n) { ?><option value="<?= $k; ?>" <?= $k === $dr ? 'selected' : ''; ?>><?= sb_e($n); ?></option><?php } ?></select></div></div>
     <button name="do" value="cert_competency" class="btn btn-outline-primary btn-sm">Competency certificate</button> <button name="do" value="cert_recommendation" class="btn btn-outline-primary btn-sm">Employment recommendation</button></form></div>
 <?php } ?>
 </div>

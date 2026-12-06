@@ -127,6 +127,23 @@ $work = [];
 try { require_once __DIR__ . '/../../includes/sb_match.php'; sbm_ensure($conn);
     foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT e.*, t.title FROM sb_task_eval e LEFT JOIN tasks t ON t.id = e.task_id WHERE e.user_id = " . (int) $ps['person_id'] . " ORDER BY e.id DESC LIMIT 100"), MYSQLI_ASSOC) as $ev) {
         if ($isEmp && in_array((int) $ps['skill_id'], sb_ids($ev['skill_ids']), true)) { $work[] = $ev; } } } catch (Throwable $e) { }
+// NEW (Task 9): documents about this skill, from a chosen template (verification statement / assessment record)
+if ($isEmp && !$own && sbc($conn, 'certificates')) { require_once __DIR__ . '/../../includes/sb_certs.php'; $tv = sbc_templates($conn, 'skill_verification'); $ta = sbc_templates($conn, 'assessment_form'); ?>
+<div class="sb-card"><h6>Documents</h6>
+<form method="post" action="skill_doc.php" class="sb-form row g-1 align-items-end"><?= sb_csrf_field(); ?><input type="hidden" name="ps" value="<?= (int) $ps['id']; ?>">
+    <div class="col-md-5"><label>Document</label><select name="type" class="form-select" onchange="document.querySelectorAll('.sbdt').forEach(function(x){x.style.display=x.dataset.t===this.value?'':'none';x.disabled=x.dataset.t!==this.value;},this)"><option value="skill_verification">Skill verification statement</option><option value="assessment_form">Skill assessment record</option></select></div>
+    <div class="col-md-5"><label>Template</label><select name="template_id" class="form-select sbdt" data-t="skill_verification"><?php foreach ($tv as $k => $n) { ?><option value="<?= $k; ?>"><?= sb_e($n); ?></option><?php } ?></select><select name="template_id" class="form-select sbdt" data-t="assessment_form" style="display:none" disabled><?php foreach ($ta as $k => $n) { ?><option value="<?= $k; ?>"><?= sb_e($n); ?></option><?php } ?></select></div>
+    <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100">Prepare</button></div>
+    <div class="col-12"><input name="custom_text" maxlength="300" class="form-control" placeholder="Text added to the document (optional)"></div></form>
+<div class="sb-legend mt-1">Filled from the SkillBank records. Templates are edited in Document Templates; several templates per purpose can exist.</div></div>
+<?php }
+// NEW (Task 7.3): services delivered with this skill (automatic records; they never verify the skill)
+$sku = []; try { require_once __DIR__ . '/../../includes/sb_utilization.php'; $sku = array_values(array_filter(sku_for_person($conn, (string) $ps['person_type'], (int) $ps['person_id'], 200), function ($x) use ($ps) { return (int) $x['skill_id'] === (int) $ps['skill_id']; })); } catch (Throwable $e) { }
+if ($sku) { ?>
+<div class="sb-card"><h6>Used at work <span class="sb-muted">(<?= count($sku); ?> service(s) delivered)</span></h6>
+<?php foreach (array_slice($sku, 0, 15) as $x) { ?><div class="small border-bottom py-1"><?= sb_e(date('d M Y', strtotime($x['completed_on']))); ?> · <?= sb_e($x['product_name']); ?> · <a href="../sales/delivery.php?sale=<?= (int) $x['sale_id']; ?>">RM<?= str_pad((string) $x['sale_id'], 6, '0', STR_PAD_LEFT); ?></a><?= $x['delegation_id'] ? ' · DL' . str_pad((string) $x['delegation_id'], 6, '0', STR_PAD_LEFT) : ''; ?> <span class="sb-muted">· <?= sb_e(SKU_ROLES[$x['role']] ?? $x['role']); ?></span></div><?php } ?>
+<div class="sb-legend mt-1">Recorded automatically when the service was delivered. Using a skill does not verify it: verification follows the assessment.</div></div>
+<?php }
 if ($isEmp) { ?>
 <div class="sb-card"><h6>Tasks completed using this skill <span class="sb-muted">(<?= count($work); ?>)</span></h6>
 <?php if (!$work) { ?><div class="sb-muted">No reviewed task records this skill as demonstrated yet.</div><?php } ?>

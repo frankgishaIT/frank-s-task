@@ -55,6 +55,7 @@ function access_catalog(): array
         'insights'          => ['Business Insights (cross-module recommendations)', ['view', 'manage']], // NEW: spec 12.3
         'doc_templates'     => ['Document Templates', ['view', 'manage', 'approve']], // NEW: reusable templates for certificates, letters, agreements
         'tax'               => ['Tax Intelligence', ['view', 'manage', 'approve', 'payments', 'reports']],
+        'service_queue'     => ['RM Service Queue (customer tickets)', ['view', 'create', 'assign', 'reports', 'settings']], // NEW (spec 18, Task 1): everyone serves the tickets assigned to them
         'staffdocs'         => ['Employee ID cards & authorization letters', ['view_all', 'issue', 'approve']], // NEW (Task 5): everyone has their own card and requests; these are the extra rights // NEW (Task 1): taxes, rules, obligations, payments
         'skillbank'         => ['RM SkillBank', ['view', 'profiles', 'audit', 'assess', 'verify', 'taxonomy', 'recruit', 'review', 'reports', 'settings', 'compensation', 'certificates', 'cert_approve']], // NEW: competencies, verification, profiles, recruitment, referral reviews, performance reports, salary & promotion
         'finance_recon'     => ['Financial Reconciliation & Data Integrity', ['view', 'correct']], // NEW: compare Balance Sheet, funds and accounts; controlled corrections
@@ -111,6 +112,7 @@ const ACCESS_SUGGESTED_ROLES = [
 
 const ACCESS_NEW_DEFAULTS = [
     'customers.identity' => ['admin', 'manager'], // NEW (Task 6): passport copies and ID numbers
+    'service_queue.view' => ['admin', 'manager'], 'service_queue.create' => ['admin', 'manager', 'employee'], 'service_queue.assign' => ['admin', 'manager'], 'service_queue.reports' => ['admin', 'manager'], 'service_queue.settings' => ['admin'], // NEW (spec 18)
     'staffdocs.view_all' => ['admin'], 'staffdocs.issue' => ['admin'], 'staffdocs.approve' => ['admin', 'manager'], // NEW (Task 5)
     'tax.view' => ['admin', 'manager'], 'tax.reports' => ['admin', 'manager'], 'tax.manage' => ['admin'], 'tax.approve' => ['admin'], 'tax.payments' => ['admin'], // NEW (Task 1)
     'library.view' => ['admin', 'manager', 'employee'], 'library.download' => ['admin', 'manager', 'employee'],
@@ -396,6 +398,7 @@ function access_page_permission(string $script): ?string
     if ($module === 'delegations') { return '*'; } // NEW: each Delegations page checks its own permission
     if ($module === 'staff_cards') { return '*'; } // NEW: the carousel feed is for everyone; each management page checks its own permission
     if ($module === 'customer_first') { return '*'; } // NEW: every Customer First page checks its own permission
+    if ($module === 'service_queue') { return '*'; } // NEW (spec 18): own tickets for everyone; the pages check the extra rights
     if ($module === 'staffdocs') { return '*'; } // NEW (Task 5): own card / own requests for everyone; the pages check the extra rights
     if ($module === 'tax') { return '*'; } // NEW (Task 1): every Tax Intelligence page checks its own permission
     if ($module === 'fin_accounts') { return '*'; } // NEW: every Financial Accounts page checks its own permission

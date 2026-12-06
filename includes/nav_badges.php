@@ -73,6 +73,8 @@ function nb_definitions(mysqli $conn, int $me, string $role): array
     $d['purchase_orders'][] = [$mgr, 'purchase_orders', "status IN ('Draft', 'Ordered')", 'created_at'];
     // RM Customers
     $d['portal'][] = [$can('portal.edit') || $can('portal.manage'), 'portal_requests', "status = 'Open'", 'created_at'];
+    $d['service_queue'][] = [true, 'sq_tickets', "assigned_to = {me} AND status IN ('Assigned', 'In Progress')", 'assigned_at']; // NEW: customers waiting for me
+    $d['service_queue'][] = [$can('service_queue.assign'), 'sq_tickets', "status = 'Pending'", 'registered_at']; // waiting for any free employee
     $d['customer_first'][] = [$can('customer_first.manage'), 'cf_cases', "status = 'Open'", 'created_at'];
     $d['customer_first'][] = [!$can('customer_first.manage') && $can('customer_first.record'), 'cf_cases', "status = 'Open' AND handled_by = {me}", 'created_at'];
     // RM InfoSpot

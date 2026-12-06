@@ -42,6 +42,7 @@ function portal_header(string $title, ?array $customer = null): void
     if (!empty($GLOBALS['PORTAL_JOBS_ON'])) { $menu[] = ['opportunities.php', 'briefcase', 'Job Opportunities']; } // NEW (RM SkillBank): recruitment opportunities
     $menu[] = ['suggest.php', 'lightbulb', 'Suggest a Product']; // NEW: RM Market Insights — customer product / service suggestions
     $menu[] = ['profile.php', 'person', 'My Profile'];
+    if (is_file(__DIR__ . '/../portal/queue.php')) { $menu[] = ['queue.php', 'ticket-perforated', 'Service Queue']; } // NEW (spec 18): RM Service Queue tickets
     $menu[] = ['requests.php', 'headset', 'Support'];
     // NEW (Delegations): a person signed in as an RM Tasker sees ONLY their own tasks and payments — no customer menu.
     $isTasker = !empty($customer['tasker_code']);

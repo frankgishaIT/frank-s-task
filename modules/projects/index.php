@@ -37,7 +37,7 @@ include __DIR__ . '/../../includes/sidebar.php';
 <?= tg_alerts_html(); ?>
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
     <div><h3 class="mb-0">RM Targets</h3><div class="small text-muted">Progress and status are calculated from verified records in the connected modules — nobody types them in.</div></div>
-    <div class="d-flex gap-1"><?php if (is_file(__DIR__ . '/analytics.php')) { ?><a href="analytics.php" class="btn btn-outline-primary btn-sm">Analytics</a><?php } ?><?php if (tgc('create')) { ?><a href="create.php" class="btn btn-primary btn-sm">+ New target</a><?php } ?></div>
+    <div class="d-flex gap-1"><?php if (is_file(__DIR__ . '/analytics.php') && in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?><a href="analytics.php" class="btn btn-outline-primary btn-sm">Analytics</a><?php } ?><?php if (tgc('create')) { ?><a href="create.php" class="btn btn-primary btn-sm">+ New target</a><?php } ?></div>
 </div>
 <div class="row g-2 mb-3 ek-figs">
 <?php foreach (['On Track', 'At Risk', 'Behind Schedule', 'Overdue', 'Achieved', 'Not Started'] as $s) { ?>

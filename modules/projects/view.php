@@ -13,7 +13,7 @@ if (!$t) { tg_go('index.php', 'error', 'Target not found.'); }
 $isOwner = in_array($TG_ME, tg_team($conn, $t), true);
 $canEdit = tgc('edit'); $canMs = $canEdit || $isOwner;
 $back = 'view.php?id=' . $pid;
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_GET['export'])) {
     if (!tg_csrf_ok()) { tg_go($back, 'error', 'The form expired. Please try again.'); }
     $do = (string) ($_POST['do'] ?? ''); $err = null; $ok = '';
     if ($do === 'refresh') { tg_refresh($conn, $pid, false); $ok = 'Recalculated.'; }
@@ -53,6 +53,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!tgc('adjust')) { $err = 'Not allowed.'; } elseif (mb_strlen($why) < 5) { $err = 'Give the reason for removing the adjustment.'; }
         else { $now = date('Y-m-d H:i:s'); $s = mysqli_prepare($conn, 'UPDATE tg_adjustments SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ? AND project_id = ? AND voided_at IS NULL'); mysqli_stmt_bind_param($s, 'sisii', $now, $TG_ME, $why, $aid, $pid); mysqli_stmt_execute($s);
             tg_history($conn, $pid, $TG_ME, 'adjustment', 'actual', 'Adjustment #' . $aid, 'Removed', $why); tg_refresh($conn, $pid, false); $ok = 'Adjustment removed.'; }
+    } elseif ($do === 'recognize') { // NEW (Task 4.7): management confirms the best performer after reviewing the evidence
+        $err = tgc('edit') ? tg_recognize($conn, $pid, (int) ($_POST['user'] ?? 0), (string) ($_POST['decision'] ?? ''), (string) ($_POST['note'] ?? ''), $TG_ME) : 'Only management confirms recognitions.'; $ok = 'Decision recorded.';
     } elseif ($do === 'cancel') {
         $err = tgc('cancel') ? tg_cancel($conn, $pid, (string) ($_POST['reason'] ?? ''), $TG_ME) : 'Only authorized people can cancel a target.'; $ok = 'Target cancelled.';
     } else { $err = 'Unknown action.'; }
@@ -71,6 +73,33 @@ $hist = mysqli_fetch_all(mysqli_query($conn, "SELECT h.*, u.names who FROM tg_hi
 $snap = mysqli_fetch_all(mysqli_query($conn, "SELECT day, pct, expected_pct FROM tg_snapshots WHERE project_id = $pid ORDER BY day"), MYSQLI_ASSOC);
 $tot = $c['actual'] ?: 0;
 $u = $t['unit']; $M = TG_MEASURES[$t['measure']];
+$people = tg_people($conn, $t, $c); $best = tg_best($people); $rec = tg_recognition($conn, $pid);
+// NEW (Task 4.9): this target as a formal PDF report or an Excel workbook
+$pplRows = array_map(function ($p) use ($u) { return [$p['name'], $p['role'], tg_fmt($p['result'], $u), $p['share'] !== null ? $p['share'] . '%' : '—', $p['approved'] . ' / ' . $p['tasks'], $p['rejected'], $p['dated'] ? $p['on_time'] . ' / ' . $p['dated'] : '—', $p['avg_review'] ?? '—', $p['ms_owned'] ? $p['ms_done'] . ' / ' . $p['ms_owned'] : '—',
+    $p['parts']['results'], $p['parts']['quality'], $p['parts']['timeliness'], $p['parts']['responsibility'], $p['score'], $p['eligible'] ? 'yes' : 'no']; }, array_values($people));
+$pplCols = ['Employee', 'Role', 'Verified result', 'Share', 'Tasks approved / assigned', 'Rejected', 'On time', 'Avg review /100', 'Milestones done', 'Results /45', 'Quality /20', 'Timeliness /15', 'Responsibility /10', 'Score /100', 'Verified contribution'];
+if (in_array($_GET['export'] ?? '', ['pdf', 'xlsx'], true)) {
+    $flt = [['Target', $t['project_name']], ['Measured in', $M[2] . ': ' . $M[0]], ['Period', date('d M Y', strtotime($c['start'])) . ' – ' . ($c['end'] ? date('d M Y', strtotime($c['end'])) : '—')], ['Status', $c['status']], ['Prepared by', (string) ($_SESSION['user_name'] ?? '')]];
+    $sum = [['Actual', tg_fmt($c['actual'], $u)], ['Target', tg_fmt($c['target'], $u)], ['Achieved', ($c['pct'] ?? 0) . '%'], ['Expected by now', $c['expected_pct'] !== null ? $c['expected_pct'] . '%' : '—'], ['Remaining', tg_fmt($c['remaining'], $u)],
+        ['Days left', $c['days_left'] ?? '—'], ['Pace needed / week', $c['need_per_day'] !== null ? tg_fmt($c['need_per_day'] * 7, $u) : '—'], ['Forecast', tg_fmt($c['forecast'], $u)], ['Best performer (suggested)', $best['name'] ?? '—'], ['Recognition', $rec ? $rec['status'] . ': ' . $rec['who'] : 'not decided']];
+    $tbls = [
+        ['title' => 'Recommended actions', 'columns' => ['Action'], 'rows' => array_map(function ($x) { return [$x]; }, $c['recommendations'] ?: ['None'])],
+        ['title' => 'Performance and best performer criteria', 'columns' => $pplCols, 'rows' => $pplRows],
+        ['title' => 'Milestones', 'columns' => ['Milestone', 'Status', 'Due', 'Tasks approved', 'Progress'], 'rows' => array_map(function ($m) { return [$m['title'], $m['status'], $m['due_date'] ? date('d M Y', strtotime($m['due_date'])) : '—', $m['approved'] . ' / ' . $m['n'], $m['progress'] . '%']; }, $ms)],
+        ['title' => 'Verified records counted (latest)', 'columns' => ['Date', 'Record', 'Value', 'Employee'], 'rows' => array_map(function ($e) { return [$e[0] ? date('d M Y', strtotime($e[0])) : '—', $e[1], $e[2], $e[3] ?: '—']; }, $ev)],
+        ['title' => 'Authorized adjustments', 'columns' => ['Date', 'Amount', 'Reason', 'Evidence', 'By', 'Removed'], 'rows' => array_map(function ($a) use ($u) { return [date('d M Y', strtotime($a['recorded_at'])), tg_fmt($a['amount'], $u), $a['reason'], $a['evidence'], $a['who'], $a['voided_at'] ? $a['void_reason'] : '']; }, $adj)],
+        ['title' => 'History', 'columns' => ['When', 'What', 'From', 'To', 'Why', 'Who'], 'rows' => array_map(function ($h) { return [date('d M Y H:i', strtotime($h['at'])), $h['kind'] . ($h['field'] ? ' · ' . $h['field'] : ''), $h['old_value'] ?? '', $h['new_value'] ?? '', $h['reason'] ?? '', $h['who'] ?: 'system']; }, $hist)],
+    ];
+    $fname = 'rm-target-' . $pid . '-' . date('Y-m-d');
+    if ($_GET['export'] === 'xlsx') {
+        require_once __DIR__ . '/../../includes/xlsx_writer.php';
+        $sh = [xw_table_sheet('Summary', $flt, ['Figure', 'Value'], $sum)];
+        foreach ($tbls as $x) { $sh[] = xw_table_sheet(mb_substr($x['title'], 0, 31), $flt, $x['columns'], $x['rows']); }
+        $sh[] = xw_table_sheet('Progress history', $flt, ['Day', 'Achieved %', 'Expected %'], array_map(function ($x) { return [$x['day'], $x['pct'], $x['expected_pct']]; }, $snap));
+        xw_send($fname . '.xlsx', $sh);
+    }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' || !empty($_GET['nocharts'])) { require_once __DIR__ . '/../../includes/analytics_ui.php'; an_render_pdf('RM Targets — ' . $t['project_name'], $flt, $sum, an_posted_charts(), $tbls, $fname . '.pdf'); }
+}
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 $fig = function ($l, $v, $sub = '') { echo '<div class="col-6 col-md-4 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="small text-muted">' . tg_e($l) . '</div><div class="fs-5 fw-bold">' . tg_e($v) . '</div>' . ($sub ? '<div class="small text-muted">' . tg_e($sub) . '</div>' : '') . '</div></div></div>'; };
@@ -80,7 +109,7 @@ $fig = function ($l, $v, $sub = '') { echo '<div class="col-6 col-md-4 col-xl-3"
     <div><h3 class="mb-0"><?= tg_e($t['project_name']); ?> <?= tg_pill($c['status']); ?></h3>
         <div class="small text-muted"><?= tg_e(($t['category'] ?: 'Not defined') . ' · measured in ' . $M[2] . ': ' . $M[0]); ?><?= $t['p'] ? ' · ' . tg_e(implode(', ', array_map(function ($k, $v) use ($conn) { return $k === 'product_id' || $k === 'service_id' ? 'product: ' . (mysqli_fetch_row(mysqli_query($conn, 'SELECT product_name FROM products WHERE id = ' . (int) $v))[0] ?? $v) : ($k === 'branch_id' ? 'branch #' . $v : str_replace('_', ' ', $k) . ($v === 1 ? '' : ': ' . $v)); }, array_keys($t['p']), $t['p']))) : ''; ?></div>
         <div class="small">Owner: <b><?= tg_e($users[(int) $t['owner_id']] ?? '—'); ?></b><?= count($team) > 1 ? ' · team: ' . tg_e(implode(', ', array_map(function ($i) use ($users) { return $users[$i] ?? '#' . $i; }, array_diff($team, [(int) $t['owner_id']])))) : ''; ?></div></div>
-    <div class="d-flex gap-1"><a href="index.php" class="btn btn-outline-secondary btn-sm">All targets</a><?php if ($canEdit) { ?><a href="edit.php?id=<?= $pid; ?>" class="btn btn-outline-primary btn-sm"><?= $t['defined'] ? 'Edit' : 'Define the measurement'; ?></a><?php } ?>
+    <div class="d-flex flex-wrap gap-1"><?php require_once __DIR__ . '/../../includes/analytics_ui.php'; an_pdf_buttons(); ?><a href="?id=<?= $pid; ?>&export=xlsx" class="btn btn-outline-success btn-sm">Excel</a><a href="index.php" class="btn btn-outline-secondary btn-sm">All targets</a><?php if ($canEdit) { ?><a href="edit.php?id=<?= $pid; ?>" class="btn btn-outline-primary btn-sm"><?= $t['defined'] ? 'Edit' : 'Define the measurement'; ?></a><?php } ?>
         <form method="post"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><button name="do" value="refresh" class="btn btn-outline-secondary btn-sm" title="Recalculate now">↻</button></form></div>
 </div>
 <?php if ($t['description']) { ?><p class="small mb-2"><?= nl2br(tg_e($t['description'])); ?></p><?php } ?>
@@ -167,6 +196,24 @@ $fig('Last qualifying result', $c['last_at'] ? date('d M Y', strtotime($c['last_
     <?php if (tgc('cancel') && $t['defined'] && !$t['cancelled_at']) { ?><form method="post" class="card border-0 shadow-sm mb-3"><div class="card-body d-flex gap-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input name="reason" class="form-control form-control-sm" placeholder="Reason for cancelling the target" required><button name="do" value="cancel" class="btn btn-outline-danger btn-sm" onclick="return confirm('Cancel this target?')">Cancel target</button></div></form><?php } ?>
 </div>
 </div>
+<div class="card border-0 shadow-sm mb-3"><div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between gap-2"><div><h6 class="mb-0">Performance and best performer</h6>
+        <div class="small text-muted">Score out of 100 from verified evidence — never from the number of tasks: verified results 45 (own result vs the top contributor and vs a fair share of the target), quality 20 (reviewer scores × tasks not rejected), timeliness 15 (approved tasks done by their due date, minus overdue cases), responsibility 10 (milestones owned and completed, role). Only people with a verified contribution can be suggested.</div></div>
+        <div class="small text-end"><?php if ($best) { ?>Suggested: <b><?= tg_e($best['name']); ?></b> (<?= $best['score']; ?>/100)<?php } else { ?><span class="text-muted">No verified contribution yet</span><?php } ?>
+        <?php if ($rec) { ?><div class="<?= $rec['status'] === 'Confirmed' ? 'text-success' : 'text-muted'; ?>"><?= tg_e($rec['status']); ?>: <?= tg_e($rec['who']); ?> · <?= date('d M Y', strtotime($rec['decided_at'])); ?> by <?= tg_e($rec['decider']); ?><?= $rec['note'] ? ' — ' . tg_e($rec['note']) : ''; ?></div><?php } ?></div></div>
+    <div class="table-responsive mt-2"><table class="table table-sm small mb-2 align-middle"><thead><tr><?php foreach ($pplCols as $h) { ?><th class="text-nowrap"><?= tg_e($h); ?></th><?php } ?></tr></thead><tbody>
+    <?php foreach (array_values($people) as $i => $p) { ?><tr class="<?= $best && $p['id'] === $best['id'] ? 'table-success' : ''; ?>"><?php foreach ($pplRows[$i] as $j => $v) { ?><td class="<?= $j ? 'text-nowrap' : ''; ?>"><?= $j === 13 ? '<b>' . tg_e($v) . '</b>' : tg_e($v); ?></td><?php } ?></tr><?php } ?>
+    <?php if (!$people) { ?><tr><td colspan="15" class="text-muted">Nobody is assigned or has contributed yet.</td></tr><?php } ?></tbody></table></div>
+    <?php if ($best) { ?><div class="small text-muted mb-2">Evidence for <?= tg_e($best['name']); ?>: <?= tg_e(tg_fmt($best['result'], $u)); ?> verified<?= $best['share'] !== null ? ' (' . $best['share'] . '% of the result)' : ''; ?>; approved tasks: <?= tg_e(implode('; ', $best['approved_tasks']) ?: 'none'); ?>. The records are listed under “Verified records counted”.</div><?php } ?>
+    <?php if (tgc('edit') && $people) { ?>
+    <form method="post" class="d-flex flex-wrap gap-1 small"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="do" value="recognize">
+        <select name="user" class="form-select form-select-sm" style="max-width:220px"><?php foreach ($people as $p) { if (!$p['eligible']) { continue; } ?><option value="<?= (int) $p['id']; ?>" <?= $best && $p['id'] === $best['id'] ? 'selected' : ''; ?>><?= tg_e($p['name'] . ' — ' . $p['score']); ?></option><?php } ?></select>
+        <input name="note" class="form-control form-control-sm" style="max-width:340px" placeholder="Note (required if not the suggested person)">
+        <button name="decision" value="Confirmed" class="btn btn-success btn-sm">Confirm recognition</button>
+        <?php if ($rec && $rec['status'] === 'Confirmed') { ?><button name="decision" value="Withdrawn" class="btn btn-outline-danger btn-sm">Withdraw</button><?php } ?>
+    </form><?php } ?>
+</div></div>
+<?php an_js(); ?>
 <script>
 (function () { if (typeof Chart === 'undefined') { return; } var s = <?= json_encode($snap); ?>;
     new Chart(document.getElementById('tgHist'), { type: 'line', data: { labels: s.map(function (x) { return x.day; }), datasets: [

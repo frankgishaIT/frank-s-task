@@ -523,3 +523,109 @@ function tg_evidence(mysqli $conn, array $t, string $from, string $to, int $limi
     }
     return [];
 }
+
+/* ================================================================== performance (spec 18, Task 4.7) */
+
+/**
+ * The Best Performer score — transparent, out of 100, never from the number of tasks alone:
+ *   Verified results    45  30 × (own verified result ÷ the top contributor's) + 15 × (own result ÷ fair share of the
+ *                           target, capped at 1; fair share = target ÷ people responsible)
+ *   Quality             20  average reviewer score of the approved tasks × share of tasks approved (not rejected);
+ *                           verified module records without reviewed tasks count 15 of 20
+ *   Timeliness          15  approved tasks finished by their due date ÷ approved tasks with a due date, minus overdue
+ *                           cases recorded by Tasks; no dated task = 7.5 (neutral)
+ *   Responsibility      10  milestones owned and completed (6) + role on the target: owner 4, team or milestone
+ *                           owner 3, contributor outside the team 1
+ * Only people with a verified contribution (a counted record or an approved task of the target) can be suggested.
+ */
+const TG_SCORE_PARTS = ['results' => 45, 'quality' => 20, 'timeliness' => 15, 'responsibility' => 10];
+
+function tg_people(mysqli $conn, array $t, array $c): array
+{
+    tg_ensure($conn);
+    $pid = (int) $t['project_id']; $team = tg_team($conn, $t); $ms = tg_milestones($conn, $pid);
+    $ids = array_merge($team, array_keys($c['by_user']));
+    $msOwn = [];
+    foreach ($ms as $m) { foreach (array_filter(array_map('intval', explode(',', (string) $m['owner_ids']))) as $u) { $msOwn[$u][] = $m; $ids[] = $u; } }
+    $tasks = mysqli_fetch_all(mysqli_query($conn, "SELECT id, title, assigned_to, status, due_date, submitted_at, reviewed_at, performance_score FROM tasks WHERE project_id = $pid AND status <> 'Cancelled' AND assigned_to IS NOT NULL"), MYSQLI_ASSOC);
+    foreach ($tasks as $x) { $ids[] = (int) $x['assigned_to']; }
+    $od = []; try { $r = mysqli_query($conn, "SELECT o.user_id, COUNT(*) n FROM task_overdue o JOIN tasks t ON t.id = o.task_id WHERE t.project_id = $pid GROUP BY o.user_id"); while ($r && ($x = mysqli_fetch_assoc($r))) { $od[(int) $x['user_id']] = (int) $x['n']; } } catch (Throwable $e) {}
+    $ids = array_values(array_unique(array_filter($ids)));
+    if (!$ids) { return []; }
+    $names = []; $r = mysqli_query($conn, 'SELECT id, names FROM users WHERE id IN (' . implode(',', $ids) . ')'); while ($r && ($x = mysqli_fetch_assoc($r))) { $names[(int) $x['id']] = $x['names']; }
+    $vals = $c['by_user']; $max = $vals ? max(array_map('floatval', $vals)) : 0.0;
+    $nResp = max(1, count($team));
+    $out = [];
+    foreach ($ids as $u) {
+        $mine = array_values(array_filter($tasks, function ($x) use ($u) { return (int) $x['assigned_to'] === $u; }));
+        $appr = array_values(array_filter($mine, function ($x) { return $x['status'] === 'Approved'; }));
+        $rej = count(array_filter($mine, function ($x) { return $x['status'] === 'Rejected'; }));
+        $dated = array_values(array_filter($appr, function ($x) { return $x['due_date']; }));
+        $onTime = count(array_filter($dated, function ($x) { $d = $x['submitted_at'] ?: $x['reviewed_at']; return $d && substr((string) $d, 0, 10) <= $x['due_date']; }));
+        $scores = array_values(array_filter(array_map(function ($x) { return $x['performance_score'] !== null ? (float) $x['performance_score'] : null; }, $appr), function ($v) { return $v !== null; }));
+        $v = (float) ($vals[$u] ?? 0);
+        // results
+        if ($c['kind'] === 'sum' || $c['kind'] === 'progress') { $fair = $c['target'] ? $c['target'] / $nResp : 0; $res = ($max > 0 ? 30 * $v / $max : 0) + ($fair > 0 ? 15 * min(1, $v / $fair) : 0); }
+        else { $res = $c['target'] ? 45 * min(1, $v / $c['target']) : 0; }
+        // quality
+        if ($appr || $rej) { $q = 20 * ($scores ? array_sum($scores) / count($scores) / 100 : 0.75) * (count($appr) / max(1, count($appr) + $rej)); }
+        else { $q = $v > 0 ? 15 : 0; }
+        // timeliness
+        $tm = $dated ? 15 * $onTime / count($dated) : 7.5; $tm = max(0, $tm - 2 * ($od[$u] ?? 0)); if (!$appr && $v <= 0) { $tm = 0; }
+        // responsibility
+        $own = $msOwn[$u] ?? []; $ownDone = count(array_filter($own, function ($m) { return $m['done']; }));
+        $role = (int) $t['owner_id'] === $u ? 4 : (in_array($u, $team, true) || $own ? 3 : 1);
+        $resp = ($own ? 6 * $ownDone / count($own) : 0) + $role;
+        $verified = $v > 0 || count($appr) > 0;
+        $score = round($res + $q + $tm + $resp, 1);
+        $out[$u] = ['id' => $u, 'name' => $names[$u] ?? '#' . $u, 'role' => (int) $t['owner_id'] === $u ? 'Owner' : (in_array($u, $team, true) ? 'Team member' : ($own ? 'Milestone owner' : 'Contributor')),
+            'result' => $v, 'share' => ($c['kind'] === 'sum' && $c['actual']) ? round(100 * $v / (float) $c['actual'], 1) : null,
+            'tasks' => count($mine), 'approved' => count($appr), 'rejected' => $rej, 'dated' => count($dated), 'on_time' => $onTime, 'overdue_cases' => $od[$u] ?? 0,
+            'avg_review' => $scores ? round(array_sum($scores) / count($scores), 1) : null, 'ms_owned' => count($own), 'ms_done' => $ownDone,
+            'parts' => ['results' => round($res, 1), 'quality' => round($q, 1), 'timeliness' => round($tm, 1), 'responsibility' => round($resp, 1)], 'score' => $score, 'eligible' => $verified,
+            'approved_tasks' => array_map(function ($x) { return '#' . $x['id'] . ' ' . $x['title']; }, array_slice($appr, 0, 10))];
+    }
+    uasort($out, function ($a, $b) { return [$b['eligible'], $b['score'], $b['result']] <=> [$a['eligible'], $a['score'], $a['result']]; });
+    return $out;
+}
+
+/** The suggested best performer (eligible, highest score) or null. */
+function tg_best(array $people): ?array { foreach ($people as $p) { if ($p['eligible'] && $p['score'] > 0) { return $p; } } return null; }
+
+function tg_rec_ensure(mysqli $conn): void
+{
+    mysqli_query($conn, 'CREATE TABLE IF NOT EXISTS tg_recognitions (id INT(11) NOT NULL AUTO_INCREMENT, project_id INT(11) NOT NULL, user_id INT(11) NOT NULL, suggested_user_id INT(11) NULL, score DECIMAL(6,1) NULL,
+        details TEXT NULL, status VARCHAR(12) NOT NULL, note VARCHAR(500) NULL, decided_by INT(11) NOT NULL, decided_at DATETIME NOT NULL, PRIMARY KEY (id), KEY p (project_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+}
+
+/** Latest management decision on the best performer of a target (or null). */
+function tg_recognition(mysqli $conn, int $pid): ?array
+{
+    tg_rec_ensure($conn);
+    $r = mysqli_query($conn, "SELECT r.*, u.names who, d.names decider FROM tg_recognitions r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN users d ON d.id = r.decided_by WHERE r.project_id = $pid ORDER BY r.id DESC LIMIT 1");
+    return ($r ? mysqli_fetch_assoc($r) : null) ?: null;
+}
+
+/**
+ * Management confirms the recognition after reviewing the evidence: the suggested person, or someone else (reason
+ * needed); or withdraws it. The scores and evidence at that moment are kept with the decision.
+ */
+function tg_recognize(mysqli $conn, int $pid, int $uid, string $status, string $note, int $actor): ?string
+{
+    tg_rec_ensure($conn);
+    $t = tg_get($conn, $pid); if (!$t) { return 'Target not found.'; }
+    $c = tg_compute($conn, $t); $people = tg_people($conn, $t, $c); $best = tg_best($people);
+    if (!in_array($status, ['Confirmed', 'Withdrawn'], true)) { return 'Unknown decision.'; }
+    if ($status === 'Confirmed' && !isset($people[$uid])) { return 'Choose a person who worked on this target.'; }
+    if ($status === 'Confirmed' && !$people[$uid]['eligible']) { return 'This person has no verified contribution on this target.'; }
+    if ($status === 'Confirmed' && $best && $uid !== $best['id'] && mb_strlen(trim($note)) < 10) { return 'Explain why someone other than the suggested best performer is recognised (at least 10 characters).'; }
+    if ($status === 'Withdrawn' && mb_strlen(trim($note)) < 5) { return 'Give the reason for withdrawing the recognition.'; }
+    $now = date('Y-m-d H:i:s'); $sug = $best['id'] ?? null; $score = $people[$uid]['score'] ?? null; $n = mb_substr(trim($note), 0, 500);
+    $det = json_encode(array_map(function ($p) { return array_intersect_key($p, array_flip(['name', 'role', 'result', 'share', 'approved', 'rejected', 'on_time', 'dated', 'avg_review', 'ms_done', 'ms_owned', 'parts', 'score'])); }, $people));
+    $s = mysqli_prepare($conn, 'INSERT INTO tg_recognitions (project_id, user_id, suggested_user_id, score, details, status, note, decided_by, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    mysqli_stmt_bind_param($s, 'iiidsssis', $pid, $uid, $sug, $score, $det, $status, $n, $actor, $now); mysqli_stmt_execute($s);
+    $name = $people[$uid]['name'] ?? ('#' . $uid);
+    tg_history($conn, $pid, $actor, 'recognition', 'best performer', $sug ? ($people[$sug]['name'] . ' (suggested, ' . $people[$sug]['score'] . ')') : null, $status . ': ' . $name . ($score !== null ? ' (' . $score . ')' : ''), $n ?: null);
+    if ($status === 'Confirmed') { try { notifyUser($conn, $uid, 'Recognised as best performer', 'You are recognised as the best performer on the target "' . $t['project_name'] . '". Well done!'); } catch (Throwable $e) {} }
+    return null;
+}

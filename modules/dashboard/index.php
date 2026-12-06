@@ -166,6 +166,7 @@ try { if (is_file(__DIR__ . '/../../includes/sb_perf.php')) { require_once __DIR
 // NEW (accountability): overdue tasks are detected and notified even when nobody opens Tasks (throttled to every 30 minutes)
 try { require_once __DIR__ . '/../../includes/task_overdue.php'; to_sweep($conn); } catch (Throwable $e) { error_log('to_sweep: ' . $e->getMessage()); }
 try { require_once __DIR__ . '/../../includes/tax_helpers.php'; tax_sweep($conn); } catch (Throwable $e) { error_log('tax_sweep: ' . $e->getMessage()); } // NEW (Task 1.5): tax deadlines and reminders
+try { require_once __DIR__ . '/../../includes/rm_targets.php'; tg_sweep($conn); } catch (Throwable $tgErr) { error_log('tg_sweep: ' . $tgErr->getMessage()); } // NEW (spec 18): RM Targets progress, status and warnings (hourly)
 try { require_once __DIR__ . '/../../includes/service_queue.php'; sq_sweep($conn); } catch (Throwable $sqErr) { error_log('sq_sweep: ' . $sqErr->getMessage()); } // NEW (spec 18): RM Service Queue delays and waiting tickets
 try { require_once __DIR__ . '/../../includes/sb_utilization.php'; sku_sweep($conn); } catch (Throwable $e) { error_log('sku_sweep: ' . $e->getMessage()); } // NEW (Task 7): skill-use records
 try { require_once __DIR__ . '/../../includes/rra_ebm.php'; rra_sweep($conn); } catch (Throwable $e) { error_log('rra_sweep: ' . $e->getMessage()); } // NEW (Task 1.6): queue and send sales to RRA EBM (only when switched on)

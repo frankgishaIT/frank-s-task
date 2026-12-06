@@ -1,9 +1,178 @@
 <?php
-require '../../config/db.php'; $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
-if (!$id) { header('Location: index.php?success=Invalid project selected.'); exit; }
-$statement = mysqli_prepare($conn, 'SELECT projects.*, users.names AS creator_name FROM projects LEFT JOIN users ON projects.created_by = users.id WHERE projects.id = ?'); mysqli_stmt_bind_param($statement, 'i', $id); mysqli_stmt_execute($statement); $project = mysqli_fetch_assoc(mysqli_stmt_get_result($statement));
-if (!$project) { header('Location: index.php?success=Project not found.'); exit; }
-include '../../includes/header.php'; include '../../includes/sidebar.php';
+/**
+ * CHANGED (spec 18, Task 4.3–4.6, 4.10): one target.
+ * Figures (actual, remaining, % done / remaining, time elapsed / remaining, pace needed, current pace, forecast),
+ * the calculated status, progress history (snapshots) against the expected line, recommendations, milestones with
+ * their linked tasks, the verified records counted, contributions per employee, authorized adjustments, and the
+ * full history (values, deadlines, statuses, adjustments, links) with who, when and why.
+ */
+require __DIR__ . '/common.php';
+$pid = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
+$t = tg_get($conn, $pid);
+if (!$t) { tg_go('index.php', 'error', 'Target not found.'); }
+$isOwner = in_array($TG_ME, tg_team($conn, $t), true);
+$canEdit = tgc('edit'); $canMs = $canEdit || $isOwner;
+$back = 'view.php?id=' . $pid;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!tg_csrf_ok()) { tg_go($back, 'error', 'The form expired. Please try again.'); }
+    $do = (string) ($_POST['do'] ?? ''); $err = null; $ok = '';
+    if ($do === 'refresh') { tg_refresh($conn, $pid, false); $ok = 'Recalculated.'; }
+    elseif (in_array($do, ['ms_add', 'ms_due', 'ms_del', 'link', 'unlink'], true) && !$canMs) { $err = 'Only the owner, the team or people who edit targets manage milestones.'; }
+    elseif ($do === 'ms_add') {
+        $title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 160); $res = mb_substr(trim((string) ($_POST['expected_result'] ?? '')), 0, 400);
+        $owners = implode(',', array_unique(array_filter(array_map('intval', (array) ($_POST['owners'] ?? [])))));
+        $sd = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['start_date'] ?? '')) ? $_POST['start_date'] : null; $dd = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['due_date'] ?? '')) ? $_POST['due_date'] : null;
+        if (mb_strlen($title) < 3) { $err = 'Give the milestone a name.'; } elseif (!$dd) { $err = 'Give the milestone due date.'; } elseif ($sd && $dd < $sd) { $err = 'The due date is before the start.'; }
+        else {
+            $sort = 1 + (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COALESCE(MAX(sort), 0) FROM tg_milestones WHERE project_id = $pid"))[0]; $now = date('Y-m-d H:i:s');
+            $s = mysqli_prepare($conn, 'INSERT INTO tg_milestones (project_id, title, expected_result, owner_ids, start_date, due_date, sort, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            mysqli_stmt_bind_param($s, 'isssssiis', $pid, $title, $res, $owners, $sd, $dd, $sort, $TG_ME, $now); mysqli_stmt_execute($s);
+            tg_history($conn, $pid, $TG_ME, 'milestone', $title, null, 'Added, due ' . $dd, $res ?: null); $ok = 'Milestone added. Link or create its tasks.';
+        }
+    } elseif ($do === 'ms_due') {
+        $mid = (int) $_POST['ms']; $m = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM tg_milestones WHERE id = $mid AND project_id = $pid"));
+        $dd = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['due_date'] ?? '')) ? $_POST['due_date'] : null; $why = trim((string) ($_POST['reason'] ?? ''));
+        if (!$m || !$dd) { $err = 'Choose the new due date.'; } elseif (mb_strlen($why) < 5) { $err = 'Give the reason for moving the due date.'; }
+        else { mysqli_query($conn, "UPDATE tg_milestones SET due_date = '$dd', alerted_at = NULL WHERE id = $mid"); tg_history($conn, $pid, $TG_ME, 'deadline', 'milestone: ' . $m['title'], $m['due_date'], $dd, $why); $ok = 'Due date changed.'; }
+    } elseif ($do === 'ms_del') {
+        $mid = (int) $_POST['ms']; $m = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM tg_milestones WHERE id = $mid AND project_id = $pid"));
+        if ($m && (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM tg_task_milestone WHERE milestone_id = $mid"))[0] === 0) { mysqli_query($conn, "DELETE FROM tg_milestones WHERE id = $mid"); tg_history($conn, $pid, $TG_ME, 'milestone', $m['title'], 'Planned', 'Removed', null); $ok = 'Milestone removed.'; }
+        else { $err = 'A milestone with linked tasks cannot be removed (unlink them first).'; }
+    } elseif ($do === 'link' || $do === 'unlink') {
+        $tid = (int) ($_POST['task'] ?? 0); $mid = (int) ($_POST['ms'] ?? 0);
+        $task = mysqli_fetch_assoc(mysqli_query($conn, "SELECT id, title, project_id FROM tasks WHERE id = $tid"));
+        $m = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM tg_milestones WHERE id = $mid AND project_id = $pid"));
+        if (!$task || (int) $task['project_id'] !== $pid) { $err = 'Choose a task of this target.'; } elseif (!$m) { $err = 'Choose the milestone.'; }
+        elseif ($do === 'link') { $now = date('Y-m-d H:i:s'); mysqli_query($conn, "REPLACE INTO tg_task_milestone (task_id, milestone_id, linked_by, linked_at) VALUES ($tid, $mid, $TG_ME, '$now')"); tg_history($conn, $pid, $TG_ME, 'task_link', $m['title'], null, 'Task #' . $tid . ': ' . $task['title'], null); $ok = 'Task linked.'; }
+        else { mysqli_query($conn, "DELETE FROM tg_task_milestone WHERE task_id = $tid AND milestone_id = $mid"); tg_history($conn, $pid, $TG_ME, 'task_link', $m['title'], 'Task #' . $tid . ': ' . $task['title'], 'Unlinked', null); $ok = 'Task unlinked.'; }
+    } elseif ($do === 'adjust') {
+        if (!tgc('adjust')) { $err = 'Only people allowed to adjust targets can record a manual result.'; }
+        else { $err = tg_adjust($conn, $pid, (float) ($_POST['amount'] ?? 0), (int) ($_POST['user_id'] ?? 0) ?: null, (string) ($_POST['reason'] ?? ''), (string) ($_POST['evidence'] ?? ''), $TG_ME); $ok = 'Adjustment recorded.'; }
+    } elseif ($do === 'void_adj') {
+        $aid = (int) $_POST['adj']; $why = trim((string) ($_POST['reason'] ?? ''));
+        if (!tgc('adjust')) { $err = 'Not allowed.'; } elseif (mb_strlen($why) < 5) { $err = 'Give the reason for removing the adjustment.'; }
+        else { $now = date('Y-m-d H:i:s'); $s = mysqli_prepare($conn, 'UPDATE tg_adjustments SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ? AND project_id = ? AND voided_at IS NULL'); mysqli_stmt_bind_param($s, 'sisii', $now, $TG_ME, $why, $aid, $pid); mysqli_stmt_execute($s);
+            tg_history($conn, $pid, $TG_ME, 'adjustment', 'actual', 'Adjustment #' . $aid, 'Removed', $why); tg_refresh($conn, $pid, false); $ok = 'Adjustment removed.'; }
+    } elseif ($do === 'cancel') {
+        $err = tgc('cancel') ? tg_cancel($conn, $pid, (string) ($_POST['reason'] ?? ''), $TG_ME) : 'Only authorized people can cancel a target.'; $ok = 'Target cancelled.';
+    } else { $err = 'Unknown action.'; }
+    if (!$err && $do !== 'refresh') { tg_refresh($conn, $pid, false); }
+    tg_go($back, $err ? 'error' : 'success', $err ?: $ok);
+}
+$c = tg_refresh($conn, $pid, false) ?? tg_compute($conn, $t);
+$t = tg_get($conn, $pid);
+$users = tg_users($conn); $team = tg_team($conn, $t);
+$ms = tg_milestones($conn, $pid);
+$linked = []; foreach ($ms as $m) { foreach ($m['tasks'] as $x) { $linked[(int) $x['id']] = true; } }
+$free = array_values(array_filter(mysqli_fetch_all(mysqli_query($conn, "SELECT id, title, status FROM tasks WHERE project_id = $pid AND status <> 'Cancelled' ORDER BY id DESC"), MYSQLI_ASSOC), function ($x) use ($linked) { return !isset($linked[(int) $x['id']]); }));
+$ev = $t['defined'] && $c['start'] <= date('Y-m-d') ? tg_evidence($conn, $t, $c['start'], min($c['end'] ?: date('Y-m-d'), date('Y-m-d'))) : [];
+$adj = mysqli_fetch_all(mysqli_query($conn, "SELECT a.*, u.names who, e.names emp FROM tg_adjustments a LEFT JOIN users u ON u.id = a.recorded_by LEFT JOIN users e ON e.id = a.user_id WHERE a.project_id = $pid ORDER BY a.id DESC"), MYSQLI_ASSOC);
+$hist = mysqli_fetch_all(mysqli_query($conn, "SELECT h.*, u.names who FROM tg_history h LEFT JOIN users u ON u.id = h.actor_id WHERE h.project_id = $pid ORDER BY h.id DESC LIMIT 200"), MYSQLI_ASSOC);
+$snap = mysqli_fetch_all(mysqli_query($conn, "SELECT day, pct, expected_pct FROM tg_snapshots WHERE project_id = $pid ORDER BY day"), MYSQLI_ASSOC);
+$tot = $c['actual'] ?: 0;
+$u = $t['unit']; $M = TG_MEASURES[$t['measure']];
+include __DIR__ . '/../../includes/header.php';
+include __DIR__ . '/../../includes/sidebar.php';
+$fig = function ($l, $v, $sub = '') { echo '<div class="col-6 col-md-4 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="small text-muted">' . tg_e($l) . '</div><div class="fs-5 fw-bold">' . tg_e($v) . '</div>' . ($sub ? '<div class="small text-muted">' . tg_e($sub) . '</div>' : '') . '</div></div></div>'; };
 ?>
-<div class="card shadow"><div class="card-header"><h3>Project Details</h3></div><div class="card-body"><table class="table table-bordered mb-4"><tr><th width="200">Project Name</th><td><?= htmlspecialchars($project['project_name'], ENT_QUOTES, 'UTF-8'); ?></td></tr><tr><th>Description</th><td><?= nl2br(htmlspecialchars($project['description'] ?? '', ENT_QUOTES, 'UTF-8')); ?></td></tr><tr><th>Start Date</th><td><?= $project['start_date'] ? date('d M Y', strtotime($project['start_date'])) : '—'; ?></td></tr><tr><th>End Date</th><td><?= $project['end_date'] ? date('d M Y', strtotime($project['end_date'])) : '—'; ?></td></tr><tr><th>Status</th><td><?= htmlspecialchars($project['status'], ENT_QUOTES, 'UTF-8'); ?></td></tr><tr><th>Created By</th><td><?= htmlspecialchars($project['creator_name'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td></tr></table><a href="index.php" class="btn btn-secondary">Back</a></div></div>
-<?php include '../../includes/footer.php'; ?>
+<?= tg_alerts_html(); ?>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+    <div><h3 class="mb-0"><?= tg_e($t['project_name']); ?> <?= tg_pill($c['status']); ?></h3>
+        <div class="small text-muted"><?= tg_e(($t['category'] ?: 'Not defined') . ' · measured in ' . $M[2] . ': ' . $M[0]); ?><?= $t['p'] ? ' · ' . tg_e(implode(', ', array_map(function ($k, $v) use ($conn) { return $k === 'product_id' || $k === 'service_id' ? 'product: ' . (mysqli_fetch_row(mysqli_query($conn, 'SELECT product_name FROM products WHERE id = ' . (int) $v))[0] ?? $v) : ($k === 'branch_id' ? 'branch #' . $v : str_replace('_', ' ', $k) . ($v === 1 ? '' : ': ' . $v)); }, array_keys($t['p']), $t['p']))) : ''; ?></div>
+        <div class="small">Owner: <b><?= tg_e($users[(int) $t['owner_id']] ?? '—'); ?></b><?= count($team) > 1 ? ' · team: ' . tg_e(implode(', ', array_map(function ($i) use ($users) { return $users[$i] ?? '#' . $i; }, array_diff($team, [(int) $t['owner_id']])))) : ''; ?></div></div>
+    <div class="d-flex gap-1"><a href="index.php" class="btn btn-outline-secondary btn-sm">All targets</a><?php if ($canEdit) { ?><a href="edit.php?id=<?= $pid; ?>" class="btn btn-outline-primary btn-sm"><?= $t['defined'] ? 'Edit' : 'Define the measurement'; ?></a><?php } ?>
+        <form method="post"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><button name="do" value="refresh" class="btn btn-outline-secondary btn-sm" title="Recalculate now">↻</button></form></div>
+</div>
+<?php if ($t['description']) { ?><p class="small mb-2"><?= nl2br(tg_e($t['description'])); ?></p><?php } ?>
+<?php if (!$t['defined']) { ?><div class="alert alert-info py-2 small">No measurement is defined: progress is counted from the approved tasks of this target until someone defines how the result is measured.</div><?php } ?>
+<?php if ($t['cancelled_at']) { ?><div class="alert alert-secondary py-2 small">Cancelled on <?= date('d M Y', strtotime($t['cancelled_at'])); ?> by <?= tg_e($users[(int) $t['cancelled_by']] ?? '—'); ?>: <?= tg_e($t['cancel_reason']); ?></div><?php } ?>
+<div class="card border-0 shadow-sm mb-3"><div class="card-body">
+    <div class="d-flex justify-content-between small mb-1"><span><b><?= tg_e(tg_fmt($c['actual'], $u)); ?></b> of <?= tg_e(tg_fmt($c['target'], $u)); ?></span><span><?= $c['pct'] !== null ? $c['pct'] . '% achieved' : ''; ?><?= $c['expected_pct'] !== null && $c['kind'] !== 'rate' ? ' · ' . $c['expected_pct'] . '% expected by now' : ''; ?></span></div>
+    <?= tg_bar($c['pct'], $c['kind'] === 'rate' ? null : $c['expected_pct'], $c['status']); ?>
+</div></div>
+<div class="row g-2 mb-3 ek-figs">
+<?php
+$fig('Actual achievement', tg_fmt($c['actual'], $u), $c['records'] . ' verified record(s)');
+$fig('Remaining', $c['kind'] === 'rate' ? '—' : tg_fmt($c['remaining'], $u), $c['pct_remaining'] !== null ? $c['pct_remaining'] . '% remaining' : '');
+$fig('Time elapsed', $c['days_total'] ? $c['days_elapsed'] . ' of ' . $c['days_total'] . ' days' : '—', $c['time_pct'] !== null ? $c['time_pct'] . '% of the time' : '');
+$fig('Time remaining', $c['days_left'] !== null ? $c['days_left'] . ' days' : '—', $c['end'] ? 'deadline ' . date('d M Y', strtotime($c['end'])) : '');
+if ($c['kind'] === 'sum') {
+    $fig('Needed to finish on time', $c['need_per_day'] !== null ? tg_fmt($c['need_per_day'] * 7, $u) . ' / week' : '—', $c['need_per_day'] !== null ? tg_fmt($c['need_per_day'], $u) . ' / day' : '');
+    $fig('Current pace', $c['pace_per_day'] !== null ? tg_fmt($c['pace_per_day'] * 7, $u) . ' / week' : '—', 'since the start');
+    $fig('Forecast at the deadline', tg_fmt($c['forecast'], $u), $c['forecast_date'] ? 'reached around ' . date('d M Y', strtotime($c['forecast_date'])) : '');
+}
+$fig('Last qualifying result', $c['last_at'] ? date('d M Y', strtotime($c['last_at'])) : '—', $c['quiet_days'] !== null ? $c['quiet_days'] . ' day(s) ago' : '');
+?>
+</div>
+<div class="row g-3">
+<div class="col-xl-7">
+    <?php if ($c['recommendations']) { ?><div class="card border-0 shadow-sm mb-3" style="border-left:4px solid #E68A1C !important"><div class="card-body py-2"><h6 class="mb-1">Recommended actions</h6><ul class="small mb-0 ps-3"><?php foreach ($c['recommendations'] as $r) { ?><li><?= tg_e($r); ?></li><?php } ?></ul></div></div><?php } ?>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Progress over time</h6><div class="small text-muted mb-1">Achieved (%) against where the target should be (%), one point per day recalculated.</div><div style="height:220px"><canvas id="tgHist" data-an-title="Progress over time"></canvas></div></div></div>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Milestones</h6><div class="small text-muted mb-2">A milestone moves when its linked tasks are approved. It measures the activity only — the result above counts verified <?= tg_e(strtolower($M[2])); ?> records.</div>
+    <?php foreach ($ms as $m) { $mo = array_filter(array_map('intval', explode(',', (string) $m['owner_ids']))); ?>
+        <div class="border rounded p-2 mb-2 small">
+            <div class="d-flex justify-content-between flex-wrap gap-1"><div><b><?= tg_e($m['title']); ?></b> <span class="badge <?= $m['done'] ? 'bg-success' : ($m['late'] ? 'bg-danger' : 'bg-light text-dark'); ?>"><?= tg_e($m['status']); ?></span></div>
+                <div class="text-muted"><?= $m['start_date'] ? date('d M', strtotime($m['start_date'])) . ' → ' : ''; ?><?= $m['due_date'] ? date('d M Y', strtotime($m['due_date'])) : ''; ?> · <?= $m['approved']; ?>/<?= $m['n']; ?> tasks approved</div></div>
+            <?php if ($m['expected_result']) { ?><div class="text-muted">Expected: <?= tg_e($m['expected_result']); ?></div><?php } ?>
+            <?php if ($mo) { ?><div>Responsible: <?= tg_e(implode(', ', array_map(function ($i) use ($users) { return $users[$i] ?? '#' . $i; }, $mo))); ?></div><?php } ?>
+            <div class="my-1"><?= tg_bar($m['progress'], null, $m['done'] ? 'Achieved' : ($m['late'] ? 'Behind Schedule' : 'On Track')); ?></div>
+            <?php foreach ($m['tasks'] as $x) { ?><div class="d-flex justify-content-between"><span><a href="../tasks/view.php?id=<?= (int) $x['id']; ?>">#<?= (int) $x['id']; ?> <?= tg_e($x['title']); ?></a> · <?= tg_e($x['names'] ?: '—'); ?> · <span class="<?= $x['status'] === 'Approved' ? 'text-success' : ($x['due_date'] && $x['due_date'] < date('Y-m-d') ? 'text-danger' : ''); ?>"><?= tg_e($x['status']); ?></span><?= $x['due_date'] ? ' · due ' . date('d M', strtotime($x['due_date'])) : ''; ?></span>
+                <?php if ($canMs) { ?><form method="post" class="d-inline"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="ms" value="<?= (int) $m['id']; ?>"><input type="hidden" name="task" value="<?= (int) $x['id']; ?>"><button name="do" value="unlink" class="btn btn-link btn-sm p-0 text-muted">unlink</button></form><?php } ?></div><?php } ?>
+            <?php if ($canMs && !in_array($c['status'], ['Cancelled'], true)) { ?>
+            <div class="d-flex flex-wrap gap-1 mt-1">
+                <a class="btn btn-outline-primary btn-sm py-0" href="../tasks/create.php?project_id=<?= $pid; ?>&tg_milestone=<?= (int) $m['id']; ?>">+ New task</a>
+                <?php if ($free) { ?><form method="post" class="d-flex gap-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="ms" value="<?= (int) $m['id']; ?>"><select name="task" class="form-select form-select-sm py-0" style="max-width:220px"><?php foreach ($free as $x) { ?><option value="<?= (int) $x['id']; ?>">#<?= (int) $x['id']; ?> <?= tg_e(mb_strimwidth($x['title'], 0, 40, '…')); ?></option><?php } ?></select><button name="do" value="link" class="btn btn-outline-secondary btn-sm py-0">Link</button></form><?php } ?>
+                <form method="post" class="d-flex gap-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="ms" value="<?= (int) $m['id']; ?>"><input type="date" name="due_date" class="form-control form-control-sm py-0" style="width:140px"><input name="reason" class="form-control form-control-sm py-0" style="width:150px" placeholder="Reason"><button name="do" value="ms_due" class="btn btn-outline-secondary btn-sm py-0">Move due date</button></form>
+                <?php if (!$m['n']) { ?><form method="post"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="ms" value="<?= (int) $m['id']; ?>"><button name="do" value="ms_del" class="btn btn-link btn-sm py-0 text-danger" onclick="return confirm('Remove this milestone?')">Remove</button></form><?php } ?>
+            </div><?php } ?>
+        </div>
+    <?php } if (!$ms) { ?><div class="small text-muted mb-2">No milestone yet.</div><?php } ?>
+    <?php if ($canMs) { ?>
+    <form method="post" class="row g-1 small border-top pt-2"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>">
+        <div class="col-md-5"><input name="title" class="form-control form-control-sm" maxlength="160" placeholder="New milestone (e.g. Contact prospects)" required></div>
+        <div class="col-md-7"><input name="expected_result" class="form-control form-control-sm" maxlength="400" placeholder="Expected result (e.g. 60 prospects contacted)"></div>
+        <div class="col-6 col-md-3"><input type="date" name="start_date" class="form-control form-control-sm" title="Start"></div>
+        <div class="col-6 col-md-3"><input type="date" name="due_date" class="form-control form-control-sm" title="Due" required></div>
+        <div class="col-md-4"><select name="owners[]" multiple size="2" class="form-select form-select-sm" title="Responsible employees"><?php foreach ($users as $i => $n) { ?><option value="<?= $i; ?>"><?= tg_e($n); ?></option><?php } ?></select></div>
+        <div class="col-md-2"><button name="do" value="ms_add" class="btn btn-primary btn-sm w-100">Add</button></div>
+    </form><?php } ?>
+    </div></div>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Verified records counted</h6><div class="small text-muted mb-1"><?= tg_e($M[4]); ?> · latest 30</div>
+        <div class="table-responsive"><table class="table table-sm small mb-0"><thead><tr><th>Date</th><th>Record</th><th>Value</th><th>Employee</th></tr></thead><tbody>
+        <?php foreach ($ev as [$d, $l, $val, $e, $link]) { ?><tr><td class="text-nowrap"><?= $d ? date('d M Y', strtotime($d)) : '—'; ?></td><td><a href="<?= tg_e($link); ?>"><?= tg_e($l); ?></a></td><td class="text-nowrap"><?= tg_e($val); ?></td><td><?= tg_e($e ?: '—'); ?></td></tr><?php } ?>
+        <?php if (!$ev) { ?><tr><td colspan="4" class="text-muted">No record counted yet.</td></tr><?php } ?></tbody></table></div></div></div>
+</div>
+<div class="col-xl-5">
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Contributions</h6><div class="small text-muted mb-1">Attributed to <?= tg_e($M[5]); ?>.</div>
+    <table class="table table-sm small mb-0"><tbody>
+    <?php foreach ($c['by_user'] as $uid => $val) { ?><tr><td><?= tg_e($users[$uid] ?? '#' . $uid); ?><?= in_array($uid, $team, true) ? '' : ' <span class="text-muted">(outside the team)</span>'; ?></td><td class="text-end text-nowrap"><?= tg_e(tg_fmt($val, $u)); ?></td><td class="text-end text-muted"><?= $c['kind'] === 'sum' && $tot > 0 ? round(100 * $val / $tot) . '%' : ''; ?></td></tr><?php } ?>
+    <?php if (!$c['by_user']) { ?><tr><td class="text-muted">No attributed result yet.</td></tr><?php } ?></tbody></table></div></div>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Authorized adjustments</h6><div class="small text-muted mb-1">Only for results that no module records; each needs a permission, a reason and evidence.</div>
+    <?php foreach ($adj as $a) { ?><div class="small border-bottom py-1 <?= $a['voided_at'] ? 'text-decoration-line-through text-muted' : ''; ?>"><b><?= tg_e(($a['amount'] > 0 ? '+' : '') . tg_fmt($a['amount'], $u)); ?></b> · <?= date('d M Y', strtotime($a['recorded_at'])); ?> by <?= tg_e($a['who']); ?><?= $a['emp'] ? ' · for ' . tg_e($a['emp']) : ''; ?>
+        <div><?= tg_e($a['reason']); ?> · evidence: <?= tg_e($a['evidence']); ?></div><?= $a['voided_at'] ? '<div>Removed: ' . tg_e($a['void_reason']) . '</div>' : ''; ?>
+        <?php if (!$a['voided_at'] && tgc('adjust')) { ?><form method="post" class="d-flex gap-1 mt-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="adj" value="<?= (int) $a['id']; ?>"><input name="reason" class="form-control form-control-sm py-0" placeholder="Reason for removing"><button name="do" value="void_adj" class="btn btn-outline-danger btn-sm py-0">Remove</button></form><?php } ?></div><?php } ?>
+    <?php if (tgc('adjust') && $t['defined'] && $c['kind'] === 'sum' && !$t['cancelled_at']) { ?>
+    <form method="post" class="row g-1 small mt-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>">
+        <div class="col-4"><input type="number" step="any" name="amount" class="form-control form-control-sm" placeholder="± <?= tg_e($u); ?>" required></div>
+        <div class="col-8"><select name="user_id" class="form-select form-select-sm"><option value="">Not attributed</option><?php foreach ($users as $i => $n) { ?><option value="<?= $i; ?>"><?= tg_e($n); ?></option><?php } ?></select></div>
+        <div class="col-12"><input name="reason" class="form-control form-control-sm" maxlength="400" placeholder="Why (at least 10 characters)" required></div>
+        <div class="col-8"><input name="evidence" class="form-control form-control-sm" maxlength="300" placeholder="Evidence: contract no., receipt, file …" required></div>
+        <div class="col-4"><button name="do" value="adjust" class="btn btn-outline-primary btn-sm w-100">Record</button></div></form><?php } ?>
+    </div></div>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">History</h6><div style="max-height:420px;overflow:auto">
+    <?php foreach ($hist as $h) { ?><div class="small border-bottom py-1"><b><?= tg_e(ucfirst(str_replace('_', ' ', $h['kind']))); ?></b><?= $h['field'] ? ' · ' . tg_e(str_replace('_', ' ', $h['field'])) : ''; ?> · <?= date('d M Y H:i', strtotime($h['at'])); ?> · <?= tg_e($h['who'] ?: 'system'); ?>
+        <?php if ($h['old_value'] !== null || $h['new_value'] !== null) { ?><div><?= tg_e($h['old_value'] ?? ''); ?><?= $h['old_value'] !== null ? ' → ' : ''; ?><?= tg_e($h['new_value'] ?? ''); ?></div><?php } ?>
+        <?= $h['reason'] ? '<div class="text-muted">' . tg_e($h['reason']) . '</div>' : ''; ?></div><?php } ?>
+    <?php if (!$hist) { ?><div class="small text-muted">No change recorded yet.</div><?php } ?></div></div></div>
+    <?php if (tgc('cancel') && $t['defined'] && !$t['cancelled_at']) { ?><form method="post" class="card border-0 shadow-sm mb-3"><div class="card-body d-flex gap-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input name="reason" class="form-control form-control-sm" placeholder="Reason for cancelling the target" required><button name="do" value="cancel" class="btn btn-outline-danger btn-sm" onclick="return confirm('Cancel this target?')">Cancel target</button></div></form><?php } ?>
+</div>
+</div>
+<script>
+(function () { if (typeof Chart === 'undefined') { return; } var s = <?= json_encode($snap); ?>;
+    new Chart(document.getElementById('tgHist'), { type: 'line', data: { labels: s.map(function (x) { return x.day; }), datasets: [
+        { label: 'Achieved %', data: s.map(function (x) { return x.pct === null ? null : +x.pct; }), borderColor: '#1E2FE0', backgroundColor: '#1E2FE0', tension: .2, spanGaps: true },
+        { label: 'Expected %', data: s.map(function (x) { return x.expected_pct === null ? null : +x.expected_pct; }), borderColor: '#8A90A3', borderDash: [5, 4], pointRadius: 0, spanGaps: true }] },
+        options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, suggestedMax: 100 } } } });
+})();
+</script>
+<?php include __DIR__ . '/../../includes/footer.php'; ?>

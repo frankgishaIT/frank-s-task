@@ -28,7 +28,7 @@ function access_catalog(): array
         'timetable'         => ['Work Timetable', ['view', 'approve', 'reports', 'manage']], // NEW: WORK TIMETABLE module
         'branches'          => ['Branch Management', ['view', 'assign', 'approve', 'manage']], // NEW: MULTI-BRANCH
         'leave'             => ['Leave Requests', ['view', 'create', 'approve']],
-        'projects'          => ['RM Targets', ['view', 'create', 'edit', 'delete']],
+        'projects'          => ['RM Targets', ['view', 'create', 'edit', 'delete', 'adjust', 'cancel']], // CHANGED (spec 18): adjust = authorized manual adjustments, cancel = cancel a target
         'tasks'             => ['Tasks', $std],
         'transactions'      => ['Transactions', $std],
         'funds'             => ['RM Funds (capital, allocations, fund reports)', ['view', 'manage']],
@@ -112,6 +112,7 @@ const ACCESS_SUGGESTED_ROLES = [
 
 const ACCESS_NEW_DEFAULTS = [
     'customers.identity' => ['admin', 'manager'], // NEW (Task 6): passport copies and ID numbers
+    'projects.adjust' => ['admin'], 'projects.cancel' => ['admin', 'manager'], // NEW (spec 18)
     'service_queue.view' => ['admin', 'manager'], 'service_queue.create' => ['admin', 'manager', 'employee'], 'service_queue.assign' => ['admin', 'manager'], 'service_queue.reports' => ['admin', 'manager'], 'service_queue.settings' => ['admin'], // NEW (spec 18)
     'staffdocs.view_all' => ['admin'], 'staffdocs.issue' => ['admin'], 'staffdocs.approve' => ['admin', 'manager'], // NEW (Task 5)
     'tax.view' => ['admin', 'manager'], 'tax.reports' => ['admin', 'manager'], 'tax.manage' => ['admin'], 'tax.approve' => ['admin'], 'tax.payments' => ['admin'], // NEW (Task 1)

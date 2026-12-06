@@ -66,6 +66,15 @@ if (isset($_POST['save'])) {
             require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'tasks', $taskId, br_enabled($conn) ? br_write_branch($conn) : null); // NEW (Multi-branch)
             if ($sbOn) { try { sbm_task_saved($conn, $taskId, $sbSkills, $assignedTo, $sbState['reason'] ?? '', !empty($sbState['supervised']), current_user_id() ? (int) current_user_id() : null, $priority, $sbSource ?: null); } catch (Throwable $e) { error_log('sbm_task_saved: ' . $e->getMessage()); } }
             try { tl_save($conn, $taskId, $tlV, current_user_id() ? (int) current_user_id() : null); } catch (Throwable $e) { error_log('tl_save: ' . $e->getMessage()); } // NEW (Smart tasks)
+            // NEW (spec 18, RM Targets): a task created for a target milestone is linked to it; its approval moves the milestone.
+            $tgMs = (int) ($_POST['tg_milestone'] ?? 0);
+            if ($tgMs) { try { require_once __DIR__ . '/../../includes/rm_targets.php'; tg_ensure($conn);
+                $ms = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, project_id, title FROM tg_milestones WHERE id = ' . $tgMs));
+                if ($ms && (int) $ms['project_id'] === (int) $projectId) { $me = (int) current_user_id(); $nw = date('Y-m-d H:i:s');
+                    mysqli_query($conn, "REPLACE INTO tg_task_milestone (task_id, milestone_id, linked_by, linked_at) VALUES ($taskId, $tgMs, $me, '$nw')");
+                    tg_history($conn, (int) $projectId, $me, 'task_link', $ms['title'], null, 'Task #' . $taskId . ': ' . $title, 'Task created for the milestone');
+                    header('Location: ../projects/view.php?id=' . (int) $projectId . '&success=' . urlencode('Task created and linked to the milestone.')); exit; }
+            } catch (Throwable $e) { error_log('tg link: ' . $e->getMessage()); } }
             if ($assignedTo) {
                 $dueDateText = $dueDate !== '' ? ' (due ' . date('d M Y', strtotime($dueDate)) . ')' : '';
                 notifyUser(
@@ -107,6 +116,10 @@ $modal_subtitle = 'Create a new task for a project.';
             <form method="POST">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-muted">Project</label>
+                    <?php $tgMsGet = (int) ($_POST['tg_milestone'] ?? $_GET['tg_milestone'] ?? 0); if (!isset($projectId) && !empty($_GET['project_id'])) { $projectId = (int) $_GET['project_id']; }
+                    if ($tgMsGet) { $tgMsRow = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT title FROM tg_milestones WHERE id = ' . $tgMsGet)); if ($tgMsRow) { ?>
+                    <input type="hidden" name="tg_milestone" value="<?= $tgMsGet; ?>"><div class="small text-primary mb-1">For the target milestone “<?= htmlspecialchars($tgMsRow['title'], ENT_QUOTES, 'UTF-8'); ?>”: approving this task moves the milestone.</div>
+                    <?php } } ?>
                     <select name="project_id" class="form-select rm-input" required>
                         <option value="">Select project</option>
                         <?php while ($project = mysqli_fetch_assoc($projects)) { ?>

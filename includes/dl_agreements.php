@@ -164,32 +164,55 @@ function dla_send_code(mysqli $conn, array $t, string $purpose): void
 {
     dla_ensure($conn);
     $pid = (int) $t['id']; $min = date('Y-m-d H:i:s', time() - 60); $hour = date('Y-m-d H:i:s', time() - 3600);
+    if (trim((string) ($t['phone'] ?? '')) === '') { throw new RuntimeException('No phone number is recorded for you. Ask RISE MOTIVE to add it, then request the code.'); }
     $r = mysqli_fetch_row(mysqli_query($conn, "SELECT SUM(created_at > '$min'), COUNT(*) FROM dl_agr_otps WHERE party_id = $pid AND created_at > '$hour'"));
-    if ((int) $r[0] > 0) { throw new RuntimeException('A code was just sent. Please wait one minute before asking for another.'); }
-    if ((int) $r[1] >= 5) { throw new RuntimeException('Too many codes were requested. Please try again in an hour, or contact RISE MOTIVE.'); }
+    if ((int) $r[0] > 0) { throw new RuntimeException('A code was sent less than a minute ago. Check your SMS, or wait one minute before asking for a new one.'); }
+    if ((int) $r[1] >= 5) { throw new RuntimeException('Too many codes were requested in the last hour. Please try again later, or contact RISE MOTIVE.'); }
     $code = (string) random_int(100000, 999999); $hash = password_hash($code, PASSWORD_DEFAULT); $now = date('Y-m-d H:i:s'); $exp = date('Y-m-d H:i:s', time() + 60 * DLA_OTP_MINUTES);
+    require_once __DIR__ . '/sms_center.php';
+    // CHANGED (spec 19, Task 3): the Tasker's own template (the customer sign-in template blocked every Tasker SMS)
+    $sent = sms_notify($conn, 'TASKER_OTP', (string) $t['phone'], ['code' => $code, 'minutes' => (string) DLA_OTP_MINUTES], ['to' => 'tasker', 'ref_type' => 'tasker', 'ref_id' => $pid, 'log_event' => 'TASKER_OTP']);
+    if (!$sent) { throw new RuntimeException('The SMS could not be sent right now. Check that your phone number (' . $t['phone'] . ') is correct, try again in a minute, or contact RISE MOTIVE.'); }
+    // only a code that really left replaces the previous one
     mysqli_query($conn, "UPDATE dl_agr_otps SET used_at = '$now' WHERE party_id = $pid AND used_at IS NULL");
     $s = mysqli_prepare($conn, 'INSERT INTO dl_agr_otps (party_id, purpose, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)');
     mysqli_stmt_bind_param($s, 'issss', $pid, $purpose, $hash, $exp, $now); mysqli_stmt_execute($s);
-    $sent = false;
-    if (is_file(__DIR__ . '/sms_center.php')) {
-        require_once __DIR__ . '/sms_center.php';
-        $sent = sms_notify($conn, 'PORTAL_OTP', (string) $t['phone'], ['code' => $code, 'minutes' => (string) DLA_OTP_MINUTES], ['to' => 'tasker', 'ref_type' => 'tasker', 'ref_id' => $pid]);
-    }
-    if (!$sent) { throw new RuntimeException('The SMS could not be sent right now. Please try again later, or contact RISE MOTIVE.'); }
 }
 
-function dla_check_code(mysqli $conn, int $pid, string $purpose, string $code): bool
+/** NEW (spec 19, Task 3): the code waiting to be typed: [valid code?, expires at, attempts left, seconds before a new code may be asked]. */
+function dla_code_state(mysqli $conn, int $pid, string $purpose): array
+{
+    dla_ensure($conn);
+    $now = date('Y-m-d H:i:s');
+    $s = mysqli_prepare($conn, 'SELECT * FROM dl_agr_otps WHERE party_id = ? AND purpose = ? AND used_at IS NULL AND expires_at > ? ORDER BY id DESC LIMIT 1');
+    mysqli_stmt_bind_param($s, 'iss', $pid, $purpose, $now); mysqli_stmt_execute($s);
+    $o = mysqli_fetch_assoc(mysqli_stmt_get_result($s));
+    $last = mysqli_fetch_row(mysqli_query($conn, "SELECT MAX(created_at) FROM dl_agr_otps WHERE party_id = $pid"))[0] ?? null;
+    $wait = $last ? max(0, 60 - (time() - strtotime((string) $last))) : 0;
+    return ['active' => (bool) $o, 'expires_at' => $o['expires_at'] ?? null, 'left' => $o ? max(0, 5 - (int) $o['attempts']) : 0, 'wait' => $wait];
+}
+
+/**
+ * Checks the code. CHANGED (spec 19, Task 3): says why it failed. Returns 'ok', 'none' (no valid code: expired or
+ * never sent), 'locked' (too many wrong tries) or 'wrong:N' (N tries left).
+ */
+function dla_check_code(mysqli $conn, int $pid, string $purpose, string $code): string
 {
     $now = date('Y-m-d H:i:s');
     $s = mysqli_prepare($conn, 'SELECT * FROM dl_agr_otps WHERE party_id = ? AND purpose = ? AND used_at IS NULL AND expires_at > ? ORDER BY id DESC LIMIT 1');
     mysqli_stmt_bind_param($s, 'iss', $pid, $purpose, $now); mysqli_stmt_execute($s);
     $o = mysqli_fetch_assoc(mysqli_stmt_get_result($s));
-    if (!$o) { return false; }
-    if ((int) $o['attempts'] >= 5) { mysqli_query($conn, "UPDATE dl_agr_otps SET used_at = '$now' WHERE id = " . (int) $o['id']); return false; }
-    if (!password_verify(trim($code), $o['code_hash'])) { mysqli_query($conn, 'UPDATE dl_agr_otps SET attempts = attempts + 1 WHERE id = ' . (int) $o['id']); return false; }
+    if (!$o) { return 'none'; }
+    if ((int) $o['attempts'] >= 5) { mysqli_query($conn, "UPDATE dl_agr_otps SET used_at = '$now' WHERE id = " . (int) $o['id']); return 'locked'; }
+    $code = preg_replace('/\D/', '', $code);
+    if (!password_verify($code, $o['code_hash'])) {
+        mysqli_query($conn, 'UPDATE dl_agr_otps SET attempts = attempts + 1 WHERE id = ' . (int) $o['id']);
+        $left = 4 - (int) $o['attempts'];
+        if ($left <= 0) { mysqli_query($conn, "UPDATE dl_agr_otps SET used_at = '$now' WHERE id = " . (int) $o['id']); return 'locked'; }
+        return 'wrong:' . $left;
+    }
     mysqli_query($conn, "UPDATE dl_agr_otps SET used_at = '$now' WHERE id = " . (int) $o['id']);
-    return true;
+    return 'ok';
 }
 
 /** Acceptance in the portal (the caller has checked the code). Activates the agreement; an older active one is superseded. */

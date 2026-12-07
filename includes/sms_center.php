@@ -124,6 +124,11 @@ function sms_catalog(): array
             'vars' => ['tasker_name' => ['Tasker first name', 'Aline'], 'tasker_id' => ['RM Tasker ID', 'RMST00001'], 'link' => ['Set-password link (72 h)', 'https://myspace.risemotive.rw/portal/tasker_activate.php?t=…']],
             'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
             'default' => 'Dear {tasker_name}, your RM Tasker ID is {tasker_id}. Set your RISE MOTIVE portal password within 72 hours: {link} Do not share this link.'],
+        // NEW (spec 19, Task 3): the code a Tasker types to sign the Partnership Agreement (before, the customer sign-in
+        // template was used, which does not send to Taskers: the code never left)
+        'TASKER_OTP' => ['name' => 'RM Tasker agreement signing code', 'module' => 'Delegations', 'trigger' => 'An RM Tasker asks for the code to sign the Partnership Agreement', 'to' => ['tasker'], 'kind' => 'security', 'required' => ['code'],
+            'vars' => ['code' => ['One-time code', '482913'], 'minutes' => ['Minutes valid', '10']], 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: your code to sign the RM Tasker Partnership Agreement is {code}. It expires in {minutes} minutes. Do not share it with anyone.'],
         // NEW (spec 18, Task 1): RM Service Queue — customer tickets
         'SQ_REGISTERED' => ['name' => 'Service ticket registered', 'module' => 'RM Service Queue', 'trigger' => 'A customer service ticket is registered (portal, public link / QR or by staff)', 'to' => ['customer'], 'kind' => 'transactional',
             'vars' => $sq, 'rules' => ['dedupe' => 'once', 'interval' => 0], 'targets' => [],

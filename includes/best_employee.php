@@ -128,15 +128,26 @@ function be_ranking(mysqli $conn, string $month, bool $fresh = false): array
     return $rows;
 }
 
-/** The recognition shown now: ['month', 'final' => bool, 'winners' => [...], 'ranking' => [...]] or null. */
-function be_current(mysqli $conn): ?array
+/**
+ * The recognition to show. CHANGED (spec 19, Task 9):
+ *  - with $month (a month chosen on a page): exactly that month — final once the month is over, "so far" while it runs;
+ *    returned even without a winner (winners = []), so the page says so instead of showing another month;
+ *  - without $month: the CURRENT month's leader ("so far"); only when the current month has no eligible result yet,
+ *    the last completed month (final). Before, the last completed month was shown for the whole following month.
+ * ['month', 'final' => bool, 'winners' => [...], 'ranking' => [...], 'previous' => last month's final winners when the current month is shown]
+ */
+function be_current(mysqli $conn, ?string $month = null): ?array
 {
-    $last = date('Y-m', strtotime(date('Y-m-01') . ' -1 month'));
-    foreach ([[$last, true], [date('Y-m'), false]] as [$m, $final]) {
-        $rank = be_ranking($conn, $m);
-        $winners = array_values(array_filter($rank, function ($r) { return $r['rank'] === 1; }));
-        if ($winners) { return ['month' => $m, 'final' => $final, 'winners' => $winners, 'ranking' => $rank]; }
+    $now = date('Y-m'); $last = date('Y-m', strtotime(date('Y-m-01') . ' -1 month'));
+    $win = function (array $rank) { return array_values(array_filter($rank, function ($r) { return $r['rank'] === 1; })); };
+    if ($month !== null && preg_match('/^\d{4}-\d{2}$/', $month)) {
+        $rank = be_ranking($conn, $month);
+        return ['month' => $month, 'final' => $month < $now, 'winners' => $win($rank), 'ranking' => $rank, 'previous' => []];
     }
+    $rankNow = be_ranking($conn, $now); $wNow = $win($rankNow);
+    $rankLast = be_ranking($conn, $last); $wLast = $win($rankLast);
+    if ($wNow) { return ['month' => $now, 'final' => false, 'winners' => $wNow, 'ranking' => $rankNow, 'previous' => $wLast, 'previous_month' => $last]; }
+    if ($wLast) { return ['month' => $last, 'final' => true, 'winners' => $wLast, 'ranking' => $rankLast, 'previous' => []]; }
     return null;
 }
 
@@ -146,10 +157,15 @@ function be_photo_url(?string $photo): ?string
 }
 
 /** The banner (Dashboard for everyone, and the Employees Dashboard). Safe: never breaks the page. */
-function be_banner(mysqli $conn): void
+function be_banner(mysqli $conn, ?string $month = null): void
 {
-    try { $cur = be_current($conn); } catch (Throwable $e) { error_log('best employee: ' . $e->getMessage()); return; }
+    try { $cur = be_current($conn, $month); } catch (Throwable $e) { error_log('best employee: ' . $e->getMessage()); return; }
     if (!$cur) { return; }
+    if (!$cur['winners']) { // NEW (spec 19): the month chosen has no winner — say so (never show another month instead)
+        echo '<div class="alert alert-light border small mb-3"><i class="bi bi-trophy"></i> No Best Employee for <b>' . htmlspecialchars(date('F Y', strtotime($cur['month'] . '-01')), ENT_QUOTES, 'UTF-8') . '</b>'
+            . ($cur['final'] ? '' : ' yet') . ': no employee has an eligible KPI result for this month (attendance alone does not qualify).</div>';
+        return;
+    }
     $label = date('F Y', strtotime($cur['month'] . '-01'));
     $multi = count($cur['winners']) > 1;
     $e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
@@ -234,6 +250,7 @@ function be_banner(mysqli $conn): void
     </div>
 
     <div class="be-foot mt-2">Chosen automatically from approved KPI results (weighted achievement vs targets)<?= $cur['final'] ? '' : '; final when the month ends'; ?>.
+        <?php if (!empty($cur['previous'])) { ?><?= $e(date('F Y', strtotime($cur['previous_month'] . '-01'))); ?> winner<?= count($cur['previous']) > 1 ? 's' : ''; ?> (final): <b><?= $e(implode(', ', array_column($cur['previous'], 'name'))); ?></b> · <?php } ?>
         <?php if (in_array($_SESSION['user_role'] ?? '', ['Admin', 'Manager'], true)) { ?><a href="<?= $e($base); ?>/modules/users/analytics.php#ranking">See the ranking</a><?php } else { ?><a href="<?= $e($base); ?>/modules/kpi/my.php">See my performance</a><?php } ?></div>
 </div>
     <?php

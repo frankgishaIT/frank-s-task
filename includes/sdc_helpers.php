@@ -285,14 +285,14 @@ function sdc_pool(mysqli $conn, ?array $viewer = null, ?array $onlyCard = null):
     if ($on('employee') && !$onlyCard && sdc_get($conn, 'auto_employee') === '1') {
         try {
             require_once __DIR__ . '/best_employee.php';
-            $cur = be_current($conn);
-            if ($cur && $cur['final']) {
+            $cur = be_current($conn); // CHANGED (spec 19, Task 9): the current month's leader (so far), else last month's final result
+            if ($cur && $cur['winners']) {
                 $taken = false;
                 foreach ($cards as $c) { if ($c['category'] === 'employee' && $c['month'] === $cur['month'] && ($c['status'] === 'Published' || $c['label'] === 'Excluded')) { $taken = true; } }
                 if (!$taken) {
                     foreach ($cur['winners'] as $w) {
                         $u = ['id' => $w['user_id'], 'names' => $w['name'], 'photo' => $w['photo'], 'department' => $w['department']];
-                        $reason = 'Highest weighted KPI achievement in ' . date('F Y', strtotime($cur['month'] . '-01')) . ': ' . rtrim(rtrim(number_format((float) $w['score'], 1), '0'), '.') . '% · ' . (int) $w['met'] . ' of ' . (int) $w['measured'] . ' KPIs on target (approved KPI results).';
+                        $reason = ($cur['final'] ? 'Highest weighted KPI achievement in ' : 'Leading so far in ') . date('F Y', strtotime($cur['month'] . '-01')) . ': ' . rtrim(rtrim(number_format((float) $w['score'], 1), '0'), '.') . '% · ' . (int) $w['met'] . ' of ' . (int) $w['measured'] . ' KPIs on target (approved KPI results).';
                         $add(['key' => 'be' . str_replace('-', '', $cur['month']) . '_' . (int) $w['user_id'], 'cat' => 'employee', 'title' => $w['name'], 'label' => 'Priority', 'priority' => 3,
                             'card' => ['category' => 'employee', 'title' => 'Best Employee of the Month', 'body' => $reason, 'month' => $cur['month'], 'show_photo' => 1, 'image_ref' => null, 'd' => ['source' => 'kpi']],
                             'p' => null, 'u' => $u, 'flags' => ['kpi'], 'bonus' => 5]);

@@ -19,7 +19,7 @@ if (empty($_GET['period'])) { $_GET['period'] = 'this_year'; }
 $period = report_period_from_request($_GET, false);
 if ($period['error'] ?? null) { $err = $period['error']; $period = report_period_from_request(['period' => 'this_year']); }
 $dep = (int) ($_GET['department'] ?? 0) ?: null;
-$rankMonth = preg_match('/^\d{4}-\d{2}$/', (string) ($_GET['rank_month'] ?? '')) ? $_GET['rank_month'] : date('Y-m', strtotime(date('Y-m-01') . ' -1 month'));
+$rankMonth = preg_match('/^\d{4}-\d{2}$/', (string) ($_GET['rank_month'] ?? '')) && $_GET['rank_month'] <= date('Y-m') ? $_GET['rank_month'] : date('Y-m'); // CHANGED (spec 19, Task 9): current month by default (was last month)
 if (!empty($_GET['refresh'])) { be_ranking($conn, $rankMonth, true); }
 
 $departments = an_rows($conn, 'SELECT id, name FROM departments WHERE is_active = 1 ORDER BY name');
@@ -64,7 +64,7 @@ include '../../includes/sidebar.php';
 </div>
 <?php if (!empty($err)) { ?><div class="alert alert-danger"><?= an_e($err); ?> Showing This Year instead.</div><?php } ?>
 
-<?php be_banner($conn); ?>
+<?php be_banner($conn, $rankMonth); // CHANGED (spec 19, Task 9): the banner follows the month chosen ?>
 
 <form class="row g-2 mb-3 align-items-end" method="GET">
     <div class="col-6 col-md-2"><label class="form-label small mb-0">Period</label><select name="period" id="edPeriod" class="form-select form-select-sm">
@@ -145,7 +145,7 @@ include '../../includes/sidebar.php';
     </table></div>
     <div class="small text-muted mt-2"><strong>How the winner is chosen:</strong> each employee's own KPIs (Active or Completed; Draft and Cancelled never count), achievement vs target capped at 120%, weighted by the KPI weights.
         At least one non-attendance KPI must have a result. Ties: 1) score, 2) more KPIs on target, 3) more KPI weight measured, 4) attendance rate; still equal = shared recognition.
-        The Dashboard shows the last completed month (or the current month's leader, "so far", until then).</div>
+        The Dashboard shows the current month's leader ("so far") and last month's final winner; choose any month here.</div>
 </div></div>
 
 <?php an_js(); ?>

@@ -179,7 +179,7 @@ if ($rmCompactUi) { ?>
         <form class="topbar-search" method="GET" action="../search/index.php" id="topbarSearchForm" autocomplete="off">
             <i class="bi bi-search"></i>
             <input type="hidden" name="scope" id="topbarSearchScope" value="<?= htmlspecialchars($searchScope, ENT_QUOTES, 'UTF-8'); ?>">
-            <input type="text" name="q" id="topbarSearchInput" placeholder="Search anything..." value="<?= htmlspecialchars($_GET['q'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" autocomplete="off">
+            <input type="search" enterkeyhint="search" name="q" id="topbarSearchInput" aria-label="Search" placeholder="Search anything..." value="<?= htmlspecialchars($_GET['q'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" autocomplete="off">
         </form>
         <div class="topbar-icons">
             <?php

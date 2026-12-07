@@ -24,6 +24,8 @@ html, body { max-width: 100%; }
 .p-main .d-flex:not(.flex-nowrap):not(.flex-column):not(.input-group):not(:has(> :not(.btn, .rm-btn, a, button, select, input, label, form, .badge, .btn-group, .dropdown, .form-control, .form-select))) { flex-wrap: wrap; }
 .content .d-flex > *, .p-main .d-flex > * { min-width: 0; }
 .content .d-flex > .btn, .content .d-flex > .rm-btn, .content .d-flex > a.btn, .content .d-flex > .badge, .content .d-flex > button { min-width: auto; flex-shrink: 0; }
+/* FIX (Task 1): an item marked "do not wrap" (a short label such as "View all >", an amount) keeps its own width, so it is never squeezed narrower than its text and spills out of its box */
+.content .d-flex > .text-nowrap, .p-main .d-flex > .text-nowrap { min-width: auto; }
 @media (max-width: 767.98px) {
     /* page headers: title on one line, its buttons below */
     .content .d-flex.justify-content-between:has(> h1, > h2, > h3, > h4, > h5, > div > h1, > div > h2, > div > h3, > div > h4) { flex-wrap: wrap; }

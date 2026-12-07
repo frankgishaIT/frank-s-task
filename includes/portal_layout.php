@@ -126,7 +126,7 @@ function portal_header(string $title, ?array $customer = null): void
         .table { font-size: .8rem; } .table > :not(caption) > * > * { padding: .45rem .35rem; } .table .ps-4 { padding-left: .6rem !important; } .table .btn-sm { padding: .15rem .55rem; font-size: .75rem; }
     }
     .offcanvas .p-side { width: auto; padding-bottom: 0; }
-</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=3"></head><body>
+</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=4"></head><body>
 <header class="p-head"><div class="inner">
     <div class="d-flex align-items-center gap-2">
         <?php if ($customer) { ?><button class="btn btn-sm btn-light d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#pMenu" aria-label="Menu"><i class="bi bi-list"></i></button><?php } ?>
@@ -202,6 +202,13 @@ function portal_footer(): void
 </div></div></div>
 <?php } ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// NEW (Task 1): a wide table scrolls sideways inside its own box on phones, so the page itself never becomes wider than the screen.
+document.querySelectorAll('.p-main table').forEach(function (t) {
+    if (t.closest('.table-responsive, [style*="overflow-x"], .dropdown-menu, .modal')) { return; }
+    var w = document.createElement('div'); w.className = 'table-responsive'; t.parentNode.insertBefore(w, t); w.appendChild(t);
+});
+</script>
 <?php if ($signedIn) { ?>
 <script>
 (function () {

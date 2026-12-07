@@ -129,6 +129,9 @@ if (isset($_POST['save'])) {
             $duplicateCheck = mysqli_prepare($conn, 'SELECT id FROM payroll WHERE user_id = ? AND pay_period = ?');
             mysqli_stmt_bind_param($duplicateCheck, 'is', $userId, $periodDate);
             mysqli_stmt_execute($duplicateCheck);
+            // FIX: read the result now; leaving it unread made the next queries fail ("Commands out of sync") on MySQL.
+            $duplicateExists = mysqli_num_rows(mysqli_stmt_get_result($duplicateCheck)) > 0;
+            mysqli_stmt_close($duplicateCheck);
 
             // CHANGED: rounded, and checked below so it can never be negative.
             $netSalary = round($calc['basic_salary']
@@ -144,7 +147,7 @@ if (isset($_POST['save'])) {
             $psCalc = ps_compute($conn, round($calc['basic_salary'] + $calc['overtime_pay'] + $calc['performance_bonus'] + $salesCommission + $bonus - $calc['attendance_deduction'], 2), $netSalary, $period, ps_deduct_on($conn));
             if ($psCalc['deduct']) { $netSalary = round($netSalary - $psCalc['employee'], 2); }
 
-            if (mysqli_num_rows(mysqli_stmt_get_result($duplicateCheck)) > 0) {
+            if ($duplicateExists) {
                 $error = 'Payroll already exists for this employee and month.';
             } elseif ($netSalary < 0) {
                 // NEW: deductions larger than the salary used to save a negative payroll.

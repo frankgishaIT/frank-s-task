@@ -159,7 +159,10 @@ function tg_measure(mysqli $conn, array $t, string $from, string $to): array
             $sum($rs);
             break;
         case 'new_customers':
-            $sum($rows("SELECT 1 v, NULL u, c.created_at d FROM customers c WHERE DATE(c.created_at) BETWEEN '$f' AND '$tt'" . (!empty($p['branch_id']) ? ' AND c.created_branch_id = ' . (int) $p['branch_id'] : '')));
+            // CHANGED (Task 2, spec 19): credited to the staff member who registered the customer (customer_registrations)
+            require_once __DIR__ . '/customer_registration.php'; cr_ensure($conn); cr_backfill($conn); cr_backfill_staff($conn);
+            $sum($rows("SELECT 1 v, r.registered_by u, r.registered_at d FROM customer_registrations r JOIN customers c ON c.id = r.customer_id WHERE DATE(r.registered_at) BETWEEN '$f' AND '$tt'"
+                . (!empty($p['branch_id']) ? ' AND c.created_branch_id = ' . (int) $p['branch_id'] : '') . $in('r.registered_by')));
             break;
         case 'leads_converted':
             $sum($rows("SELECT 1 v, l.owner_id u, l.converted_at d FROM mkt_leads l WHERE (l.status = 'Won' OR l.customer_id IS NOT NULL) AND l.converted_at IS NOT NULL AND DATE(l.converted_at) BETWEEN '$f' AND '$tt'"
@@ -501,7 +504,8 @@ function tg_evidence(mysqli $conn, array $t, string $from, string $to, int $limi
             $rs = $q("SELECT s.fully_paid_at d, s.id, c.name cn, s.total_amount v, u.names e FROM sales s LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN users u ON u.id = s.recorded_by WHERE s.status <> 'Cancelled' AND s.fully_paid_at IS NOT NULL AND DATE(s.fully_paid_at) BETWEEN '$f' AND '$tt'$prod" . $in('s.recorded_by') . $br('s.branch_id') . " ORDER BY s.fully_paid_at DESC LIMIT $L");
             return array_map(function ($x) { return [$x['d'], 'Paid sale #' . $x['id'] . ($x['cn'] ? ' — ' . $x['cn'] : ''), tg_fmt($x['v'], 'RWF'), $x['e'], '../sales/invoice.php?id=' . $x['id']]; }, $rs);
         case 'new_customers':
-            return array_map(function ($x) { return [$x['created_at'], $x['name'], '1', '', '../customers/view.php?id=' . $x['id']]; }, $q("SELECT id, name, created_at FROM customers WHERE DATE(created_at) BETWEEN '$f' AND '$tt' ORDER BY id DESC LIMIT $L"));
+            return array_map(function ($x) { return [$x['d'], $x['name'], '1', (string) $x['e'], '../customers/view.php?id=' . $x['id']]; }, $q("SELECT c.id, c.name, r.registered_at d, u.names e FROM customer_registrations r JOIN customers c ON c.id = r.customer_id
+                LEFT JOIN users u ON u.id = r.registered_by WHERE DATE(r.registered_at) BETWEEN '$f' AND '$tt'" . $in('r.registered_by') . " ORDER BY r.registered_at DESC LIMIT $L"));
         case 'leads_converted': case 'leads_created':
             $c = $t['measure'] === 'leads_converted' ? "(l.status = 'Won' OR l.customer_id IS NOT NULL) AND l.converted_at IS NOT NULL AND DATE(l.converted_at)" : 'DATE(l.created_at)';
             return array_map(function ($x) { return [$x['d'], $x['name'] . ' (' . $x['status'] . ')', '1', $x['e'], '../marketing/lead.php?id=' . $x['id']]; },

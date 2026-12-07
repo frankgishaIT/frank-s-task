@@ -8,6 +8,10 @@
  *     tracking started). Customers created BEFORE branch tracking were attached to the Main Branch by the setup, not
  *     observed: they are flagged "To review" with that suggestion, never silently assigned.
  *   - Only Admins can confirm or correct a record; every change keeps the previous value, the reason, who and when.
+ *   - NEW (Task 2, spec 19): the STAFF MEMBER who registered the customer is kept here too and shown on the profile.
+ *     Editing the customer never changes it. Customers registered before it was recorded get it from the welcome SMS
+ *     (sent by the staff member at registration) when there is one; otherwise it stays "Not recorded" until an Admin
+ *     sets it with a reason. staff_basis: recorded | welcome_sms | admin | unknown.
  */
 require_once __DIR__ . '/branch_helpers.php';
 
@@ -24,6 +28,50 @@ function cr_ensure(mysqli $conn): void
             old_value VARCHAR(200) NULL, new_value VARCHAR(200) NULL, reason VARCHAR(300) NULL, user_id INT(11) NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id), KEY customer (customer_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     } catch (Throwable $e) { error_log('cr_ensure: ' . $e->getMessage()); }
+    try { $has = (bool) @mysqli_query($conn, 'SELECT staff_basis FROM customer_registrations LIMIT 0'); } catch (Throwable $e) { $has = false; }
+    if (!$has) { try { mysqli_query($conn, 'ALTER TABLE customer_registrations ADD COLUMN staff_basis VARCHAR(12) NULL'); } catch (Throwable $e) { error_log('cr_ensure staff_basis: ' . $e->getMessage()); } }
+}
+
+/** NEW (Task 2): fills in who registered older customers, from the welcome SMS sent at registration (once per customer). */
+function cr_backfill_staff(mysqli $conn): int
+{
+    cr_ensure($conn);
+    $n = 0;
+    try {
+        mysqli_query($conn, "UPDATE customer_registrations SET staff_basis = 'recorded' WHERE registered_by IS NOT NULL AND staff_basis IS NULL");
+        $rows = mysqli_fetch_all(mysqli_query($conn, "SELECT r.customer_id, (SELECT l.created_by FROM sms_log l WHERE l.event = 'CUSTOMER_WELCOME' AND l.ref_id = r.customer_id
+            AND l.created_by IS NOT NULL ORDER BY l.id LIMIT 1) uid FROM customer_registrations r WHERE r.registered_by IS NULL AND r.staff_basis IS NULL LIMIT 5000"), MYSQLI_ASSOC);
+        foreach ($rows as $r) {
+            $cid = (int) $r['customer_id'];
+            if ($r['uid'] !== null) { mysqli_query($conn, "UPDATE customer_registrations SET registered_by = " . (int) $r['uid'] . ", staff_basis = 'welcome_sms' WHERE customer_id = $cid AND registered_by IS NULL"); $n++; }
+            else { mysqli_query($conn, "UPDATE customer_registrations SET staff_basis = 'unknown' WHERE customer_id = $cid"); }
+        }
+    } catch (Throwable $e) { error_log('cr_backfill_staff: ' . $e->getMessage()); }
+    return $n;
+}
+
+/** How "registered by" is known, in words. */
+function cr_staff_basis_label(?string $b): string
+{
+    return ['recorded' => 'recorded at registration', 'welcome_sms' => 'from the welcome SMS sent at registration', 'admin' => 'set by an Admin'][$b ?? ''] ?? 'not recorded';
+}
+
+/** NEW (Task 2): Admin only: sets who registered a customer (when it was not recorded or is wrong), with a reason; logged. */
+function cr_set_staff(mysqli $conn, int $customerId, int $staffId, string $reason): void
+{
+    if (current_user_role() !== 'Admin') { throw new RuntimeException('Only an Admin can change who registered a customer.'); }
+    if (mb_strlen(trim($reason)) < 5) { throw new RuntimeException('Give the reason (where the information comes from).'); }
+    $u = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, names FROM users WHERE id = ' . $staffId));
+    if (!$u) { throw new RuntimeException('Choose the staff member.'); }
+    $old = cr_get($conn, $customerId);
+    if (!$old) { throw new RuntimeException('Customer not found.'); }
+    if ((int) $old['registered_by'] === $staffId) { throw new RuntimeException('This staff member is already recorded.'); }
+    $s = mysqli_prepare($conn, "UPDATE customer_registrations SET registered_by = ?, staff_basis = 'admin' WHERE customer_id = ?");
+    mysqli_stmt_bind_param($s, 'ii', $staffId, $customerId); mysqli_stmt_execute($s);
+    $ov = 'Registered by: ' . ($old['registered_by_name'] ?: 'not recorded'); $nv = 'Registered by: ' . $u['names'];
+    $r = mb_substr(trim($reason), 0, 300); $uid = (int) current_user_id(); $act = 'staff';
+    $s = mysqli_prepare($conn, 'INSERT INTO customer_registration_log (customer_id, action, old_value, new_value, reason, user_id) VALUES (?, ?, ?, ?, ?, ?)');
+    mysqli_stmt_bind_param($s, 'issssi', $customerId, $act, $ov, $nv, $r, $uid); mysqli_stmt_execute($s);
 }
 
 /** When branch tracking started (the Main Branch was registered). Null = branch management not set up. */
@@ -41,8 +89,9 @@ function cr_record_new(mysqli $conn, int $customerId, ?int $userId, string $basi
     try {
         $b = br_enabled($conn) ? br_of($conn, 'customers', $customerId) : null;
         $now = date('Y-m-d H:i:s');
-        $s = mysqli_prepare($conn, "INSERT IGNORE INTO customer_registrations (customer_id, branch_id, registered_at, registered_by, basis, status) VALUES (?, ?, ?, ?, ?, 'confirmed')");
-        mysqli_stmt_bind_param($s, 'iisis', $customerId, $b, $now, $userId, $basis);
+        $sb = $userId ? 'recorded' : 'unknown';
+        $s = mysqli_prepare($conn, "INSERT IGNORE INTO customer_registrations (customer_id, branch_id, registered_at, registered_by, basis, status, staff_basis) VALUES (?, ?, ?, ?, ?, 'confirmed', ?)");
+        mysqli_stmt_bind_param($s, 'iisiss', $customerId, $b, $now, $userId, $basis, $sb);
         mysqli_stmt_execute($s);
     } catch (Throwable $e) { error_log('cr_record_new: ' . $e->getMessage()); }
 }

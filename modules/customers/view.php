@@ -22,6 +22,11 @@ $sum = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) n, COALESCE(SUM(t
     COALESCE(SUM(CASE WHEN status IN ('Credit', 'Partially Paid') THEN total_amount - amount_paid ELSE 0 END), 0) owed
     FROM sales WHERE customer_id = $id AND status IN ('Paid', 'Partially Paid', 'Credit')"));
 $code = sms_customer_code($conn, $id);
+// NEW (Task 2, spec 19): who registered the customer (kept when others edit), and where
+require_once '../../includes/customer_registration.php';
+cr_backfill_staff($conn);
+$reg = cr_get($conn, $id);
+$isCorp = cp_type($c) === 'Corporate';
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
 $row = function ($label, $value) { return '<div class="d-flex justify-content-between border-bottom py-1 small"><span class="text-muted">' . cp_e($label) . '</span><span class="text-end">' . $value . '</span></div>'; };
@@ -31,7 +36,7 @@ $row = function ($label, $value) { return '<div class="d-flex justify-content-be
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div class="d-flex align-items-center gap-3">
         <?= cp_avatar($c, 72); ?>
-        <div><h4 class="mb-0"><?= cp_e($c['name']); ?></h4>
+        <div><h4 class="mb-0"><?= cp_e($c['name']); ?><?= cp_type_badge($c); ?></h4>
             <div class="small text-muted">Customer ID <strong><?= cp_e($code); ?></strong> · <?= cp_e(cp_country_name($iso)); ?><?= $iso !== 'RW' ? ' · international customer' : ''; ?><?= (int) ($c['is_active'] ?? 1) ? '' : ' · <span class="text-danger">inactive</span>'; ?></div></div>
     </div>
     <div class="d-flex gap-1">
@@ -44,6 +49,8 @@ $row = function ($label, $value) { return '<div class="d-flex justify-content-be
 <div class="col-lg-6">
     <div class="card border-0 shadow-sm mb-3"><div class="card-body">
         <h6 class="fw-semibold">Contact and location</h6>
+        <?= $row('Customer type', $isCorp ? 'Corporate' : 'Individual'); ?>
+        <?php if ($isCorp) { ?><?= $row('Company Name', cp_e($c['company_name'] ?: $c['name'])); ?><?= $row('TIN', cp_e($c['tin'] ?: '—')); ?><?= $row('Company Representative', cp_e($c['company_rep'] ?: '—')); ?><?php } ?>
         <?= $row('Phone', cp_e($c['phone'] ?: '—')); ?>
         <?= $row('Email', cp_e($c['email'] ?: '—')); ?>
         <?= $row('Country', cp_e(cp_country_name($iso))); ?>
@@ -55,6 +62,10 @@ $row = function ($label, $value) { return '<div class="d-flex justify-content-be
         <?php } ?>
         <?= $row('Address', cp_e($c['address'] ?: '—')); ?>
         <?= $row('Registered', $c['created_at'] ? date('d M Y', strtotime($c['created_at'])) : '—'); ?>
+        <?php // NEW (Task 2, spec 19): the staff member who registered the customer; editing the customer never changes it
+        $regBy = $reg && $reg['registered_by_name'] ? '<strong>' . cp_e($reg['registered_by_name']) . '</strong>' . (($reg['staff_basis'] ?? '') === 'recorded' ? '' : ' <span class="text-muted" style="font-size:11px">(' . cp_e(cr_staff_basis_label($reg['staff_basis'] ?? null)) . ')</span>') : '<span class="text-muted">Not recorded</span>';
+        echo $row('Registered by', $regBy);
+        if ($reg && $reg['branch_id'] !== null) { echo $row('Registration branch', cp_e(cr_branch_name($conn, (int) $reg['branch_id']))); } ?>
     </div></div>
 </div>
 <div class="col-lg-6">

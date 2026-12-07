@@ -26,7 +26,8 @@ const KPI_SOURCES = [
     'sales_revenue'     => ['Sales revenue (Sales)', 'RWF', 'financial', 'higher'],
     'sales_count'       => ['Number of sales (Sales)', 'sales', 'quantity', 'higher'],
     'products_sold'     => ['Products sold, base units (Sales)', 'units', 'quantity', 'higher'],
-    'new_customers'     => ['New customers (Customers)', 'customers', 'growth', 'higher'],
+    'new_customers'     => ['New customers registered (Customers)', 'customers', 'quantity', 'higher'], // CHANGED (Task 2): counted per staff member who registered them
+    'new_corporate_customers' => ['New corporate customers registered (Customers)', 'customers', 'quantity', 'higher'], // NEW (Task 2)
     'operating_expenses'=> ['Operating expenses (Transactions)', 'RWF', 'financial', 'lower'],
     'tasks_completed'   => ['Tasks completed and approved (Tasks)', 'tasks', 'completion', 'higher'],
     'tasks_on_time'     => ['Tasks submitted on time, % (Tasks)', '%', 'compliance', 'higher'],
@@ -187,10 +188,13 @@ function kpi_auto_actual(mysqli $conn, array $k, string $start, string $end): ?f
                 return $one("SELECT SUM(si.quantity * GREATEST(COALESCE(si.pack_size, 1), 1)) FROM sale_items si JOIN sales s ON s.id = si.sale_id
                     WHERE s.status <> 'Cancelled' AND (si.item_type <> 'Service' OR si.item_type IS NULL) AND s.sale_date BETWEEN ? AND ?" . $in('s.recorded_by'));
             case 'new_customers':
-                if (!kpi_col_exists($conn, 'customers', 'created_at')) { return null; }
-                $by = kpi_col_exists($conn, 'customers', 'created_by') ? $in('created_by') : ($users === null ? '' : null);
-                if ($by === null) { return null; } // customers are not linked to who added them
-                return $one('SELECT COUNT(*) FROM customers WHERE DATE(created_at) BETWEEN ? AND ?' . $by);
+            case 'new_corporate_customers':
+                // CHANGED (Task 2, spec 19): who registered each customer is recorded (customer_registrations.registered_by),
+                // so the count works for one employee, a team or a department, not only for the whole business.
+                require_once __DIR__ . '/customer_registration.php'; require_once __DIR__ . '/customer_profile.php';
+                cr_ensure($conn); cp_ensure($conn); cr_backfill($conn); cr_backfill_staff($conn);
+                $corp = $src === 'new_corporate_customers' ? " AND c.customer_type = 'Corporate'" : '';
+                return $one('SELECT COUNT(*) FROM customer_registrations r JOIN customers c ON c.id = r.customer_id WHERE DATE(r.registered_at) BETWEEN ? AND ?' . $corp . $in('r.registered_by'));
             case 'operating_expenses':
                 return $one("SELECT SUM(amount) FROM transactions WHERE transaction_type = 'Expense' AND status = 'approved'
                     AND category NOT IN ('Purchase (Re-stock)', 'Asset Purchase', 'Asset Loss') AND NOT (category = 'Loan Repayment' AND description LIKE 'Loan principal%')

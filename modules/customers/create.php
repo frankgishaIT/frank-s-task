@@ -9,21 +9,19 @@ customer_names_ensure($conn);
 
 require_once '../../includes/customer_profile.php'; // NEW (Task 6): country, location, identification, photo
 cp_ensure($conn);
-$cpVals = ['country' => 'RW'];
+$cpVals = ['country' => 'RW', 'customer_type' => 'Individual'];
 
 if (isset($_POST['save'])) {
-    // CHANGED (Task 2A): First Name and Last Name; the full name is kept for every page that shows it.
-    $firstName = mb_substr(trim($_POST['first_name'] ?? ''), 0, 80);
-    $lastName = mb_substr(trim($_POST['last_name'] ?? ''), 0, 80);
-    $name = customer_full_name($firstName, $lastName);
     $email = trim($_POST['email'] ?? '');
     $address = trim($_POST['address'] ?? '');
-    // CHANGED (Task 6): country-aware phone and location (Rwanda: Province, District, Sector as before; abroad: State/Region)
+    // CHANGED (Task 6): country-aware phone and location; (Task 2, spec 19) Rwanda: District, Sector, Cell, Village, optional
     [$cp, $cpErr] = cp_from_post($_POST);
-    $cpVals = array_merge($_POST, $cp);
+    // NEW (Task 2, spec 19): Individual (First / Last Name) or Corporate (Company Name, TIN, Company Representative)
+    [$who, $whoErr] = cp_identity_from_post($conn, $_POST, strtoupper((string) ($_POST['country'] ?? 'RW')));
+    $cpVals = array_merge($_POST, $cp, $who);
     $phone = $cp['phone'] ?? trim($_POST['phone'] ?? '');
 
-    if ($firstName === '') { $error = 'The First Name is required.'; }
+    if ($whoErr) { $error = $whoErr; }
     elseif ($cpErr) { $error = $cpErr; }
     elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) { $error = 'Please enter a valid email address.'; }
     else {
@@ -39,11 +37,12 @@ if (isset($_POST['save'])) {
         } else {
             try { $files = cp_save_files($conn, current_user_id() ? (int) current_user_id() : null); } catch (RuntimeException $e) { $files = null; $error = $e->getMessage(); }
             if ($files !== null) {
-                $lastValue = $lastName !== '' ? $lastName : null;
-                $statement = mysqli_prepare($conn, 'INSERT INTO customers (name, first_name, last_name, phone, email, province, district, sector, address, country, region, city, cell, village, national_id, passport_number, passport_file, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                $statement = mysqli_prepare($conn, 'INSERT INTO customers (name, first_name, last_name, phone, email, province, district, sector, address, country, region, city, cell, village, national_id, passport_number, passport_file, photo,
+                    customer_type, company_name, tin, company_rep) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                 $pf = $files['passport_file'] ?? null; $photo = $files['photo'] ?? null;
-                mysqli_stmt_bind_param($statement, 'ssssssssssssssssss', $name, $firstName, $lastValue, $phone, $email, $cp['province'], $cp['district'], $cp['sector'], $address,
-                    $cp['country'], $cp['region'], $cp['city'], $cp['cell'], $cp['village'], $cp['national_id'], $cp['passport_number'], $pf, $photo);
+                mysqli_stmt_bind_param($statement, 'ssssssssssssssssssssss', $who['name'], $who['first_name'], $who['last_name'], $phone, $email, $cp['province'], $cp['district'], $cp['sector'], $address,
+                    $cp['country'], $cp['region'], $cp['city'], $cp['cell'], $cp['village'], $cp['national_id'], $cp['passport_number'], $pf, $photo,
+                    $who['customer_type'], $who['company_name'], $who['tin'], $who['company_rep']);
                 if (mysqli_stmt_execute($statement)) {
                     $customerId = (int) mysqli_insert_id($conn);
                     require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'customers', $customerId); require_once __DIR__ . '/../../includes/customer_registration.php'; cr_record_new($conn, $customerId, current_user_id() ? (int) current_user_id() : null); // NEW: permanent original registration branch
@@ -71,11 +70,7 @@ $modal_subtitle = 'Create a new customer profile.';
         <?php if (isset($error)) { ?>
         <div class="alert alert-danger d-flex align-items-center gap-2 mb-3" style="border-radius:10px; border:none; background:var(--accent-red-bg); color:var(--accent-red); font-size:13px; padding:10px 14px;"><i class="bi bi-exclamation-circle-fill"></i><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></div><?php } ?>
         <form method="POST" enctype="multipart/form-data">
-            <div class="row g-3 mb-3">
-                <div class="col-6"><label class="form-label small fw-semibold text-muted">First Name <span class="text-danger">*</span></label><input type="text" name="first_name" maxlength="80" class="form-control rm-input" value="<?= htmlspecialchars($firstName ?? '', ENT_QUOTES, 'UTF-8'); ?>" required></div>
-                <div class="col-6"><label class="form-label small fw-semibold text-muted">Last Name</label><input type="text" name="last_name" maxlength="80" class="form-control rm-input" value="<?= htmlspecialchars($lastName ?? '', ENT_QUOTES, 'UTF-8'); ?>"></div>
-                <div class="col-12 form-text mt-1">Messages (SMS) greet the customer by First Name.</div>
-            </div>
+            <?= cp_identity_form($cpVals); // NEW (Task 2, spec 19): Individual or Corporate ?>
             <div class="mb-3"><label class="form-label small fw-semibold text-muted">Email</label><input type="email" name="email" class="form-control rm-input" value="<?= htmlspecialchars($email ?? '', ENT_QUOTES, 'UTF-8'); ?>"></div>
             <?= cp_form($conn, $cpVals, true); // NEW (Task 6): country, phone, location, identification, photo ?>
             <div class="mb-4"><label class="form-label small fw-semibold text-muted">Address (optional detail e.g. landmark, street)</label><textarea name="address" class="form-control rm-input" rows="3" style="height:auto;"><?= htmlspecialchars($address ?? '', ENT_QUOTES, 'UTF-8'); ?></textarea></div>

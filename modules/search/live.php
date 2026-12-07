@@ -126,17 +126,19 @@ function attendanceHeaderRow(bool $canManage): string
 // balance rule (only Credit and Partially Paid), and search by Customer ID (RMC000025) too.
 function renderCustomersRows(mysqli $conn, string $like, int $limit, int $customerId, bool $isManager): string
 {
+    require_once __DIR__ . '/../../includes/customer_profile.php'; cp_ensure($conn); // NEW (Task 2): the TIN / representative columns exist
     $sql = "SELECT customers.*,
                    COALESCE(SUM(CASE WHEN sales.status IN ('Credit', 'Partially Paid') THEN sales.total_amount - sales.amount_paid + sales.charges_accrued - sales.charges_paid ELSE 0 END), 0) AS balance
             FROM customers
             LEFT JOIN sales ON sales.customer_id = customers.id
             WHERE customers.is_active = 1 AND (customers.name LIKE ? OR customers.phone LIKE ? OR customers.email LIKE ?
-                  OR customers.district LIKE ? OR customers.sector LIKE ? OR customers.id = ?)
+                  OR customers.district LIKE ? OR customers.sector LIKE ? OR customers.id = ?
+                  OR customers.tin LIKE ? OR customers.company_rep LIKE ?) -- NEW (Task 2): corporate TIN and representative
             GROUP BY customers.id
             ORDER BY customers.name
             LIMIT $limit";
     $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_bind_param($stmt, 'sssssi', $like, $like, $like, $like, $like, $customerId);
+    mysqli_stmt_bind_param($stmt, 'sssssiss', $like, $like, $like, $like, $like, $customerId, $like, $like);
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 
@@ -153,7 +155,7 @@ function renderCustomersRows(mysqli $conn, string $like, int $limit, int $custom
 
         $html .= '<tr>';
         $html .= '<td class="text-nowrap fw-semibold">' . esc(customer_code_txt($id)) . '</td>';
-        $html .= '<td><a href="../customers/view.php?id=' . $id . '" class="d-inline-flex align-items-center gap-2 text-decoration-none">' . cp_avatar($r, 26) . '<span>' . esc($r['name']) . '</span></a></td>';
+        $html .= '<td><a href="../customers/view.php?id=' . $id . '" class="d-inline-flex align-items-center gap-2 text-decoration-none">' . cp_avatar($r, 26) . '<span>' . esc($r['name']) . '</span></a>' . cp_type_badge($r) . '</td>';
         $html .= '<td class="text-nowrap">' . esc($r['phone'] ?? '—')
             . (strpos((string) ($r['phone'] ?? ''), '+') === 0 ? ' <span class="badge bg-info text-dark" title="International number: no SMS is sent abroad">Intl</span>' : ($phoneOk ? '' : ' <span class="badge bg-warning text-dark" title="This number cannot receive SMS. It must be 10 digits starting with 07.">Check number</span>')) . '</td>';
         $html .= '<td>' . esc($r['email'] ?? '—') . '</td>';

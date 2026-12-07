@@ -4,7 +4,11 @@
  * photograph. Used by Customers → Add / Edit / Profile, the analytics and the reports.
  *
  *   Country       mandatory. Existing customers (no country recorded) are Rwandan: nothing about them changes.
- *   Rwanda        Province, District, Sector mandatory (as before); Cell and Village optional.
+ *   Type          CHANGED (Task 2, spec 19): Individual or Corporate. Corporate: Company Name required (it is the name shown
+ *                 everywhere), TIN and Company Representative optional. Individuals keep First / Last Name.
+ *   Rwanda        CHANGED (Task 2, spec 19): District -> Sector -> Cell -> Village drop-down lists from the official divisions
+ *                 (includes/rwanda_locations_full.js), all optional; the Province follows from the District. Every
+ *                 value is checked on the server; a value recorded earlier that is not in the list is kept as it was.
  *                 Phone: a 10-digit mobile number starting with 07 (as before, so SMS keeps working).
  *   Other country State / Region mandatory (suggestions for neighbouring countries, any name accepted), City optional;
  *                 phone in that country's format, stored internationally (+254712345678). Cell / Village hidden.
@@ -70,7 +74,9 @@ function cp_ensure(mysqli $conn): void
     if ($done) { return; }
     $done = true;
     $cols = ['country' => 'VARCHAR(2) NULL', 'region' => 'VARCHAR(80) NULL', 'city' => 'VARCHAR(80) NULL', 'cell' => 'VARCHAR(60) NULL', 'village' => 'VARCHAR(80) NULL',
-        'national_id' => 'VARCHAR(30) NULL', 'passport_number' => 'VARCHAR(30) NULL', 'passport_file' => 'VARCHAR(255) NULL', 'photo' => 'VARCHAR(255) NULL'];
+        'national_id' => 'VARCHAR(30) NULL', 'passport_number' => 'VARCHAR(30) NULL', 'passport_file' => 'VARCHAR(255) NULL', 'photo' => 'VARCHAR(255) NULL',
+        // NEW (Task 2, spec 19): Individual / Corporate customers
+        'customer_type' => "VARCHAR(12) NOT NULL DEFAULT 'Individual'", 'company_name' => 'VARCHAR(150) NULL', 'tin' => 'VARCHAR(20) NULL', 'company_rep' => 'VARCHAR(120) NULL'];
     foreach ($cols as $c => $def) {
         try { $has = (bool) @mysqli_query($conn, "SELECT `$c` FROM customers LIMIT 0"); } catch (Throwable $e) { $has = false; }
         if (!$has) { try { mysqli_query($conn, "ALTER TABLE customers ADD COLUMN `$c` $def"); } catch (Throwable $e) { error_log('cp_ensure ' . $c . ': ' . $e->getMessage()); } }
@@ -111,8 +117,162 @@ function cp_phone(string $iso, string $raw, string $otherCode = ''): array
     return ['+' . $code . $digits, null];
 }
 
-/** Reads and checks the profile part of the Add / Edit form. Returns [fields, error]. Files are saved separately. */
-function cp_from_post(array $p): array
+const CP_TYPES = ['Individual', 'Corporate'];
+
+/** 'Individual' or 'Corporate' (every customer before Task 2 is an Individual). */
+function cp_type(array $c): string { return ($c['customer_type'] ?? '') === 'Corporate' ? 'Corporate' : 'Individual'; }
+
+/** Small "Corporate" badge for lists and profiles ('' for individuals). */
+function cp_type_badge(array $c): string
+{
+    return cp_type($c) === 'Corporate' ? ' <span class="badge rounded-pill" style="background:#EEF0FF;color:#1E2FE0;font-weight:600;font-size:10.5px" title="Corporate customer">Corporate</span>' : '';
+}
+
+/**
+ * NEW (Task 2): Individual / Corporate part of the Add / Edit form. Returns [fields, error].
+ * Individual: First Name required, Last Name optional (as before). Corporate: Company Name required (stored as the
+ * customer's name, and as First Name so SMS greet the company), TIN and Company Representative optional.
+ * $selfId = the customer being edited (a TIN cannot belong to two corporate customers).
+ */
+function cp_identity_from_post(mysqli $conn, array $p, string $iso, int $selfId = 0): array
+{
+    $t = function ($k, $n) use ($p) { return mb_substr(trim(preg_replace('/\s+/u', ' ', (string) ($p[$k] ?? ''))), 0, $n); };
+    $type = ($p['customer_type'] ?? '') === 'Corporate' ? 'Corporate' : 'Individual';
+    if ($type === 'Individual') {
+        $first = $t('first_name', 80); $last = $t('last_name', 80);
+        if ($first === '') { return [[], 'The First Name is required.']; }
+        $name = function_exists('customer_full_name') ? customer_full_name($first, $last) : trim($first . ' ' . $last);
+        return [['customer_type' => 'Individual', 'first_name' => $first, 'last_name' => $last !== '' ? $last : null, 'name' => $name,
+            'company_name' => null, 'tin' => null, 'company_rep' => null], null];
+    }
+    $company = $t('company_name', 150); $rep = $t('company_rep', 120);
+    $tin = strtoupper(preg_replace('/[\s\-]+/', '', (string) ($p['tin'] ?? '')));
+    if (mb_strlen($company) < 2) { return [[], 'The Company Name is required for a corporate customer.']; }
+    if ($tin !== '') {
+        if ($iso === 'RW' && !preg_match('/^\d{9}$/', $tin)) { return [[], 'A Rwandan TIN has 9 digits (e.g. 101234567).']; }
+        if ($iso !== 'RW' && !preg_match('/^[A-Z0-9\/]{3,20}$/', $tin)) { return [[], 'The TIN has 3 to 20 letters and digits.']; }
+        $s = mysqli_prepare($conn, "SELECT id, name FROM customers WHERE customer_type = 'Corporate' AND tin = ? AND id <> ? LIMIT 1");
+        mysqli_stmt_bind_param($s, 'si', $tin, $selfId); mysqli_stmt_execute($s);
+        $dup = mysqli_fetch_assoc(mysqli_stmt_get_result($s));
+        if ($dup) { return [[], 'This TIN already belongs to another corporate customer (' . $dup['name'] . ').']; }
+    }
+    return [['customer_type' => 'Corporate', 'company_name' => $company, 'tin' => $tin !== '' ? $tin : null, 'company_rep' => $rep !== '' ? $rep : null,
+        'first_name' => mb_substr($company, 0, 80), 'last_name' => null, 'name' => $company], null];
+}
+
+/** NEW (Task 2): the Individual / Corporate fields of the Add / Edit form. $c = current values. */
+function cp_identity_form(array $c): string
+{
+    $type = cp_type($c);
+    $v = function ($k) use ($c) { return cp_e($c[$k] ?? ''); };
+    ob_start(); ?>
+<div class="mb-3">
+    <label class="form-label small fw-semibold text-muted d-block">Customer type <span class="text-danger">*</span></label>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Customer type">
+        <input type="radio" class="btn-check" name="customer_type" id="cpTypeInd" value="Individual" <?= $type === 'Individual' ? 'checked' : ''; ?>><label class="btn btn-outline-primary" for="cpTypeInd"><i class="bi bi-person me-1"></i>Individual</label>
+        <input type="radio" class="btn-check" name="customer_type" id="cpTypeCorp" value="Corporate" <?= $type === 'Corporate' ? 'checked' : ''; ?>><label class="btn btn-outline-primary" for="cpTypeCorp"><i class="bi bi-building me-1"></i>Corporate</label>
+    </div>
+</div>
+<div class="row g-3 mb-3" id="cpIndividual">
+    <div class="col-6"><label class="form-label small fw-semibold text-muted">First Name <span class="text-danger">*</span></label><input type="text" name="first_name" id="cpFirst" maxlength="80" class="form-control rm-input" value="<?= $type === 'Individual' ? $v('first_name') : ''; ?>"></div>
+    <div class="col-6"><label class="form-label small fw-semibold text-muted">Last Name</label><input type="text" name="last_name" maxlength="80" class="form-control rm-input" value="<?= $type === 'Individual' ? $v('last_name') : ''; ?>"></div>
+    <div class="col-12 form-text mt-1">Messages (SMS) greet the customer by First Name.</div>
+</div>
+<div class="row g-3 mb-3" id="cpCorporate" style="display:none">
+    <div class="col-12"><label class="form-label small fw-semibold text-muted">Company Name <span class="text-danger">*</span></label><input type="text" name="company_name" id="cpCompany" maxlength="150" class="form-control rm-input" value="<?= $v('company_name'); ?>"></div>
+    <div class="col-md-5"><label class="form-label small fw-semibold text-muted">TIN</label><input type="text" name="tin" maxlength="20" class="form-control rm-input" inputmode="numeric" placeholder="9 digits in Rwanda" value="<?= $v('tin'); ?>"></div>
+    <div class="col-md-7"><label class="form-label small fw-semibold text-muted">Company Representative</label><input type="text" name="company_rep" maxlength="120" class="form-control rm-input" placeholder="Name of the contact person" value="<?= $v('company_rep'); ?>"></div>
+    <div class="col-12 form-text mt-1">The Company Name is shown on invoices, receipts and in every list. Messages (SMS) greet the company by its name.</div>
+</div>
+<script>
+(function () {
+  var ind = document.getElementById('cpIndividual'), corp = document.getElementById('cpCorporate'), first = document.getElementById('cpFirst'), comp = document.getElementById('cpCompany');
+  function apply() { var c = document.getElementById('cpTypeCorp').checked; ind.style.display = c ? 'none' : ''; corp.style.display = c ? '' : 'none'; first.required = !c; comp.required = c; }
+  document.querySelectorAll('input[name=customer_type]').forEach(function (r) { r.addEventListener('change', apply); }); apply();
+})();
+</script>
+<?php
+    return (string) ob_get_clean();
+}
+
+/** NEW (Task 2): the official Rwanda divisions (District => [p => Province, s => [Sector => [Cell => [Villages]]]]). */
+function cp_rw_tree(): array
+{
+    static $t = null;
+    if ($t === null) {
+        $raw = (string) @file_get_contents(__DIR__ . '/rwanda_locations_full.js');
+        $i = strpos($raw, '{', (int) strpos($raw, 'RW_LOC =')); $j = strrpos($raw, '}');
+        $t = ($i !== false && $j !== false) ? (json_decode(substr($raw, $i, $j - $i + 1), true) ?: []) : [];
+    }
+    return $t;
+}
+
+/** Name comparison key: letters only, lower case (also matches older spellings such as "BWIRA" or "Ririma"). */
+function cp_rw_key(string $v): string
+{
+    $k = preg_replace('/[^a-z]/', '', strtolower($v));
+    return ['ririma' => 'rilima'][$k] ?? $k;
+}
+
+/** The official spelling of $v among $names, or null. */
+function cp_rw_find(string $v, array $names): ?string
+{
+    $k = cp_rw_key($v);
+    foreach ($names as $n) { if (cp_rw_key((string) $n) === $k) { return (string) $n; } }
+    return null;
+}
+
+/**
+ * NEW (Task 2): checks the Rwanda location of the form (all optional, each level inside the one above).
+ * A value recorded before (not in the official list) is kept only while it is unchanged. Returns [fields, error].
+ */
+function cp_rw_location(array $p, ?array $prev): array
+{
+    $t = function ($k) use ($p) { return mb_substr(trim((string) ($p[$k] ?? '')), 0, 80); };
+    $d = $t('district'); $s = $t('sector'); $c = $t('cell'); $v = $t('village');
+    $prev = $prev ?: [];
+    $same = function ($k, $val) use ($prev) { return $val !== '' && (string) ($prev[$k] ?? '') === $val; };
+    $out = ['province' => '', 'district' => '', 'sector' => '', 'cell' => null, 'village' => null];
+    if ($d === '') {
+        if ($s !== '' || $c !== '' || $v !== '') { return [[], 'Choose the District first.']; }
+        if ($same('province', $t('province'))) { $out['province'] = $t('province'); } // only a Province was recorded before: kept
+        return [$out, null];
+    }
+    $tree = cp_rw_tree();
+    $D = cp_rw_find($d, array_keys($tree));
+    if ($D === null) {
+        if (!$same('district', $d)) { return [[], 'Choose the District from the list.']; }
+        // recorded earlier, not in the official list: kept as it was
+        foreach (['sector' => $s, 'cell' => $c, 'village' => $v] as $k => $val) { if ($val !== '' && !$same($k, $val)) { return [[], 'Choose the District from the list first.']; } }
+        return [['province' => (string) ($prev['province'] ?? ''), 'district' => $d, 'sector' => $s, 'cell' => $c ?: null, 'village' => $v ?: null], null];
+    }
+    $out['district'] = $D; $out['province'] = (string) $tree[$D]['p'];
+    if ($s === '') { return ($c !== '' || $v !== '') ? [[], 'Choose the Sector before the Cell and the Village.'] : [$out, null]; }
+    $S = cp_rw_find($s, array_keys($tree[$D]['s']));
+    if ($S === null) {
+        if (!($same('sector', $s) && cp_rw_key((string) ($prev['district'] ?? '')) === cp_rw_key($D))) { return [[], 'The Sector "' . $s . '" is not in ' . $D . ' District. Choose it from the list.']; }
+        $out['sector'] = $s; $out['cell'] = $c ?: null; $out['village'] = $v ?: null;   // recorded earlier: kept
+        return [$out, null];
+    }
+    $out['sector'] = $S;
+    if ($c === '') { return $v !== '' ? [[], 'Choose the Cell before the Village.'] : [$out, null]; }
+    $C = cp_rw_find($c, array_keys($tree[$D]['s'][$S]));
+    if ($C === null) {
+        if (!$same('cell', $c)) { return [[], 'The Cell "' . $c . '" is not in ' . $S . ' Sector. Choose it from the list.']; }
+        $out['cell'] = $c; $out['village'] = $v ?: null;
+        return [$out, null];
+    }
+    $out['cell'] = $C;
+    if ($v === '') { return [$out, null]; }
+    $V = cp_rw_find($v, $tree[$D]['s'][$S][$C]);
+    if ($V === null && !$same('village', $v)) { return [[], 'The Village "' . $v . '" is not in ' . $C . ' Cell. Choose it from the list.']; }
+    $out['village'] = $V ?? $v;
+    return [$out, null];
+}
+
+/** Reads and checks the profile part of the Add / Edit form. Returns [fields, error]. Files are saved separately.
+ *  $prev = the customer's current record (Edit), so a location recorded before the official lists is kept. */
+function cp_from_post(array $p, ?array $prev = null): array
 {
     $t = function ($k, $n = 80) use ($p) { return mb_substr(trim((string) ($p[$k] ?? '')), 0, $n); };
     $iso = strtoupper($t('country', 2));
@@ -125,8 +285,11 @@ function cp_from_post(array $p): array
     if ($f['passport_number'] !== null && !preg_match('/^[A-Z0-9]{5,20}$/', str_replace(' ', '', $f['passport_number']))) { return [[], 'A passport number has 5 to 20 letters and digits.']; }
     if ($f['passport_number'] !== null) { $f['passport_number'] = str_replace(' ', '', $f['passport_number']); }
     if ($iso === 'RW') {
-        $f += ['province' => $t('province'), 'district' => $t('district'), 'sector' => $t('sector'), 'cell' => $t('cell', 60) ?: null, 'village' => $t('village') ?: null, 'region' => null, 'city' => null];
-        if ($f['province'] === '' || $f['district'] === '' || $f['sector'] === '') { return [[], 'For a customer in Rwanda, select Province, District and Sector.']; }
+        // CHANGED (Task 2): District, Sector, Cell, Village from the official lists, all optional; Province from the District
+        [$loc, $locErr] = cp_rw_location($p, $prev);
+        if ($locErr) { return [[], $locErr]; }
+        $f += $loc + ['region' => null, 'city' => null];
+        if ($f['cell'] !== null) { $f['cell'] = mb_substr($f['cell'], 0, 60); }
     } else {
         $f += ['region' => $t('region'), 'city' => $t('city') ?: null, 'province' => '', 'district' => '', 'sector' => '', 'cell' => null, 'village' => null];
         if ($f['region'] === '') { return [[], 'Give the State / Region in ' . cp_country_name($iso) . '.']; }
@@ -181,7 +344,7 @@ function cp_completeness(array $c): array
 {
     $missing = [];
     if (trim((string) ($c['phone'] ?? '')) === '') { $missing[] = 'phone'; }
-    $loc = cp_country($c) === 'RW' ? (($c['province'] ?? '') !== '' && ($c['district'] ?? '') !== '' && ($c['sector'] ?? '') !== '') : (($c['region'] ?? '') !== '');
+    $loc = cp_country($c) === 'RW' ? (($c['district'] ?? '') !== '') : (($c['region'] ?? '') !== ''); // CHANGED (Task 2): location is optional; a District is enough
     if (!$loc) { $missing[] = 'location'; }
     if (trim((string) ($c['national_id'] ?? '')) === '' && trim((string) ($c['passport_number'] ?? '')) === '') { $missing[] = 'ID or passport'; }
     if (empty($c['photo'])) { $missing[] = 'photo'; }
@@ -204,13 +367,6 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
     $national = $iso !== 'RW' && preg_match('/^\+(\d+)$/', $phone) ? $phone : $phone;
     $opts = '';
     foreach (CP_COUNTRIES as $k => [$n, $code]) { $opts .= '<option value="' . $k . '" data-code="' . $code . '"' . ($k === $iso ? ' selected' : '') . '>' . cp_e($n) . ($code !== '' ? ' (+' . $code . ')' : '') . '</option>'; }
-    $known = [];
-    try {
-        foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT DISTINCT cell, village FROM customers WHERE (cell IS NOT NULL AND cell <> '') OR (village IS NOT NULL AND village <> '') LIMIT 2000"), MYSQLI_ASSOC) as $r) {
-            if ($r['cell']) { $known['cell'][$r['cell']] = 1; } if ($r['village']) { $known['village'][$r['village']] = 1; }
-        }
-    } catch (Throwable $e) { }
-    $dl = function ($id, $list) { $o = ''; foreach (array_keys($list) as $v) { $o .= '<option value="' . cp_e($v) . '">'; } return '<datalist id="' . $id . '">' . $o . '</datalist>'; };
     $v = function ($k) use ($c) { return cp_e($c[$k] ?? ''); };
     ob_start(); ?>
 <div class="row g-3 mb-3">
@@ -223,16 +379,17 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
         <div class="form-text" id="cpPhoneHint">10-digit mobile number starting with 07. The customer receives a welcome SMS.</div></div>
 </div>
 <div id="cpRwanda">
-    <label class="form-label small fw-semibold text-muted">Location in Rwanda <span class="text-danger">*</span></label>
+    <label class="form-label small fw-semibold text-muted mb-1">Location in Rwanda <span class="fw-normal">(optional)</span></label>
+    <input type="hidden" name="province" id="cpProvince" value="<?= $v('province'); ?>">
     <div class="row g-2 mb-2">
-        <div class="col-md-4"><select name="province" id="provinceSelect" class="form-select rm-input"><option value="">Select province</option></select></div>
-        <div class="col-md-4"><select name="district" id="districtSelect" class="form-select rm-input" disabled><option value="">Select district</option></select></div>
-        <div class="col-md-4"><select name="sector" id="sectorSelect" class="form-select rm-input" disabled><option value="">Select sector</option></select></div>
+        <div class="col-md-6"><select name="district" id="districtSelect" class="form-select rm-input" aria-label="District"><option value="">District</option></select></div>
+        <div class="col-md-6"><select name="sector" id="sectorSelect" class="form-select rm-input" aria-label="Sector" disabled><option value="">Sector</option></select></div>
     </div>
-    <div class="row g-2 mb-3">
-        <div class="col-md-6"><input name="cell" maxlength="60" list="cpCells" class="form-control rm-input" placeholder="Cell (optional)" value="<?= $v('cell'); ?>"><?= $dl('cpCells', $known['cell'] ?? []); ?></div>
-        <div class="col-md-6"><input name="village" maxlength="80" list="cpVillages" class="form-control rm-input" placeholder="Village (optional)" value="<?= $v('village'); ?>"><?= $dl('cpVillages', $known['village'] ?? []); ?></div>
+    <div class="row g-2 mb-1">
+        <div class="col-md-6"><select name="cell" id="cellSelect" class="form-select rm-input" aria-label="Cell" disabled><option value="">Cell</option></select></div>
+        <div class="col-md-6"><select name="village" id="villageSelect" class="form-select rm-input" aria-label="Village" disabled><option value="">Village</option></select></div>
     </div>
+    <div class="form-text mb-3" id="cpProvinceText"></div>
 </div>
 <div id="cpAbroad" style="display:none">
     <div class="row g-2 mb-3">
@@ -255,26 +412,49 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
         <div class="col-md-6"><label class="small text-muted mb-0">Photograph (JPG, PNG; max 3 MB)<?= !empty($c['photo']) ? ' — a new photo replaces the current one' : ''; ?></label><input type="file" name="photo" accept=".jpg,.jpeg,.png" class="form-control form-control-sm"></div>
     </div>
 </div>
-<script src="../../includes/rwanda_locations.js"></script>
+<script src="../../includes/rwanda_locations_full.js?v=1"></script>
 <script>
 (function () {
   var REG = <?= json_encode(CP_REGIONS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
   var LEN = <?= json_encode(array_map(function ($r) { return [$r[2], $r[3]]; }, CP_COUNTRIES), JSON_HEX_TAG); ?>;
-  var sel = { p: <?= json_encode((string) ($c['province'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, d: <?= json_encode((string) ($c['district'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, s: <?= json_encode((string) ($c['sector'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?> };
+  var sel = { d: <?= json_encode((string) ($c['district'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, s: <?= json_encode((string) ($c['sector'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>,
+              c: <?= json_encode((string) ($c['cell'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, v: <?= json_encode((string) ($c['village'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?> };
   var c = document.getElementById('cpCountry'), dial = document.getElementById('cpDial'), other = document.getElementById('cpOtherCode'), ph = document.getElementById('cpPhone'), hint = document.getElementById('cpPhoneHint');
   var rw = document.getElementById('cpRwanda'), ab = document.getElementById('cpAbroad'), reg = document.getElementById('cpRegion'), regList = document.getElementById('cpRegions');
-  var RL = typeof RWANDA_LOCATIONS !== 'undefined' ? RWANDA_LOCATIONS : {};
-  var P = document.getElementById('provinceSelect'), D = document.getElementById('districtSelect'), S = document.getElementById('sectorSelect');
-  function fill(s, list, v, ph0) { s.innerHTML = '<option value="">' + ph0 + '</option>'; list.forEach(function (o) { var e = document.createElement('option'); e.value = o; e.textContent = o; if (o === v) { e.selected = true; } s.appendChild(e); }); }
-  function districts() { var l = P.value ? Object.keys(RL[P.value] || {}) : []; D.disabled = !l.length; fill(D, l, sel.d, 'Select district'); }
-  function sectors() { var l = P.value && D.value ? ((RL[P.value] || {})[D.value] || []) : []; S.disabled = !l.length; fill(S, l, sel.s, 'Select sector'); }
-  fill(P, Object.keys(RL), sel.p, 'Select province'); districts(); sectors();
-  P.addEventListener('change', function () { sel.d = ''; sel.s = ''; districts(); sectors(); });
-  D.addEventListener('change', function () { sel.s = ''; sectors(); });
+  // NEW (Task 2): District -> Sector -> Cell -> Village from the official divisions; the Province follows from the District
+  var T = typeof RW_LOC !== 'undefined' ? RW_LOC : {};
+  var D = document.getElementById('districtSelect'), S = document.getElementById('sectorSelect'), C = document.getElementById('cellSelect'), V = document.getElementById('villageSelect');
+  var P = document.getElementById('cpProvince'), PT = document.getElementById('cpProvinceText');
+  var PN = { Kigali: 'City of Kigali', East: 'Eastern Province', North: 'Northern Province', South: 'Southern Province', West: 'Western Province' };
+  function key(x) { var k = String(x || '').toLowerCase().replace(/[^a-z]/g, ''); return k === 'ririma' ? 'rilima' : k; }
+  function match(v, list) { var k = key(v); for (var i = 0; i < list.length; i++) { if (key(list[i]) === k) { return list[i]; } } return null; }
+  function opt(s, v, t) { var o = document.createElement('option'); o.value = v; o.textContent = t || v; s.appendChild(o); return o; }
+  // fills a list; a value recorded earlier that is not in the official list is kept (marked "as recorded")
+  function fill(s, list, want, label) {
+    s.innerHTML = ''; opt(s, '', label); var m = want ? match(want, list) : null;
+    list.forEach(function (x) { opt(s, x); });
+    if (want && !m) { opt(s, want, want + ' (as recorded)'); m = want; }
+    s.value = m || ''; s.disabled = !list.length && !m;
+  }
+  (function () {
+    D.innerHTML = ''; opt(D, '', 'District'); var groups = {}, want = sel.d ? match(sel.d, Object.keys(T)) : null;
+    Object.keys(T).forEach(function (d) { var p = T[d].p; if (!groups[p]) { groups[p] = document.createElement('optgroup'); groups[p].label = PN[p] || p; } var o = document.createElement('option'); o.value = d; o.textContent = d; groups[p].appendChild(o); });
+    ['Kigali', 'East', 'North', 'South', 'West'].forEach(function (p) { if (groups[p]) { D.appendChild(groups[p]); } });
+    if (sel.d && !want) { opt(D, sel.d, sel.d + ' (as recorded)'); want = sel.d; }
+    D.value = want || '';
+  })();
+  function sectors() { var t = T[D.value]; fill(S, t ? Object.keys(t.s) : [], sel.s, 'Sector'); }
+  function cells() { var t = T[D.value], x = t && t.s[S.value]; fill(C, x ? Object.keys(x) : [], sel.c, 'Cell'); }
+  function villages() { var t = T[D.value], x = t && t.s[S.value], y = x && x[C.value]; fill(V, y || [], sel.v, 'Village'); }
+  function province(changed) { var t = T[D.value]; if (t) { P.value = t.p; } else if (changed && !D.value) { P.value = ''; } PT.textContent = t ? 'Province: ' + (PN[t.p] || t.p) : ''; }
+  sectors(); cells(); villages(); province();
+  D.addEventListener('change', function () { sel.s = sel.c = sel.v = ''; sectors(); cells(); villages(); province(true); });
+  S.addEventListener('change', function () { sel.c = sel.v = ''; cells(); villages(); });
+  C.addEventListener('change', function () { sel.v = ''; villages(); });
   function apply() {
     var iso = c.value, isRw = iso === 'RW', code = c.options[c.selectedIndex].getAttribute('data-code');
     rw.style.display = isRw ? '' : 'none'; ab.style.display = isRw ? 'none' : '';
-    P.required = isRw; D.required = isRw; S.required = isRw; reg.required = !isRw;
+    reg.required = !isRw; // CHANGED (Task 2): the Rwanda location is optional
     other.style.display = iso === 'XX' ? '' : 'none'; other.required = iso === 'XX';
     dial.textContent = iso === 'XX' ? '+' : '+' + code;
     dial.style.display = isRw ? 'none' : ''; // Rwandan numbers are typed as 07…

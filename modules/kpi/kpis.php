@@ -5,6 +5,12 @@ kpi_guard($conn, 'kpi.view');
 $canCreate = access_can('kpi.create', $conn);
 $edit = null;
 if (!empty($_GET['edit']) && $canCreate) { $edit = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM kpis WHERE id = ' . (int) $_GET['edit'])); }
+// NEW (Task 2, spec 19): "Set a target" from Customers → Registrations by staff opens a new KPI ready for that staff member
+if (!$edit && $canCreate && ($_GET['preset'] ?? '') === 'customer_registrations') {
+    $edit = ['name' => 'New customers registered', 'level' => 'employee', 'user_id' => (int) ($_GET['user_id'] ?? 0), 'measure_type' => 'quantity', 'direction' => 'higher',
+        'unit' => 'customers', 'frequency' => 'monthly', 'data_source' => 'new_customers', 'start_date' => date('Y-m-01'), 'weight' => 1, 'status' => 'Active',
+        'description' => 'Customers registered in MY MOTIVE by this staff member (Individual and Corporate). Counted automatically.'];
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!$canCreate) { throw new RuntimeException('You are not allowed to create or change KPIs.'); }

@@ -22,7 +22,7 @@ if (!$isCustomerCopy) {
     if (current_user_role() === 'Employee' && (int) $pf['created_by'] !== (int) current_user_id() && !access_can('sales.proforma_convert', $conn)) { http_response_code(403); echo 'Access denied.'; exit; }
 }
 $items = pf_items($conn, $id);
-$logoPath = __DIR__ . '/../../assets/images/rise.jpg';
+$logoPath = is_file(__DIR__ . '/../../assets/images/rise_doc.jpg') ? __DIR__ . '/../../assets/images/rise_doc.jpg' : __DIR__ . '/../../assets/images/rise.jpg'; // CHANGED (Task 6): light print copy of the logo
 $st = ['Open' => ['PROFORMA – NOT AN INVOICE', '#1E2FE0', '#EEF1FD'], 'Expired' => ['PROFORMA – VALIDITY PASSED', '#8A5A00', '#FDF3E3'], 'Converted' => ['PROFORMA – CONVERTED', '#0FA968', '#E1F7EE'], 'Cancelled' => ['PROFORMA – CANCELLED', '#6B7280', '#F1F3F9']][$pf['status']];
 $headerHtml = '
 <table width="100%" style="border-bottom:2px solid #1E2333; padding-bottom:6px;"><tr>

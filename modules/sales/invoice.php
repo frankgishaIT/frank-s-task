@@ -109,7 +109,7 @@ $statusLabel = htmlspecialchars($sale['status'], ENT_QUOTES, 'UTF-8');
 $statusColor = $isPending ? '#B8860B' : ($isCancelled ? '#6B7280' : ($isUnpaidInvoice ? '#E24B4A' : '#0FA968'));
 $statusBg    = $isPending ? '#FDF3E3' : ($isCancelled ? '#F1F3F9' : ($isUnpaidInvoice ? '#FCE9E9' : '#E1F7EE'));
 
-$logoPath = __DIR__ . '/../../assets/images/rise.jpg';
+$logoPath = is_file(__DIR__ . '/../../assets/images/rise_doc.jpg') ? __DIR__ . '/../../assets/images/rise_doc.jpg' : __DIR__ . '/../../assets/images/rise.jpg'; // CHANGED (Task 6): 600px print copy of the logo (the 2512px original made every receipt 1.2 MB)
 
 // ---- Repeating header (no URL, ever — this is entirely our own HTML) ----
 $headerHtml = '
@@ -294,7 +294,7 @@ ob_start();
   <tr><td>Subtotal</td><td class="val">RWF <?= money($sale['subtotal']); ?></td></tr>
   <?php if ((float) $sale['discount_amount'] > 0) { ?><tr><td>Discount</td><td class="val">&minus; RWF <?= money($sale['discount_amount']); ?></td></tr><?php } ?>
   <?php // NEW (Task 11 / 1.4): every charge the customer agreed to, and the tax: treatment, rate and amount
-  require_once '../../includes/sale_charges.php'; $scInv = sc_for_sale($conn, (int) $sale['id']);
+  require_once __DIR__ . '/../../includes/sale_charges.php'; /* FIX: path from this file, so the Customer Portal copy (portal/invoice_pdf.php) works */ $scInv = sc_for_sale($conn, (int) $sale['id']);
   foreach (sc_invoice_rows($scInv) as $scRow) { ?>
   <tr><td><?= htmlspecialchars($scRow[0], ENT_QUOTES, 'UTF-8'); ?></td><td class="val"><?= !empty($scRow[2]) ? '(RWF ' . money($scRow[1]) . ')' : '+ RWF ' . money($scRow[1]); ?></td></tr>
   <?php } if (array_key_exists('vat_mode', $scInv) && empty($scInv['vat_mode']) && ($scInv['vat_note'] ?? null) !== null) { ?><tr><td colspan="2" style="font-size:10px;color:#6B7280">No VAT is charged on this invoice.</td></tr><?php } ?>

@@ -37,7 +37,7 @@ function report_company(): array
         'tin'     => '122923513',
         'website' => 'www.risemotive.rw',
         'address' => 'Kicukiro District, Kigali, Rwanda',
-        'logo'    => __DIR__ . '/../assets/images/rise.jpg',
+        'logo'    => is_file(__DIR__ . '/../assets/images/rise_doc.jpg') ? __DIR__ . '/../assets/images/rise_doc.jpg' : __DIR__ . '/../assets/images/rise.jpg', // CHANGED: light print copy of the logo (PDFs 1 MB smaller)
     ];
 }
 

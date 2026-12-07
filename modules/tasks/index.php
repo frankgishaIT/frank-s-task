@@ -87,7 +87,7 @@ function task_status_badge($status) {
                     $overdue = $isOpen && $task['due_date'] && strtotime($task['due_date']) < strtotime('today');
                 ?>
                 <tr>
-                    <td><strong><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8'); ?></strong><?= isset($tlLinks[(int) $task['id']]) ? tl_badge($conn, $tlLinks[(int) $task['id']], $task) : ''; /* NEW (Smart tasks) */ ?><br><small class="text-muted"><?= htmlspecialchars($task['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?></small></td>
+                    <td><strong><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8'); ?></strong><?= isset($tlLinks[(int) $task['id']]) ? tl_badge($conn, $tlLinks[(int) $task['id']], $task) : ''; /* NEW (Smart tasks) */ ?><br><small class="text-muted"><?php require_once '../../includes/rich_content.php'; echo htmlspecialchars(mb_strimwidth(rc_text($task['description'] ?? ''), 0, 160, '…'), ENT_QUOTES, 'UTF-8'); // CHANGED (Task 7): plain text of a formatted description ?></small></td>
                     <td><?= htmlspecialchars($task['project_name'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><?= htmlspecialchars($task['assignee_name'] ?? 'Unassigned', ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><span class="badge bg-<?= $task['priority'] === 'High' ? 'danger' : ($task['priority'] === 'Medium' ? 'warning text-dark' : 'secondary'); ?>"><?= htmlspecialchars($task['priority'], ENT_QUOTES, 'UTF-8'); ?></span></td>

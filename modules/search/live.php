@@ -722,7 +722,8 @@ function renderTasksRows(mysqli $conn, string $like, int $limit, ?string $role, 
         $overdue = $isOpen && $task['due_date'] && strtotime($task['due_date']) < strtotime('today');
 
         $html .= '<tr>';
-        $html .= '<td><strong>' . esc($task['title']) . '</strong><br><small class="text-muted">' . esc($task['description'] ?? '') . '</small></td>';
+        require_once __DIR__ . '/../../includes/rich_content.php'; // CHANGED (Task 7): the description as plain text, shortened
+        $html .= '<td><strong>' . esc($task['title']) . '</strong><br><small class="text-muted">' . esc(mb_strimwidth(rc_text($task['description'] ?? ''), 0, 160, '…')) . '</small></td>';
         $html .= '<td>' . esc($task['project_name']) . '</td>';
         $html .= '<td>' . esc($task['assignee_name'] ?? 'Unassigned') . '</td>';
         $html .= '<td><span class="badge bg-' . $priorityClass . '">' . esc($task['priority']) . '</span></td>';

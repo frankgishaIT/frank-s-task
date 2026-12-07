@@ -53,6 +53,12 @@ function sd_log(mysqli $conn, string $kind, int $refId, string $action, ?string 
     mysqli_stmt_bind_param($s, 'sississ', $kind, $refId, $action, $d, $uid, $ip, $now); mysqli_stmt_execute($s);
 }
 
+/** NEW (Task 4): the employee's branch id (0 = none), for a template assigned to a branch. */
+function sd_user_branch(mysqli $conn, int $uid): int
+{
+    try { $r = @mysqli_query($conn, 'SELECT branch_id FROM users WHERE id = ' . $uid); $x = $r ? mysqli_fetch_row($r) : null; return (int) ($x[0] ?? 0); } catch (Throwable $e) { return 0; }
+}
+
 function sd_emp_code(int $uid): string { return 'RME' . str_pad((string) $uid, 4, '0', STR_PAD_LEFT); }
 
 function sd_public_base(): string
@@ -136,7 +142,7 @@ function sd_next_number(mysqli $conn, string $table, string $col, string $prefix
 /** [settings, html] of a card, from the active template. */
 function sd_card_render(mysqli $conn, array $card): array
 {
-    $tpl = de_pick($conn, 'employee_id_card');
+    $tpl = de_pick($conn, 'employee_id_card', null, ['branch' => sd_user_branch($conn, (int) ($card['user_id'] ?? 0))]); // CHANGED (Task 4): branch template, if assigned
     $s = $tpl ? $tpl['s'] : de_default_settings('employee_id_card');
     $u = sd_employee($conn, (int) $card['user_id']);
     $verify = sd_public_base() . '/verify/employee.php?t=' . $card['token'];
@@ -257,7 +263,7 @@ function sd_decide(mysqli $conn, int $id, bool $approve, string $note, int $acto
     }
     if ($a['valid_until'] < date('Y-m-d')) { return [false, 'The assignment period has already passed.']; }
     $ref = sd_next_number($conn, 'sd_authorizations', 'ref', 'RM-AUTH'); $tok = bin2hex(random_bytes(16));
-    $tpl = de_pick($conn, 'field_authorization');
+    $tpl = de_pick($conn, 'field_authorization', null, ['branch' => sd_user_branch($conn, (int) $a['user_id'])]); // CHANGED (Task 4): branch template, if assigned
     $s0 = $tpl ? $tpl['s'] : de_default_settings('field_authorization');
     $u = sd_employee($conn, (int) $a['user_id']); $m = sd_employee($conn, $actor); $card = sd_card($conn, (int) $a['user_id']);
     $verify = sd_public_base() . '/verify/authorization.php?t=' . $tok;

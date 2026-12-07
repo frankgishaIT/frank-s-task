@@ -10,12 +10,14 @@ $taskStatement = mysqli_prepare($conn, 'SELECT * FROM tasks WHERE id = ?'); mysq
 
 require_once '../../includes/task_links.php'; tl_ensure($conn); // NEW (Smart tasks)
 if (isset($_POST['update'])) {
-    $projectId = filter_input(INPUT_POST, 'project_id', FILTER_VALIDATE_INT); $title = trim($_POST['title'] ?? ''); $description = trim($_POST['description'] ?? ''); $assignedTo = filter_input(INPUT_POST, 'assigned_to', FILTER_VALIDATE_INT) ?: null; $priority = $_POST['priority'] ?? ''; $dueDate = $_POST['due_date'] ?? '';
+    $projectId = filter_input(INPUT_POST, 'project_id', FILTER_VALIDATE_INT); $title = trim($_POST['title'] ?? ''); require_once '../../includes/rich_content.php'; $description = rc_clean(trim((string) ($_POST['description'] ?? ''))); /* CHANGED (Task 7): formatted description */ $assignedTo = filter_input(INPUT_POST, 'assigned_to', FILTER_VALIDATE_INT) ?: null; $priority = $_POST['priority'] ?? ''; $dueDate = $_POST['due_date'] ?? '';
     $sbSkills = array_values(array_filter(array_map('intval', (array) ($_POST['skill_ids'] ?? [])))); // NEW (RM SkillBank)
     [$tlErr, $tlV] = tl_validate((array) ($_POST['tl'] ?? [])); // NEW (Smart tasks)
     $sbChanged = $sbOn && ((int) $assignedTo !== (int) $task['assigned_to'] || $sbSkills != array_map('intval', array_column(sbm_task_info($conn, $id)['skills'], 'id')));
     if (!$projectId || $title === '' || !in_array($priority, ['Low', 'Medium', 'High'], true)) {
         $error = 'Please provide valid task details.';
+    } elseif (mb_strlen(rc_text($description)) > 10000) {
+        $error = 'The description is too long (maximum 10,000 characters of text).';
     } elseif ($sbChanged && ([$sbErr, $sbState] = sbm_task_validate($conn, $sbSkills, $assignedTo, $priority)) && $sbErr) {
         $error = $sbErr;
     } elseif ($tlErr !== '') {
@@ -68,7 +70,7 @@ $modal_subtitle = 'Update this task\'s details.';
 
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-muted">Description</label>
-                    <textarea name="description" class="form-control rm-input" rows="4" style="height:auto;"><?= htmlspecialchars($task['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    <?php require_once '../../includes/rich_content.php'; echo rc_editor('description', $task['description'] ?? '', 160, 10000, 'Describe the task: what to do, steps, expected result…'); // CHANGED (Task 7): formatted description (older plain text opens as paragraphs) ?>
                 </div>
 
                 <div class="mb-3">

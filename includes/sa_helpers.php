@@ -173,7 +173,7 @@ function sa_generate(mysqli $conn, int $id, ?int $actor, string $note = ''): arr
     if (!$a) { return [false, 'Agreement not found.']; }
     if (in_array($a['status'], ['Cancelled'], true)) { return [false, 'This agreement was cancelled.']; }
     if ($miss = sa_missing($a)) { return [false, 'Complete first: ' . implode(', ', $miss) . '.']; }
-    $t = de_pick($conn, 'service_agreement', $a['template_id'] ? (int) $a['template_id'] : null);
+    $t = de_pick($conn, 'service_agreement', $a['template_id'] ? (int) $a['template_id'] : null, ['branch' => (int) ($a['branch_id'] ?? 0)]); // CHANGED (Task 4): service template, else branch template, else default
     if (!$t) { return [false, 'No service agreement template is active yet. It must be reviewed by legal personnel and activated in Document Templates first.']; }
     if ((int) $a['version'] > 0 && mb_strlen(trim($note)) < 5) { return [false, 'Describe what changed in this new version.']; }
     [$v, $blocks] = sa_values($conn, $a);

@@ -15,7 +15,7 @@
 require_once __DIR__ . '/evidence_store.php';
 require_once __DIR__ . '/rich_text.php'; // NEW: rich editor (formatted body, header, footer, positioned elements)
 
-const DE_SCHEMA = '6'; // 2: admission letter type; 3: service agreement type (Phase 5); 4: RM Tasker partnership agreement and task completion declaration (Task 3); 5: employee ID card and field authorization letter (Task 5); 6: SkillBank skill verification statement and assessment record (Task 9)
+const DE_SCHEMA = '7'; // 7: template assignments by context (doc_template_assign, Task 4 spec 19); 2: admission letter type; 3: service agreement type (Phase 5); 4: RM Tasker partnership agreement and task completion declaration (Task 3); 5: employee ID card and field authorization letter (Task 5); 6: SkillBank skill verification statement and assessment record (Task 9)
 const DE_PAGES = ['A4' => 'A4', 'A5' => 'A5', 'Letter' => 'Letter', 'CR80' => 'ID card (85.6 × 54 mm)']; // NEW (Task 5): CR80 = standard ID card size
 const DE_PAGE_MM = ['CR80' => [85.6, 54.0]];
 const DE_BORDERS = ['none' => 'None', 'classic' => 'Classic line', 'double' => 'Double frame', 'gold' => 'Gold frame'];
@@ -132,6 +132,9 @@ function de_ensure(mysqli $conn): void
         PRIMARY KEY (id), UNIQUE KEY num (number), KEY subj (subject_type, subject_id), KEY ref (ref_type, ref_id, ref_period)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     $q('CREATE TABLE IF NOT EXISTS doc_log (id INT(11) NOT NULL AUTO_INCREMENT, issue_id INT(11) NULL, template_id INT(11) NULL, user_id INT(11) NULL, action VARCHAR(40) NOT NULL, details TEXT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), KEY i (issue_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    // NEW (Task 4, spec 19): which template a document uses in a given context (a course, a branch), when it is not the default
+    $q('CREATE TABLE IF NOT EXISTS doc_template_assign (doc_type VARCHAR(30) NOT NULL, ctx VARCHAR(12) NOT NULL, ctx_id INT(11) NOT NULL, template_id INT(11) NOT NULL,
+        updated_by INT(11) NULL, updated_at DATETIME NULL, PRIMARY KEY (doc_type, ctx, ctx_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     // One active default template per type, so documents work at once (they can be edited and previewed).
     foreach (array_keys(de_types()) as $type) {
         if (!mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM doc_templates WHERE doc_type = '$type' LIMIT 1"))) {
@@ -255,10 +258,26 @@ function de_template(mysqli $conn, int $id): ?array
     return $t;
 }
 
-/** The template to use for a type: the given one if Active, else the default Active one. */
-function de_pick(mysqli $conn, string $type, ?int $templateId = null): ?array
+/** NEW (Task 4): contexts a template can be assigned to, per document type (besides the per-service and per-award choices
+ *  made in Agreements and RM SkillBank). 'branch' applies to every type. */
+const DE_CTX = ['course' => 'Course (RM Learning Centre)', 'branch' => 'Branch'];
+function de_ctx_types(string $type): array { return $type === 'admission_letter' ? ['course', 'branch'] : ['branch']; }
+
+/**
+ * The template to use for a type: the given one if Active; else the one assigned to the most specific context given
+ * ($ctx = ['course' => id, 'branch' => id], in that order) if Active; else the default Active one. An assignment to a
+ * template that is no longer active is skipped (and shown as a problem in Document Templates → Template register).
+ */
+function de_pick(mysqli $conn, string $type, ?int $templateId = null, array $ctx = []): ?array
 {
     if ($templateId) { $t = de_template($conn, $templateId); if ($t && $t['status'] === 'Active' && $t['doc_type'] === $type) { return $t; } }
+    foreach (['course', 'branch'] as $c) {
+        if (empty($ctx[$c]) || !in_array($c, de_ctx_types($type), true)) { continue; }
+        try {
+            $a = mysqli_fetch_row(mysqli_query($conn, "SELECT template_id FROM doc_template_assign WHERE doc_type = '" . mysqli_real_escape_string($conn, $type) . "' AND ctx = '$c' AND ctx_id = " . (int) $ctx[$c]));
+            if ($a) { $t = de_template($conn, (int) $a[0]); if ($t && $t['status'] === 'Active' && $t['doc_type'] === $type) { return $t; } }
+        } catch (Throwable $e) { error_log('de_pick assign: ' . $e->getMessage()); }
+    }
     $r = mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM doc_templates WHERE doc_type = '" . mysqli_real_escape_string($conn, $type) . "' AND status = 'Active' ORDER BY is_default DESC, id LIMIT 1"));
     return $r ? de_template($conn, (int) $r[0]) : null;
 }
@@ -485,12 +504,13 @@ function de_next_number(mysqli $conn, string $prefix): string
  * $values: field values (without number / date, which are set when issued); $blocks: HTML blocks.
  */
 function de_create(mysqli $conn, string $type, string $subjectType, int $subjectId, string $title, ?string $periodLabel, array $values, array $blocks, string $status, string $source, ?int $actor,
-                   ?array $ref = null, ?int $templateId = null): int
+                   ?array $ref = null, ?int $templateId = null, array $ctx = []): int
 {
     de_ensure($conn);
-    $t = de_pick($conn, $type, $templateId);
+    $t = de_pick($conn, $type, $templateId, $ctx);
     if (!$t) { throw new RuntimeException('No active template for "' . (de_types()[$type]['label'] ?? $type) . '". Activate one in Document Templates.'); }
-    $data = json_encode(['values' => $values, 'blocks' => $blocks, 'settings' => $t['s']], JSON_UNESCAPED_UNICODE);
+    // CHANGED (Task 4): the context is kept, so a document waiting for approval is issued with the template that applies then
+    $data = json_encode(['values' => $values, 'blocks' => $blocks, 'settings' => $t['s'], 'ctx' => $ctx], JSON_UNESCAPED_UNICODE);
     $tid = (int) $t['id']; $tv = (int) $t['version'];
     [$rt, $ri, $rp] = $ref ? [$ref[0], $ref[1], $ref[2]] : [null, null, null];
     $s = mysqli_prepare($conn, 'INSERT INTO doc_issues (doc_type, template_id, template_version, subject_type, subject_id, title, period_label, ref_type, ref_id, ref_period, data, status, source, requested_by)
@@ -507,6 +527,13 @@ function de_get(mysqli $conn, int $id): ?array
 {
     $r = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM doc_issues WHERE id = ' . $id));
     if ($r) { $r['d'] = json_decode((string) $r['data'], true) ?: ['values' => [], 'blocks' => [], 'settings' => de_default_settings($r['doc_type'])]; }
+    // CHANGED (Task 4, spec 19): a document still WAITING for approval follows the current approved template: the last
+    // activated version of its template, or the template that replaces it if it was deactivated. Before, it was issued
+    // with the version in force when it was prepared, so a corrected or replaced template was not used.
+    if ($r && $r['status'] === 'Pending approval') {
+        $t = de_pick($conn, (string) $r['doc_type'], $r['template_id'] ? (int) $r['template_id'] : null, (array) ($r['d']['ctx'] ?? []));
+        if ($t) { $r['d']['settings'] = $t['s']; $r['template_id'] = (int) $t['id']; $r['template_version'] = (int) $t['version']; }
+    }
     return $r ?: null;
 }
 
@@ -520,10 +547,11 @@ function de_issue(mysqli $conn, int $id, ?int $actor, string $note = ''): array
     $values = $r['d']['values'] + ['document_number' => $num, 'issue_date' => date('d F Y'), 'organization' => 'RISE MOTIVE Ltd'];
     $values['document_number'] = $num; $values['issue_date'] = date('d F Y');
     $html = de_render($conn, $s, $values, $r['d']['blocks'] ?? []);
-    $data = json_encode(['values' => $values, 'blocks' => $r['d']['blocks'] ?? [], 'settings' => $s], JSON_UNESCAPED_UNICODE);
     $now = date('Y-m-d H:i:s');
-    $u = mysqli_prepare($conn, "UPDATE doc_issues SET status = 'Issued', number = ?, html = ?, data = ?, issued_at = ?, approved_by = ?, approved_at = ?, note = COALESCE(NULLIF(?, ''), note) WHERE id = ? AND status = 'Pending approval'");
-    mysqli_stmt_bind_param($u, 'ssssissi', $num, $html, $data, $now, $actor, $now, $note, $id); mysqli_stmt_execute($u);
+    $data = json_encode(['values' => $values, 'blocks' => $r['d']['blocks'] ?? [], 'settings' => $s, 'ctx' => $r['d']['ctx'] ?? []], JSON_UNESCAPED_UNICODE);
+    $tid = (int) $r['template_id']; $tv = (int) $r['template_version'];   // CHANGED (Task 4): the template and version it was really issued with
+    $u = mysqli_prepare($conn, "UPDATE doc_issues SET status = 'Issued', number = ?, html = ?, data = ?, issued_at = ?, approved_by = ?, approved_at = ?, note = COALESCE(NULLIF(?, ''), note), template_id = ?, template_version = ? WHERE id = ? AND status = 'Pending approval'");
+    mysqli_stmt_bind_param($u, 'ssssissiii', $num, $html, $data, $now, $actor, $now, $note, $tid, $tv, $id); mysqli_stmt_execute($u);
     if (mysqli_affected_rows($conn) !== 1) { return [false, 'This document was already decided.']; }
     de_log($conn, $id, (int) $r['template_id'], $actor, 'issued', $num . ($note !== '' ? ' — ' . $note : ''));
     return [true, $num];

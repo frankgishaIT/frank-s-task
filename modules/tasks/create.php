@@ -24,7 +24,8 @@ if (!isset($_POST['save'])) {
 if (isset($_POST['save'])) {
     $projectId = filter_input(INPUT_POST, 'project_id', FILTER_VALIDATE_INT);
     $title = trim($_POST['title'] ?? '');
-    $description = trim($_POST['description'] ?? '');
+    require_once '../../includes/rich_content.php'; // NEW (Task 7, spec 19): formatted description (bold, italic, lists, alignment)
+    $description = rc_clean(trim((string) ($_POST['description'] ?? '')));
     $assignedTo = filter_input(INPUT_POST, 'assigned_to', FILTER_VALIDATE_INT) ?: null;
     $priority = $_POST['priority'] ?? '';
     $dueDate = trim($_POST['due_date'] ?? '');
@@ -48,6 +49,8 @@ if (isset($_POST['save'])) {
 
     if (!$projectId || !$projectOk || $title === '' || !in_array($priority, ['Low', 'Medium', 'High'], true)) {
         $error = 'Please provide valid task details.';
+    } elseif (mb_strlen(rc_text($description)) > 10000) {
+        $error = 'The description is too long (maximum 10,000 characters of text).';
     } elseif (!$validDue) {
         // NEW: an invalid date used to be saved as it was typed.
         $error = 'Please provide a valid due date.';
@@ -135,7 +138,7 @@ $modal_subtitle = 'Create a new task for a project.';
 
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-muted">Description</label>
-                    <textarea name="description" class="form-control rm-input" rows="4" style="height:auto;"><?= htmlspecialchars($description ?? '', ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    <?php require_once '../../includes/rich_content.php'; echo rc_editor('description', $description ?? '', 160, 10000, 'Describe the task: what to do, steps, expected result…'); // CHANGED (Task 7): formatted description ?>
                 </div>
 
                 <div class="mb-3">

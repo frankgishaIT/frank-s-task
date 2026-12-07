@@ -21,7 +21,7 @@ include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE gr
     <div class="card-body">
         <table class="table table-bordered mb-4">
             <tr><th width="220">Title</th><td><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8'); ?></td></tr>
-            <tr><th>Description</th><td><?= nl2br(htmlspecialchars($task['description'] ?? '', ENT_QUOTES, 'UTF-8')); ?></td></tr>
+            <tr><th>Description</th><td><?php require_once '../../includes/rich_content.php'; echo rc_render($task['description'] ?? ''); // CHANGED (Task 7): formatted descriptions shown as written; older plain text as before ?></td></tr>
             <tr><th>Project</th><td><?= htmlspecialchars($task['project_name'], ENT_QUOTES, 'UTF-8'); ?></td></tr>
             <tr><th>Assigned To</th><td><?= htmlspecialchars($task['assignee_name'] ?? 'Unassigned', ENT_QUOTES, 'UTF-8'); ?></td></tr>
             <tr><th>Priority</th><td><?= htmlspecialchars($task['priority'], ENT_QUOTES, 'UTF-8'); ?></td></tr>

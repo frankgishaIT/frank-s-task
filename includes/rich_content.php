@@ -26,8 +26,13 @@ function rc_text(?string $s): string
     $s = (string) $s;
     if (!rc_is_html($s)) { return trim($s); }
     $s = preg_replace('#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', $s);
-    $s = preg_replace('#<(br|/p|/h[2-4]|/li|/tr|/div|/blockquote)\s*/?>#i', "\n", $s);
-    return trim(preg_replace("/\n{3,}/", "\n\n", html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    // CHANGED (Task 7, spec 19): a line break also where a block or list starts, and "• " before each list item
+    $s = preg_replace('#<li\b[^>]*>#i', "\n• ", $s);
+    $s = preg_replace('#<(br|/p|/h[2-4]|/li|/tr|/div|/blockquote|/ul|/ol|p|h[2-4]|div|ul|ol|blockquote|table)(\s[^>]*)?\s*/?>#i', "\n", $s);
+    $s = html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $s = implode("\n", array_map('trim', explode("\n", str_replace("\xC2\xA0", ' ', $s))));
+    $s = preg_replace("/\n{2,}(?=• )/u", "\n", $s);   // list items one under the other
+    return trim(preg_replace("/\n{3,}/", "\n\n", $s));
 }
 
 /** Clean the editor's HTML (allow-list). Plain text (no tags) is returned unchanged. */

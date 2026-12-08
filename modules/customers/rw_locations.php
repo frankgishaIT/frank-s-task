@@ -1,26 +1,22 @@
 <?php
 /**
  * NEW (Task 2 fix): serves the Rwanda District -> Sector -> Cell -> Village list to the customer form as a script.
- * The form used to load includes/rwanda_locations_full.js straight from the web server; on the live server that request
- * failed, so the list now comes through PHP. Read from the same file the server uses to check the choices.
- * Public administrative divisions only: no login, no database.
+ * The list is read on the server (includes/rwanda_locations_data.php, or the older .json / .js copies) by cp_rw_tree(),
+ * the same function that checks the choices when the form is saved. Public divisions only: no login, no database.
  */
 require_once __DIR__ . '/../../includes/customer_profile.php';
 header('Content-Type: application/javascript; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-$file = __DIR__ . '/../../includes/rwanda_locations_full.js';
-if (!is_file($file)) {
-    header('Cache-Control: no-store');
-    echo "var RW_LOC = {}; var RW_LOC_PROBLEM = 'missing';\n";
-    exit;
-}
 $tree = cp_rw_tree();
 if (!$tree) {
     header('Cache-Control: no-store');
-    echo "var RW_LOC = {}; var RW_LOC_PROBLEM = 'unreadable';\n";
+    $inc = realpath(__DIR__ . '/../../includes') ?: '';
+    $has = is_file($inc . '/rwanda_locations_data.php') ? 'unreadable' : 'missing';
+    // the folder checked is shown only as a comment, to help find a file put in the wrong place
+    echo '/* checked folder: ' . str_replace('*/', '', $inc) . " */\nvar RW_LOC = {}; var RW_LOC_PROBLEM = '" . $has . "';\n";
     exit;
 }
-$etag = '"rw-' . md5_file($file) . '"';
+$etag = '"rw-' . md5(json_encode(array_keys($tree)) . count($tree, COUNT_RECURSIVE)) . '"';
 header('Cache-Control: public, max-age=604800');
 header('ETag: ' . $etag);
 if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) { http_response_code(304); exit; }

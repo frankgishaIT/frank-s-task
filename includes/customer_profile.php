@@ -200,9 +200,15 @@ function cp_rw_tree(): array
 {
     static $t = null;
     if ($t === null) {
-        $raw = (string) @file_get_contents(__DIR__ . '/rwanda_locations_full.js');
-        $i = strpos($raw, '{', (int) strpos($raw, 'RW_LOC =')); $j = strrpos($raw, '}');
-        $t = ($i !== false && $j !== false) ? (json_decode(substr($raw, $i, $j - $i + 1), true) ?: []) : [];
+        // FIX: the list is read from includes/rwanda_locations.json (a .js download is often blocked by browsers or antivirus);
+        // the older includes/rwanda_locations_full.js is still read if it is the only one present
+        $t = is_file(__DIR__ . '/rwanda_locations_data.php') ? (array) (require __DIR__ . '/rwanda_locations_data.php') : [];
+        if (!$t && is_file(__DIR__ . '/rwanda_locations.json')) { $t = json_decode((string) @file_get_contents(__DIR__ . '/rwanda_locations.json'), true) ?: []; }
+        if (!$t) {
+            $raw = (string) @file_get_contents(__DIR__ . '/rwanda_locations_full.js');
+            $i = strpos($raw, '{', (int) strpos($raw, 'RW_LOC =')); $j = strrpos($raw, '}');
+            $t = ($i !== false && $j !== false) ? (json_decode(substr($raw, $i, $j - $i + 1), true) ?: []) : [];
+        }
     }
     return $t;
 }
@@ -412,7 +418,7 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
         <div class="col-md-6"><label class="small text-muted mb-0">Photograph (JPG, PNG; max 3 MB)<?= !empty($c['photo']) ? ' — a new photo replaces the current one' : ''; ?></label><input type="file" name="photo" accept=".jpg,.jpeg,.png" class="form-control form-control-sm"></div>
     </div>
 </div>
-<script src="rw_locations.php?v=2"></script><!-- FIX: the list comes through PHP (the direct .js request failed on the live server) -->
+<script src="rw_locations.php?v=3"></script><!-- FIX: the list comes through PHP (the direct .js request failed on the live server) -->
 <script>
 (function () {
   var REG = <?= json_encode(CP_REGIONS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
@@ -426,8 +432,8 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
   // FIX: if the location list did not load, say why instead of showing an empty District list
   if (!Object.keys(T).length && document.getElementById('districtSelect')) {
     var why = typeof RW_LOC_PROBLEM === 'undefined' ? 'The list of districts did not load. Refresh the page; if it stays empty, tell the administrator.'
-      : RW_LOC_PROBLEM === 'missing' ? 'The list of districts is missing on the server (includes/rwanda_locations_full.js). Tell the administrator.'
-      : 'The list of districts on the server could not be read (includes/rwanda_locations_full.js). Tell the administrator.';
+      : RW_LOC_PROBLEM === 'missing' ? 'The list of districts is missing on the server (includes/rwanda_locations_data.php). Tell the administrator.'
+      : 'The list of districts on the server could not be read (includes/rwanda_locations_data.php). Tell the administrator.';
     var w = document.createElement('div'); w.className = 'small text-danger mt-1'; w.textContent = why; document.getElementById('districtSelect').parentNode.parentNode.appendChild(w);
   }
   var D = document.getElementById('districtSelect'), S = document.getElementById('sectorSelect'), C = document.getElementById('cellSelect'), V = document.getElementById('villageSelect');

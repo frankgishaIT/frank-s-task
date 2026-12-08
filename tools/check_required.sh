@@ -16,7 +16,7 @@ for f in modules/sales/digital_payment.php modules/sales/digital_payments.php mo
          includes/xentripay.php includes/digital_payment_helpers.php includes/credit_payment_helpers.php includes/digital_payment_ui.php \
          tools/dp_install.php tools/dp_reconcile.php; do need_file "$f"; done
 
-need_text includes/sidebar.php            "../sales/digital_payments.php"      # the menu link (the one that was lost twice)
+need_text includes/nav_menu.php           "../sales/digital_payments.php"      # the menu link (the one that was lost twice; the menu lives in nav_menu.php since spec 18)
 need_text modules/sales/create.php        "digital_payment_helpers.php"        # a new sale can use Digital Payment
 need_text modules/sales/pay_credit.php    "credit_payment_helpers.php"         # a credit payment goes through the shared code
 need_text modules/sales/pay_credit.php    "digital_payment_ui.php"             # ...and can offer Digital Payment

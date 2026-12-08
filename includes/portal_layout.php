@@ -127,6 +127,10 @@ function portal_header(string $title, ?array $customer = null): void
     }
     .offcanvas .p-side { width: auto; padding-bottom: 0; }
 </style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=5"></head><body>
+<?php // NEW: festive season look (lights, snow, greeting on the portal home page) between the dates set by an Admin
+require_once __DIR__ . '/festive.php';
+echo fs_render(($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null, 'portal', (string) ($customer['name'] ?? ''),
+    $customer && (bool) preg_match('~/portal/(index\.php)?$~', (string) ($_SERVER['SCRIPT_NAME'] ?? ''))); ?>
 <header class="p-head"><div class="inner">
     <div class="d-flex align-items-center gap-2">
         <?php if ($customer) { ?><button class="btn btn-sm btn-light d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#pMenu" aria-label="Menu"><i class="bi bi-list"></i></button><?php } ?>

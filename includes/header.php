@@ -380,6 +380,10 @@ href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.m
 </head>
 
 <body>
+<?php // NEW: festive season look (lights, snow, greeting on the Dashboard) between the dates set in Tools > Festive season
+require_once __DIR__ . '/festive.php';
+echo fs_render(($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null, 'staff', (string) ($_SESSION['user_name'] ?? ''),
+    (bool) preg_match('~/modules/dashboard/(index\.php)?$~', (string) ($_SERVER['SCRIPT_NAME'] ?? ''))); ?>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script>
     function toggleSidebar() {

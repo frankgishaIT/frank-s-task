@@ -105,6 +105,7 @@ function nm_menu(mysqli $conn, string $path): array
             ['asset_management', 'Assets Management', 'bi-building-gear', '../asset_management/index.php', $adm, $on('/asset_management/')],
             ['access', 'Roles & Permissions', 'bi-shield-lock-fill', '../access/index.php', $adm, $on('/access/')],
             ['categories', 'Categories', 'bi-tags-fill', '../categories/index.php', $adm, $on('/categories/')],
+            ['festive', 'Festive Season', 'bi-snow', '../tools/festive.php', $adm, $on('/tools/festive')], // NEW: Christmas look and greeting
             ['audit_trail', 'Audit Trail', 'bi-journal-check', '../audit_trail/index.php', $can('audit_trail.view'), $on('/audit_trail/')],
         ]],
     ];

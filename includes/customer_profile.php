@@ -412,7 +412,7 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
         <div class="col-md-6"><label class="small text-muted mb-0">Photograph (JPG, PNG; max 3 MB)<?= !empty($c['photo']) ? ' — a new photo replaces the current one' : ''; ?></label><input type="file" name="photo" accept=".jpg,.jpeg,.png" class="form-control form-control-sm"></div>
     </div>
 </div>
-<script src="../../includes/rwanda_locations_full.js?v=1"></script>
+<script src="rw_locations.php?v=2"></script><!-- FIX: the list comes through PHP (the direct .js request failed on the live server) -->
 <script>
 (function () {
   var REG = <?= json_encode(CP_REGIONS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
@@ -423,8 +423,13 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
   var rw = document.getElementById('cpRwanda'), ab = document.getElementById('cpAbroad'), reg = document.getElementById('cpRegion'), regList = document.getElementById('cpRegions');
   // NEW (Task 2): District -> Sector -> Cell -> Village from the official divisions; the Province follows from the District
   var T = typeof RW_LOC !== 'undefined' ? RW_LOC : {};
-  // FIX: if the location list file did not load (not deployed or blocked), say so instead of showing an empty District list
-  if (!Object.keys(T).length && document.getElementById('districtSelect')) { var w = document.createElement('div'); w.className = 'small text-danger mt-1'; w.textContent = 'The list of districts did not load (includes/rwanda_locations_full.js). Refresh the page; if it stays empty, tell the administrator.'; document.getElementById('districtSelect').parentNode.parentNode.appendChild(w); }
+  // FIX: if the location list did not load, say why instead of showing an empty District list
+  if (!Object.keys(T).length && document.getElementById('districtSelect')) {
+    var why = typeof RW_LOC_PROBLEM === 'undefined' ? 'The list of districts did not load. Refresh the page; if it stays empty, tell the administrator.'
+      : RW_LOC_PROBLEM === 'missing' ? 'The list of districts is missing on the server (includes/rwanda_locations_full.js). Tell the administrator.'
+      : 'The list of districts on the server could not be read (includes/rwanda_locations_full.js). Tell the administrator.';
+    var w = document.createElement('div'); w.className = 'small text-danger mt-1'; w.textContent = why; document.getElementById('districtSelect').parentNode.parentNode.appendChild(w);
+  }
   var D = document.getElementById('districtSelect'), S = document.getElementById('sectorSelect'), C = document.getElementById('cellSelect'), V = document.getElementById('villageSelect');
   var P = document.getElementById('cpProvince'), PT = document.getElementById('cpProvinceText');
   var PN = { Kigali: 'City of Kigali', East: 'Eastern Province', North: 'Northern Province', South: 'Southern Province', West: 'Western Province' };

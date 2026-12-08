@@ -58,6 +58,8 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
     <div class="d-flex gap-2">
         <?php if (in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?>
             <a href="reports.php" class="btn btn-outline-primary">Reports</a>
+            <a href="productivity_report.php" class="btn btn-outline-primary"><i class="bi bi-graph-up-arrow"></i> Productivity</a><!-- NEW (Task 10) -->
+            <a href="investment_plans.php" class="btn btn-outline-primary">Investment plans</a>
         <?php } ?>
         <a href="create.php" class="rm-btn rm-btn-primary"><i class="bi bi-plus-circle me-2"></i>Register Asset</a>
     </div>
@@ -131,6 +133,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                     <td class="text-nowrap">
                         <a href="view.php?id=<?= (int) $asset['id']; ?>" class="rm-btn rm-btn-light rm-btn-sm">View</a>
                         <a href="valuation.php?id=<?= (int) $asset['id']; ?>" class="rm-btn rm-btn-light rm-btn-sm" title="Valuation method, impairment, revaluation">Valuation</a>
+                        <a href="services.php?id=<?= (int) $asset['id']; ?>" class="rm-btn rm-btn-light rm-btn-sm" title="Services it supports, usage, productivity">Services</a>
                         <a href="edit.php?id=<?= (int) $asset['id']; ?>" class="rm-btn rm-btn-light rm-btn-sm">Edit</a>
                         <?php if ($inUse) { ?>
                             <!-- NEW: sold, stolen, damaged or thrown away (records the gain or loss and updates the RM Capital Fund). -->

@@ -101,6 +101,15 @@ if (isset($_POST['save'])) {
             mysqli_stmt_execute($insert);
             $assetId = mysqli_insert_id($conn);
             require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'assets', (int) $assetId); // NEW (Multi-branch): branch holding the asset
+            // NEW (Task 10, spec 19): intended uses, productive equipment and the services the asset supports (shares can be changed later)
+            require_once __DIR__ . '/../../includes/asset_productivity.php'; ap_ensure($conn);
+            $apUses = mb_substr(trim((string) ($_POST['intended_uses'] ?? '')), 0, 2000); $apProd = !empty($_POST['is_productive']) ? 1 : 0;
+            $apUnit = in_array($_POST['usage_unit'] ?? '', AP_UNITS, true) ? $_POST['usage_unit'] : null;
+            $apSt = mysqli_prepare($conn, 'UPDATE assets SET intended_uses = ?, is_productive = ?, usage_unit = ? WHERE id = ?');
+            mysqli_stmt_bind_param($apSt, 'sisi', $apUses, $apProd, $apUnit, $assetId); mysqli_stmt_execute($apSt);
+            foreach (array_unique(array_map('intval', (array) ($_POST['ap_services'] ?? []))) as $apSid) {
+                try { ap_link($conn, (int) $assetId, $apSid, 100, '', (int) $userId); } catch (RuntimeException $e) { /* not a service: ignored */ }
+            }
 
             $assetCode = asset_generate_code($conn, $assetId);
             $updateCode = mysqli_prepare($conn, 'UPDATE assets SET asset_code = ? WHERE id = ?');
@@ -275,6 +284,18 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                     <?php } ?>
                 </select>
                 <div class="form-text">Asset Code is generated automatically after saving.</div>
+            </div>
+
+            <?php // NEW (Task 10, spec 19): what the asset is for and the services it supports
+            require_once __DIR__ . '/../../includes/asset_productivity.php'; ap_ensure($conn); $apSvcList = ap_services($conn); $apSel = array_map('intval', (array) ($_POST['ap_services'] ?? [])); ?>
+            <div class="mb-4 p-3 rounded" style="background:#F7F8FC;border:1px solid #E4E7EF">
+                <label class="form-label small fw-semibold text-muted mb-1">Use and services (optional)</label>
+                <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="is_productive" value="1" id="apProd" <?= !empty($_POST['is_productive']) ? 'checked' : ''; ?>><label class="form-check-label small" for="apProd">Productive equipment (printer, machine, vehicle… used to deliver services that earn revenue)</label></div>
+                <textarea name="intended_uses" rows="2" maxlength="2000" class="form-control rm-input mb-2" placeholder="Intended uses, e.g. customer printing, flyers, internal documents"><?= htmlspecialchars($_POST['intended_uses'] ?? '', ENT_QUOTES, 'UTF-8'); ?></textarea>
+                <div class="small text-muted mb-1">Services it will support (one asset can support several):</div>
+                <div class="row g-1 mb-2"><?php foreach ($apSvcList as $apId => $apName) { ?><div class="col-sm-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="ap_services[]" value="<?= $apId; ?>" id="aps<?= $apId; ?>" <?= in_array($apId, $apSel, true) ? 'checked' : ''; ?>><label class="form-check-label small" for="aps<?= $apId; ?>"><?= htmlspecialchars($apName, ENT_QUOTES, 'UTF-8'); ?></label></div></div><?php } ?></div>
+                <select name="usage_unit" class="form-select rm-input" style="max-width:220px"><option value="">Usage measured in…</option><?php foreach (AP_UNITS as $apU) { ?><option <?= ($_POST['usage_unit'] ?? '') === $apU ? 'selected' : ''; ?>><?= $apU; ?></option><?php } ?></select>
+                <div class="form-text">Shares between assets, capacity and usage are set after saving (asset → Services &amp; productivity).</div>
             </div>
 
             <div class="d-grid gap-2 d-md-flex justify-content-end">

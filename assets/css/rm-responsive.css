@@ -26,6 +26,8 @@ html, body { max-width: 100%; }
 .content .d-flex > .btn, .content .d-flex > .rm-btn, .content .d-flex > a.btn, .content .d-flex > .badge, .content .d-flex > button { min-width: auto; flex-shrink: 0; }
 /* FIX (Task 1): an item marked "do not wrap" (a short label such as "View all >", an amount) keeps its own width, so it is never squeezed narrower than its text and spills out of its box */
 .content .d-flex > .text-nowrap, .p-main .d-flex > .text-nowrap { min-width: auto; }
+/* FIX: a page title beside its buttons is never squeezed narrower than its longest word ("Customer / s"); the buttons wrap instead */
+.content .d-flex > :is(h1, h2, h3, h4, h5), .p-main .d-flex > :is(h1, h2, h3, h4, h5) { min-width: auto; overflow-wrap: normal; margin-right: .75rem; }
 @media (max-width: 767.98px) {
     /* page headers: title on one line, its buttons below */
     .content .d-flex.justify-content-between:has(> h1, > h2, > h3, > h4, > h5, > div > h1, > div > h2, > div > h3, > div > h4) { flex-wrap: wrap; }
@@ -60,6 +62,8 @@ html, body { max-width: 100%; }
 .modal-content { max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); }
 .modal-body { overflow-y: auto; overflow-x: auto; min-height: 0; }
 /* FIX: the page-style forms (Add / Edit …) keep their own width on computers (e.g. 700px, centred); only on small screens are they narrowed to the screen */
+/* FIX: on laptop widths (992-1300px) a form window (Add Customer, ...) was centred on the whole screen and its left edge sat under the sidebar; it is now centred in the area beside the sidebar */
+@media (min-width: 992px) { body:has(.sidebar) .rm-modal-backdrop { padding-left: calc(var(--sidebar-width, 250px) + 24px); padding-right: 24px; } }
 @media (max-width: 760px) { .rm-modal-backdrop { padding: 8px; } .rm-modal, .rm-modal-box { max-width: calc(100vw - 16px) !important; } }
 .dropdown-menu { max-width: calc(100vw - 16px); max-height: min(70vh, 520px); overflow-y: auto; }
 .dropdown-menu .dropdown-item { white-space: normal; }

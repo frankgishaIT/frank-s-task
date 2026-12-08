@@ -423,6 +423,8 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
   var rw = document.getElementById('cpRwanda'), ab = document.getElementById('cpAbroad'), reg = document.getElementById('cpRegion'), regList = document.getElementById('cpRegions');
   // NEW (Task 2): District -> Sector -> Cell -> Village from the official divisions; the Province follows from the District
   var T = typeof RW_LOC !== 'undefined' ? RW_LOC : {};
+  // FIX: if the location list file did not load (not deployed or blocked), say so instead of showing an empty District list
+  if (!Object.keys(T).length && document.getElementById('districtSelect')) { var w = document.createElement('div'); w.className = 'small text-danger mt-1'; w.textContent = 'The list of districts did not load (includes/rwanda_locations_full.js). Refresh the page; if it stays empty, tell the administrator.'; document.getElementById('districtSelect').parentNode.parentNode.appendChild(w); }
   var D = document.getElementById('districtSelect'), S = document.getElementById('sectorSelect'), C = document.getElementById('cellSelect'), V = document.getElementById('villageSelect');
   var P = document.getElementById('cpProvince'), PT = document.getElementById('cpProvinceText');
   var PN = { Kigali: 'City of Kigali', East: 'Eastern Province', North: 'Northern Province', South: 'Southern Province', West: 'Western Province' };

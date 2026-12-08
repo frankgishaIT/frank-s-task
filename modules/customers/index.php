@@ -44,18 +44,18 @@ $customers = mysqli_query($conn, "SELECT customers.*,
 </div><?php } ?>
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h2>Customers</h2>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2">
         <?php if (in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?>
             <!-- NEW: Customers & Credit reports -->
-            <a href="reports.php" class="btn btn-outline-primary">Reports</a>
+            <a href="reports.php" class="btn btn-sm btn-outline-primary">Reports</a>
             <!-- NEW (Task 2): Customer Analytics -->
-            <a href="analytics.php" class="btn btn-outline-primary"><i class="bi bi-bar-chart-line"></i> Analytics</a>
+            <a href="analytics.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-bar-chart-line"></i> Analytics</a>
             <!-- NEW: new customers by original registration branch -->
-            <a href="registrations.php" class="btn btn-outline-primary"><i class="bi bi-diagram-3"></i> Registration branches</a>
+            <a href="registrations.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-diagram-3"></i> Registration branches</a>
             <!-- NEW (Task 2, spec 19): customers registered by each staff member, targets, top performers -->
-            <a href="staff_registrations.php" class="btn btn-outline-primary"><i class="bi bi-person-badge"></i> Registrations by staff</a>
+            <a href="staff_registrations.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-person-badge"></i> Registrations by staff</a>
             <!-- NEW: Rewards Management -->
-            <a href="rewards.php" class="btn btn-outline-primary">Rewards</a>
+            <a href="rewards.php" class="btn btn-sm btn-outline-primary">Rewards</a>
         <?php } ?>
         <a href="create.php" class="rm-btn rm-btn-primary">+ Add Customer</a>
     </div>

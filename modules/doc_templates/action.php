@@ -14,6 +14,14 @@ try {
         $id = (int) mysqli_insert_id($conn); de_log($conn, null, $id, $me, 'template created', $name);
         dt_go('edit.php?id=' . $id, 'success', 'Template created as a draft. Edit, preview, then activate it.');
     }
+    // NEW (Task 4, spec 19): assign an approved template to a course or a branch (Template register)
+    if ($do === 'assign' || $do === 'unassign') {
+        require_once __DIR__ . '/../../includes/doc_health.php';
+        $type = (string) ($_POST['type'] ?? '');
+        [$ctx, $ctxId] = $do === 'assign' ? array_pad(explode(':', (string) ($_POST['ctx_key'] ?? ''), 2), 2, '0') : [(string) ($_POST['ctx'] ?? ''), (string) ($_POST['ctx_id'] ?? '0')];
+        dh_assign($conn, $type, $ctx, (int) $ctxId, $do === 'assign' ? (int) ($_POST['template_id'] ?? 0) : null, $me);
+        dt_go('register.php#t-' . preg_replace('/[^a-z_]/', '', $type), 'success', $do === 'assign' ? 'Template assigned. New documents in that case use it.' : 'Assignment removed: the default template is used.');
+    }
     $t = de_template($conn, (int) ($_POST['id'] ?? 0));
     if (!$t) { dt_go('index.php', 'error', 'Template not found.'); }
     $id = (int) $t['id']; $now = date('Y-m-d H:i:s');
@@ -40,6 +48,9 @@ try {
     case 'deactivate':
         $others = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM doc_templates WHERE doc_type = '" . mysqli_real_escape_string($conn, $t['doc_type']) . "' AND status = 'Active' AND id <> $id"))[0];
         if (!$others) { dt_go('edit.php?id=' . $id, 'error', 'This is the only active template of its type: activate another one first.'); }
+        // NEW (Task 4): a template still assigned to a course / branch keeps working only once that assignment is changed
+        $asg = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM doc_template_assign WHERE template_id = $id"))[0];
+        if ($asg) { dt_go('register.php#t-' . $t['doc_type'], 'error', 'This template is assigned to ' . $asg . ' course(s) / branch(es). Assign another template to them (or remove the assignment) first.'); }
         mysqli_query($conn, "UPDATE doc_templates SET status = 'Inactive', is_default = 0 WHERE id = $id");
         $te = mysqli_real_escape_string($conn, $t['doc_type']);
         if (!mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM doc_templates WHERE doc_type = '$te' AND status = 'Active' AND is_default = 1"))) {
@@ -47,7 +58,7 @@ try {
             mysqli_query($conn, "UPDATE doc_templates SET is_default = 1 WHERE id = $first");
         }
         de_log($conn, null, $id, $me, 'template deactivated', '');
-        dt_go('edit.php?id=' . $id, 'success', 'Deactivated.');
+        dt_go(($_POST['back'] ?? '') === 'register' ? 'register.php#t-' . $t['doc_type'] : 'edit.php?id=' . $id, 'success', 'Deactivated.');
     case 'default':
         if ($t['status'] !== 'Active') { dt_go('edit.php?id=' . $id, 'error', 'Activate it first.'); }
         mysqli_query($conn, "UPDATE doc_templates SET is_default = 0 WHERE doc_type = '" . mysqli_real_escape_string($conn, $t['doc_type']) . "'");
@@ -61,6 +72,7 @@ try {
         dt_go('edit.php?id=' . $nid, 'success', 'Copy created as a draft.');
     }
 } catch (RuntimeException $e) {
+    if (in_array($do, ['assign', 'unassign'], true)) { dt_go('register.php', 'error', $e->getMessage()); }
     dt_go('edit.php?id=' . (int) ($_POST['id'] ?? 0), 'error', $e->getMessage());
 }
 dt_go('index.php', 'error', 'Unknown action.');

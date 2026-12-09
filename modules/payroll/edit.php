@@ -41,6 +41,10 @@ if (isset($_POST['update'])) {
             // CHANGED: rounded, and never negative.
             $netSalary = round((float) $current['basic_salary'] + (float) $current['overtime_pay'] + (float) $current['performance_bonus']
                 + $salesCommission + $bonus - $deductions - (float) $current['attendance_deduction'], 2);
+            // NEW (Task 1.4): PAYE and RSSB recalculated on the new amounts (approved rules of the pay month; setting as now)
+            require_once __DIR__ . '/../../includes/payroll_statutory.php';
+            $psCalc = ps_compute($conn, round((float) $current['basic_salary'] + (float) $current['overtime_pay'] + (float) $current['performance_bonus'] + $salesCommission + $bonus - (float) $current['attendance_deduction'], 2), $netSalary, (string) $current['pay_period'], ps_deduct_on($conn));
+            if ($psCalc['deduct']) { $netSalary = round($netSalary - $psCalc['employee'], 2); }
             if ($netSalary < 0) {
                 throw new RuntimeException('The deductions are larger than the salary (Net Salary would be RWF ' . number_format($netSalary, 2) . '). Please check the amounts.');
             }
@@ -49,6 +53,7 @@ if (isset($_POST['update'])) {
             $statement = mysqli_prepare($conn, 'UPDATE payroll SET bonus = ?, deductions = ?, sales_commission = ?, net_salary = ?, status = ?, paid_at = ? WHERE id = ?');
             mysqli_stmt_bind_param($statement, 'ddddssi', $bonus, $deductions, $salesCommission, $netSalary, $status, $paidAt, $id);
             mysqli_stmt_execute($statement);
+            ps_store($conn, (int) $id, $psCalc); // NEW (Task 1.4)
 
             // NEW (spec sections 3 and 14): the RM Business Operating Fund follows the payroll.
             //   Draft -> Paid      the Net Salary is paid from the fund (balance is checked)

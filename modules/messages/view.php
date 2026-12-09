@@ -76,7 +76,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                 <?php if (comm_is_management(ucfirst(strtolower((string) $m['role'])))) { ?><span class="badge bg-secondary ms-1"><?= $e(ucfirst(strtolower($m['role']))); ?></span><?php } ?></span>
             <span class="small text-muted"><?= date('d M Y, H:i', strtotime($m['created_at'])); ?></span>
         </div>
-        <?php if ($m['body'] !== '') { ?><div style="white-space:pre-wrap;"><?= $e($m['body']); ?></div><?php } ?>
+        <?php if ($m['body'] !== '') { require_once __DIR__ . '/../../includes/rich_content.php'; echo rc_render($m['body']); } // CHANGED (Task 10): formatting kept; old plain messages unchanged ?>
         <?php foreach ($files[(int) $m['id']] ?? [] as $f) { ?>
             <div class="mt-2"><a href="file.php?id=<?= (int) $f['id']; ?>" target="_blank" rel="noopener" class="small text-decoration-none">
                 <i class="bi bi-paperclip"></i> <?= $e($f['original_name']); ?> <span class="text-muted">(<?= $size((int) $f['size_bytes']); ?>)</span></a></div>
@@ -92,7 +92,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
     <form method="POST" enctype="multipart/form-data">
         <input type="hidden" name="id" value="<?= $cid; ?>">
         <label class="form-label small fw-semibold text-muted"><?= $c['type'] === 'question' && comm_is_management($role) && (int) $c['created_by'] !== $userId ? 'Your answer' : 'Reply'; ?></label>
-        <textarea name="body" class="form-control rm-input mb-2" rows="3" maxlength="5000" style="height:auto;"></textarea>
+        <div class="mb-2"><?php require_once __DIR__ . '/../../includes/rich_content.php'; echo rc_editor('body', '', 90, 5000, 'Write a reply…'); // CHANGED (Task 10) ?></div>
         <div class="d-flex gap-2 align-items-center flex-wrap">
             <input type="file" name="files[]" class="form-control rm-input" style="max-width:420px;" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.pptx,.txt,.csv">
             <button type="submit" class="rm-btn rm-btn-primary"><i class="bi bi-send-fill me-1"></i>Send</button>

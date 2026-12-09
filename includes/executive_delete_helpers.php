@@ -184,14 +184,16 @@ function exec_asset_plan(mysqli $conn, int $assetId): array
  * Deletes a loan or an asset following its plan. Own database transaction: all or nothing.
  * Returns a summary sentence. Throws RuntimeException with the exact reason when it refuses.
  */
-function exec_delete(mysqli $conn, string $type, int $id, string $reason, int $userId): string
+function exec_delete(mysqli $conn, string $type, int $id, string $reason, int $userId, bool $inOuterTransaction = false): string
 {
+    // CHANGED (Task 5, spec 19): $inOuterTransaction = part of a larger operation (Test data cleanup) that opens, commits or
+    // rolls back the database transaction itself; nothing else changes.
     exec_delete_ensure($conn);
     $perm = $type === 'loan' ? 'loans.executive_delete' : 'asset_management.executive_delete';
     if (!access_can($perm, $conn)) { throw new RuntimeException('You are not authorized to delete ' . ($type === 'loan' ? 'loans' : 'assets') . '.'); }
     if (mb_strlen(trim($reason)) < 10) { throw new RuntimeException('A clear reason is required (at least 10 characters).'); }
 
-    mysqli_begin_transaction($conn);
+    if (!$inOuterTransaction) { mysqli_begin_transaction($conn); }
     try {
         $table = $type === 'loan' ? 'loans' : 'assets';
         $lock = mysqli_prepare($conn, "SELECT status FROM `$table` WHERE id = ? FOR UPDATE");
@@ -247,11 +249,11 @@ function exec_delete(mysqli $conn, string $type, int $id, string $reason, int $u
         mysqli_stmt_bind_param($ins, 'sissssi', $type, $id, $ref, $reason, $json, $affectedText, $userId);
         mysqli_stmt_execute($ins);
 
-        mysqli_commit($conn);
+        if (!$inOuterTransaction) { mysqli_commit($conn); }
         return $ref . ' deleted. ' . count($plan['movements']) . ' fund entr' . (count($plan['movements']) === 1 ? 'y' : 'ies') . ' and '
             . count($plan['transactions']) . ' transaction(s) reversed. Recorded in the audit trail.';
     } catch (Throwable $e) {
-        mysqli_rollback($conn);
+        if (!$inOuterTransaction) { mysqli_rollback($conn); }
         throw $e instanceof RuntimeException && !($e instanceof mysqli_sql_exception) ? $e
             : new RuntimeException('Unable to delete. Nothing was changed. Reason: ' . $e->getMessage());
     }

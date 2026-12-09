@@ -64,7 +64,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-muted"><?= $type === 'question' ? 'Your question' : 'Message'; ?></label>
-                    <textarea name="body" class="form-control rm-input" rows="6" maxlength="5000" style="height:auto;"><?= $e($_POST['body'] ?? ''); ?></textarea>
+                    <?php require_once __DIR__ . '/../../includes/rich_content.php'; echo rc_editor('body', (string) ($_POST['body'] ?? ''), 170, 5000, 'Write your message…'); // CHANGED (Task 10): rich text editor ?>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-muted">Attach documents (optional)</label>

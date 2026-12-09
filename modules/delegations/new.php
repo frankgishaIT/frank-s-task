@@ -31,6 +31,9 @@ if (!$line) {
         $waiting = $ids ? mysqli_fetch_all(mysqli_query($conn, 'SELECT si.id item_id, si.sale_id, si.quantity, si.line_total, s.sale_date, s.status, c.name customer, p.product_name FROM sale_items si JOIN sales s ON s.id = si.sale_id
             JOIN products p ON p.id = si.product_id LEFT JOIN customers c ON c.id = s.customer_id WHERE si.product_id IN (' . implode(',', $ids) . ") AND s.status <> 'Cancelled' AND s.sale_date >= '" . date('Y-m-d', strtotime('-120 days')) . "'
             AND NOT EXISTS (SELECT 1 FROM dl_delegations d WHERE d.sale_item_id = si.id AND d.status NOT IN ('Cancelled', 'Reassigned', 'Rejected')) ORDER BY s.sale_date DESC, si.id DESC LIMIT 60"), MYSQLI_ASSOC) : [];
+        // NEW (delivery status): services RISE MOTIVE already delivered itself are not waiting for a Tasker
+        require_once __DIR__ . '/../../includes/dl_delivery.php'; $dlInt = dld_internal($conn, array_unique(array_map('intval', array_column($waiting, 'sale_id'))));
+        $waiting = array_values(array_filter($waiting, function ($w) use ($dlInt) { return !isset($dlInt[(int) $w['item_id']]); }));
         if (!$setup['ready']) { echo dl_setup_html($conn, $setup); }
         if ($waiting) {
             echo '<div class="fw-semibold small mb-1">Sales waiting for an RM Tasker (last 120 days)</div><div class="card border-0 shadow-sm mb-3"><div class="table-responsive"><table class="table table-sm dl-tbl mb-0"><thead><tr><th>Sale</th><th>Date</th><th>Customer</th><th>Service</th><th class="text-end">Qty</th><th class="text-end">Amount</th><th>Sale status</th><th></th></tr></thead><tbody>';
@@ -44,7 +47,8 @@ if (!$line) {
         foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT si.id, si.product_id, p.product_name FROM sale_items si JOIN products p ON p.id = si.product_id WHERE si.sale_id = ' . $saleId), MYSQLI_ASSOC) as $li) {
             $o2 = dl_offering($conn, (int) $li['product_id']);
             $done = mysqli_fetch_row(mysqli_query($conn, 'SELECT id FROM dl_delegations WHERE sale_item_id = ' . (int) $li['id'] . " AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
-            $why = $done ? 'Already delegated (DL' . str_pad((string) $done[0], 6, '0', STR_PAD_LEFT) . ')' : ($o2['fulfilment'] === 'Internal' ? 'Marked Internal: RISE MOTIVE provides it itself' : ($o2['fulfilment'] === 'Delegatable' ? 'Delegatable, but delegation is not allowed for it yet' : ($o2['fulfilment'] === 'Not Available' ? 'Marked Not Available' : '')));
+            require_once __DIR__ . '/../../includes/dl_delivery.php'; $dlInt2 = $dlInt2 ?? dld_internal($conn, [$saleId]);
+            $why = isset($dlInt2[(int) $li['id']]) ? 'Delivered by RISE MOTIVE (' . $dlInt2[(int) $li['id']][1] . ', ' . date('d M Y', strtotime($dlInt2[(int) $li['id']][2])) . ')' : ($done ? 'Already delegated (DL' . str_pad((string) $done[0], 6, '0', STR_PAD_LEFT) . ')' : ($o2['fulfilment'] === 'Internal' ? 'Marked Internal: RISE MOTIVE provides it itself' : ($o2['fulfilment'] === 'Delegatable' ? 'Delegatable, but delegation is not allowed for it yet' : ($o2['fulfilment'] === 'Not Available' ? 'Marked Not Available' : ''))));
             echo '<tr><td>' . dl_e($li['product_name']) . '</td><td>' . dl_fulfilment_badge($o2['fulfilment']) . '</td><td class="small">' . dl_e($why) . '</td><td class="text-end">'
                 . ($done ? '<a href="view.php?id=' . (int) $done[0] . '" class="btn btn-outline-secondary btn-sm py-0">Open</a>' : (dlc($conn, 'taskers') ? '<a href="offering.php?id=' . (int) $li['product_id'] . '" class="btn btn-outline-primary btn-sm py-0">Change how it is delivered</a>' : '<span class="small text-muted">ask an Administrator</span>')) . '</td></tr>';
         }
@@ -62,8 +66,11 @@ if (!$line) {
 
 $pid = (int) $line['product_id'];
 $o = dl_offering($conn, $pid);
-$customer = $line['customer_id'] ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, name, phone FROM customers WHERE id = ' . (int) $line['customer_id'])) : null;
+$customer = $line['customer_id'] ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, name, phone, email FROM customers WHERE id = ' . (int) $line['customer_id'])) : null;
 $live = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id FROM dl_delegations WHERE sale_item_id = ' . $itemId . " AND status NOT IN ('Cancelled', 'Reassigned', 'Rejected') LIMIT 1"));
+// NEW (delivery status): a service RISE MOTIVE already delivered is not delegated
+require_once __DIR__ . '/../../includes/dl_delivery.php'; $dlDone = dld_internal($conn, [(int) $line['sale_id']])[$itemId] ?? null;
+if ($dlDone && !$live) { header('Location: ../sales/delivery.php?sale=' . (int) $line['sale_id'] . '&error=' . urlencode('This service was already delivered by RISE MOTIVE (' . $dlDone[1] . ', ' . date('d M Y', strtotime($dlDone[2])) . '): it is no longer delegated.')); exit; }
 $c = dl_candidates($conn, $pid, (float) $line['revenue']);
 $best = $c['picks']['best'] ?? null;
 $basis = dl_setting($conn, 'profit_basis');
@@ -71,6 +78,14 @@ $qty = max(1, (float) $line['quantity']);
 $hoursStd = (float) ($o['std_hours'] ?: 24);
 // NEW (RM SkillBank): employees with verified skills for this service → Potential Missed Internal Opportunity (mandatory explanation, supervisor review)
 $sbCap = []; try { require_once __DIR__ . '/../../includes/sb_match.php'; $sbCap = sbm_internal_capable($conn, $pid); } catch (Throwable $e) { error_log('sbm cap: ' . $e->getMessage()); }
+// NEW (RM SkillBank for Taskers): does each eligible Tasker hold verified skills for this service?
+$sbtChk = []; try { require_once __DIR__ . '/../../includes/sb_tasker.php'; foreach ($c['eligible'] as $r) { $sbtChk[(int) $r['party']] = sbt_check($conn, (int) $r['party'], $pid); } } catch (Throwable $e) { error_log('sbt_check: ' . $e->getMessage()); }
+$sbtReason = mb_substr(trim((string) ($_POST['skill_reason'] ?? '')), 0, 255);
+// NEW (Task 2): the customer information form of this service (filled now, seen by the RM Tasker)
+require_once __DIR__ . '/../../includes/dl_forms.php';
+$dlfFields = dlf_fields($conn, $pid);
+$dlfC = $_SERVER['REQUEST_METHOD'] === 'POST' && $dlfFields ? dlf_collect($dlfFields, $_POST, $_FILES) : [[], [], [], []];
+$dlfVals = $_SERVER['REQUEST_METHOD'] === 'POST' ? $dlfC[0] : dlf_defaults($dlfFields, $customer);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $chosenId = (int) ($_POST['party_id'] ?? 0);
@@ -93,9 +108,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif (!$chosen) { $error = 'Choose an eligible RM Tasker.'; }
     elseif ($best && (int) $best['party'] !== $chosenId && $override === '') { $error = 'You chose another RM Tasker than the recommended one: give the reason.'; }
     elseif ($instr === '') { $error = 'Give the work instructions for the RM Tasker.'; }
+    elseif ($dlfC[1]) { $error = 'Customer information: ' . implode(' ', $dlfC[1]); } // NEW (Task 2)
     elseif (strtotime($deadline) <= time()) { $error = 'The deadline must be in the future.'; }
     elseif ($changed && $dlReason === '') { $error = 'You changed the calculated deadline (' . dl_deadline_text($auto) . '): give the reason.'; }
     elseif ($sbE = sbm_referral_error($sbCap, $_POST)) { $error = $sbE; } // NEW (RM SkillBank)
+    elseif (isset($sbtChk[$chosenId]) && $sbtChk[$chosenId][3] && !$sbtChk[$chosenId][1] && mb_strlen($sbtReason) < 5) { $error = 'The chosen RM Tasker has no verified skill for this service (' . implode(', ', $sbtChk[$chosenId][2]) . '): give the reason, or verify the skill first (RM SkillBank → RM Taskers).'; } // NEW
     else {
         $cogs = 0; foreach ($mats as $m) { $cogs += $m['qty'] * $m['unit_cost']; }
         $direct = 0; foreach ($dirs as $x) { $direct += $x['amount']; }
@@ -121,6 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             dl_save_costs($conn, $did, 'expected', $mats, $dirs);
             $ref = dl_ref($did);
             dl_event($conn, $did, 'created', 'Delegation of ' . $line['product_name'] . ' (sale #' . $sid . ') to ' . $chosen['display'] . ' at ' . dl_pct($rate) . ' of the profit pool (' . dl_basis_text($basis) . '): pool ' . dl_money($f['pool']) . ', expected Tasker payment ' . dl_money($f['tasker']) . ', RISE MOTIVE keeps ' . dl_money($f['final']) . '. Deadline ' . dl_deadline_text($deadline) . ($urgent ? ' (urgent)' : ''), 'staff', 0, $ov ? 'Not the recommended Tasker: ' . $ov : null);
+            if (isset($sbtChk[$chosenId]) && $sbtChk[$chosenId][3]) { dl_event($conn, $did, 'skills_check', $sbtChk[$chosenId][1] ? 'RM SkillBank: the Tasker holds verified skills for this service (' . implode(', ', $sbtChk[$chosenId][0]) . ')' : 'RM SkillBank: assigned WITHOUT verified skills (' . implode(', ', $sbtChk[$chosenId][2]) . ')', 'staff', 0, $sbtChk[$chosenId][1] ? null : $sbtReason, 0); } // NEW
             if ($dr) { dl_event($conn, $did, 'deadline_set', 'Deadline ' . dl_deadline_text($deadline) . ' instead of the calculated ' . dl_deadline_text($auto), 'staff', 0, $dr, 1); }
             mysqli_commit($conn);
         } catch (Throwable $e) {
@@ -131,6 +149,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$error) {
             if ($sbCap) { try { sbm_referral_record($conn, 'delegation', $did, $pid, $line['product_name'], $cid, $customer['name'] ?? null, $rev, (int) $u, $sbCap, $_POST); } catch (Throwable $e) { error_log('sbm_referral_record: ' . $e->getMessage()); } } // NEW (RM SkillBank)
             [$nf, $ferr] = dl_save_files($conn, $did, 'files', 'instruction');
+            if ($dlfFields) { // NEW (Task 2): the customer information and documents stay with the delegation
+                try { $dlfCh = dlf_save($conn, $did, $dlfFields, $dlfC[0], $dlfC[2], $dlfC[3], (int) $u); dl_event($conn, $did, 'info_saved', 'Customer information given (' . count($dlfC[0]) . ' answer(s))', 'staff', 0, null, 1); }
+                catch (Throwable $e) { error_log('dlf_save: ' . $e->getMessage()); $ferr = trim(($ferr ? $ferr . ' ' : '') . 'Some customer information could not be saved (' . $e->getMessage() . '): complete it on the delegation page.'); }
+            }
             if ($reasons && $canApprove) {
                 dl_set_status($conn, $did, $status, ['approved_by' => $u, 'approved_at' => dl_now(), 'approval_note' => 'Approved when created (approver)']);
                 dl_event($conn, $did, 'approved', 'Approved when created: ' . $reasonTxt, 'staff');
@@ -172,14 +194,16 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . dl_e($error) 
 <div class="alert alert-primary py-2 small mb-2"><b>Recommended:</b> <?= dl_e(dl_explain($c)); ?></div>
 <form method="post" enctype="multipart/form-data" id="dlForm"><?= dl_csrf_field(); ?><input type="hidden" name="item" value="<?= $itemId; ?>">
 <div class="card mb-3"><div class="table-responsive"><table class="table table-sm dl-tbl mb-0">
-<thead><tr><th></th><th>RM Tasker</th><th class="text-end">Rate</th><th>Time</th><th>Quality</th><th>Reliability</th><th class="text-end">Score</th><th class="text-end">Expected payment</th><th class="text-end">RISE MOTIVE keeps</th></tr></thead><tbody>
+<thead><tr><th></th><th>RM Tasker</th><th>Skills (RM SkillBank)</th><th class="text-end">Rate</th><th>Time</th><th>Quality</th><th>Reliability</th><th class="text-end">Score</th><th class="text-end">Expected payment</th><th class="text-end">RISE MOTIVE keeps</th></tr></thead><tbody>
 <?php foreach ($c['eligible'] as $n => $r) { ?>
-<tr><td><input type="radio" name="party_id" value="<?= (int) $r['party']; ?>" data-rate="<?= dl_e($r['rate']); ?>" <?= $pick === (int) $r['party'] ? 'checked' : ''; ?> required></td>
+<tr><td><input type="radio" name="party_id" value="<?= (int) $r['party']; ?>" data-rate="<?= dl_e($r['rate']); ?>" data-skillok="<?= !isset($sbtChk[(int) $r['party']]) || !$sbtChk[(int) $r['party']][3] || $sbtChk[(int) $r['party']][1] ? 1 : 0; ?>" <?= $pick === (int) $r['party'] ? 'checked' : ''; ?> required></td>
     <td><?= dl_e($r['display']); ?> <span class="small text-muted"><?= dl_e($r['code']); ?></span><?= $n === 0 ? ' <span class="dl-st dl-blue">Recommended</span>' : ''; ?><?= (int) $r['preferred'] ? ' <span class="dl-st dl-gold">Preferred</span>' : ''; ?><?= $r['limited'] ? ' <span class="dl-st">New / limited history</span>' : ''; ?></td>
+    <td class="small"><?= isset($sbtChk[(int) $r['party']]) ? sbt_badge($sbtChk[(int) $r['party']]) : ''; ?></td>
     <td class="text-end fw-semibold"><?= dl_pct($r['rate']); ?></td><td><?= dl_hours_text($r['hours']); ?></td><td><?= number_format($r['q'], 1); ?>/5</td><td><?= round($r['rel'] * 100); ?>%</td>
     <td class="text-end"><?= dl_e($r['score']); ?></td><td class="text-end pay" data-party="<?= (int) $r['party']; ?>">…</td><td class="text-end keep" data-party="<?= (int) $r['party']; ?>">…</td></tr>
 <?php } ?>
 </tbody></table></div></div>
+<div class="mb-3" id="skillBox" style="display:none"><label class="form-label small mb-0 text-danger">This RM Tasker has no verified skill for this service. Why assign them anyway? (recorded on the delegation)</label><input name="skill_reason" maxlength="255" class="form-control form-control-sm" value="<?= dl_e($_POST['skill_reason'] ?? ''); ?>"></div><!-- NEW (RM SkillBank) -->
 <div class="mb-3" id="overrideBox" style="display:none"><label class="form-label small mb-0">Why not the recommended RM Tasker? (a manager will approve it)</label><input name="override_reason" class="form-control form-control-sm" value="<?= dl_e($_POST['override_reason'] ?? ''); ?>"></div>
 
 <div class="row g-3">
@@ -205,6 +229,7 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . dl_e($error) 
         <div class="col-5 d-flex align-items-end"><label class="small"><input type="checkbox" name="urgent" value="1" id="urg" <?= $o['urgent_hours'] ? '' : 'disabled'; ?> <?= !empty($_POST['urgent']) ? 'checked' : ''; ?>> Urgent<?= $o['urgent_hours'] ? ' (' . dl_hours_text($o['urgent_hours']) . ')' : ' (not supported)'; ?></label></div>
         <div class="col-12" id="dlReasonBox" style="display:none"><input name="deadline_reason" class="form-control form-control-sm" placeholder="Why another deadline?" value="<?= dl_e($_POST['deadline_reason'] ?? ''); ?>"></div>
         <?php if ($o['max_hours']) { ?><div class="col-12 small text-muted">Maximum allowed time: <?= dl_hours_text($o['max_hours']); ?> (beyond it a manager approves).</div><?php } ?>
+        <?php if ($dlfFields) { // NEW (Task 2) ?><div class="col-12"><div class="border rounded p-2" style="background:#FAFBFF"><div class="fw-semibold small mb-1">Customer information for the RM Tasker <span class="text-muted fw-normal">· required by this service; the Tasker sees it with the task</span></div><?= dlf_render_form($dlfFields, $dlfVals); ?></div></div><?php } ?>
         <div class="col-12"><label class="form-label small mb-0">Instructions for the RM Tasker *</label><textarea name="instructions" rows="3" class="form-control form-control-sm" required placeholder="What exactly to deliver, format, size, colours, quantity…"><?= dl_e($_POST['instructions'] ?? ''); ?></textarea>
             <?php if ($o['quality_requirements']) { ?><div class="form-text">Quality requirements: <?= dl_e($o['quality_requirements']); ?></div><?php } ?></div>
         <div class="col-12"><label class="form-label small mb-0">Location / delivery details</label><textarea name="delivery" rows="2" class="form-control form-control-sm" placeholder="Where to deliver or pick up; who to ask for"><?= dl_e($_POST['delivery'] ?? ''); ?></textarea><div class="form-text">The RM Tasker sees only these instructions and details, not the customer's account.</div></div>
@@ -236,6 +261,7 @@ if ($error) { echo '<div class="alert alert-danger py-2 small">' . dl_e($error) 
         document.getElementById('sum').innerHTML = 'Customer price ' + money(rev) + ' − cost of sales ' + money(cogs) + (basis === 'cogs_direct' ? ' − direct costs ' + money(direct) : '') + ' = <b>profit pool ' + money(pool) + '</b>' + (basis === 'cogs_direct' ? '' : '; direct costs ' + money(direct) + ' are deducted after the Tasker\'s share');
         var sel = f.querySelector('input[name=party_id]:checked');
         document.getElementById('overrideBox').style.display = sel && +sel.value !== best ? '' : 'none';
+        document.getElementById('skillBox').style.display = sel && sel.dataset.skillok === '0' ? '' : 'none'; // NEW (RM SkillBank)
         var dl = document.getElementById('dl'), ref = document.getElementById('urg').checked && dl.dataset.urgent ? dl.dataset.urgent : dl.dataset.std;
         document.getElementById('dlReasonBox').style.display = Math.abs(new Date(dl.value) - new Date(ref)) > 15 * 60000 ? '' : 'none';
     }

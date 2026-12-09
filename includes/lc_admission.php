@@ -66,7 +66,8 @@ function lc_adm_issue(mysqli $conn, array $app, ?int $actor, string $customText 
     $v['custom_text'] = mb_substr(trim($customText), 0, 1500);
     $prev = lc_adm_current($conn, (int) $app['id']);
     $id = de_create($conn, 'admission_letter', 'lc_application', (int) $app['id'], 'Admission letter — ' . $app['ref'], $v['intake'], $v, $blocks, 'Issued', $source, $actor,
-        ['lc_application', (int) $app['id'], substr((string) $app['ref'], 0, 10)]);
+        ['lc_application', (int) $app['id'], substr((string) $app['ref'], 0, 10)], null,
+        ['course' => (int) ($app['course_id'] ?? 0), 'branch' => (int) ($app['branch_id'] ?? 0)]); // NEW (Task 4): the template assigned to the course / branch, if any
     $d = de_get($conn, $id);
     if ($prev) {
         mysqli_query($conn, "UPDATE doc_issues SET status = 'Superseded', note = '" . mysqli_real_escape_string($conn, 'Replaced by ' . $d['number']) . "' WHERE id = " . (int) $prev['id']);

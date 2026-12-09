@@ -162,6 +162,10 @@ function sb_person_name(mysqli $conn, string $ptype, int $pid): string
         $r = mysqli_fetch_row(mysqli_query($conn, 'SELECT names FROM users WHERE id = ' . $pid));
         return $r ? (string) $r[0] : 'Employee #' . $pid;
     }
+    if ($ptype === 'tasker') { // NEW: RM Taskers (business_parties.id) have their skills in RM SkillBank too
+        $r = mysqli_fetch_row(mysqli_query($conn, "SELECT COALESCE(NULLIF(business_name, ''), name) FROM business_parties WHERE id = " . $pid));
+        return $r ? (string) $r[0] . ' (RM Tasker)' : 'RM Tasker #' . $pid;
+    }
     try { $r = mysqli_fetch_row(mysqli_query($conn, 'SELECT full_name FROM sb_applications WHERE id = ' . $pid)); return $r ? (string) $r[0] . ' (candidate)' : 'Candidate #' . $pid; }
     catch (Throwable $e) { return 'Candidate #' . $pid; }
 }

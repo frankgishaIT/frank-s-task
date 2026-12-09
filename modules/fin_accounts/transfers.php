@@ -31,10 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lines = []; foreach ((array) ($_POST['line'] ?? []) as $f => $v) { if (is_numeric($v) && (float) $v > 0) { $lines[(int) $f] = (float) $v; } }
         $date = (string) ($_POST['transfer_date'] ?? ''); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { throw new RuntimeException('Enter the transfer date.'); }
         $ref = mb_substr(trim((string) ($_POST['reference'] ?? '')), 0, 80); $desc = mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 255);
-        if ($ref === '') { throw new RuntimeException('Enter the reference (bank slip / transaction ID).'); }
+        // CHANGED (Task 8): our reference is automatic; the bank slip / transaction ID is optional and kept separately.
         $fee = (float) ($_POST['fee'] ?? 0);
         $id = fa_transfer($conn, (int) $_POST['from_account'], (int) $_POST['to_account'], (float) $_POST['amount'], $date, $ref, $desc, $lines, max(0, $fee), (int) ($_POST['fee_fund'] ?? 0));
-        fa_go('transfers.php', 'success', 'Transfer #' . $id . ' recorded' . ($fee > 0 ? ', with the fee as a Bank Charges expense' : '') . '.');
+        require_once __DIR__ . '/../../includes/ref_gen.php'; $ourRef = ref_assign($conn, 'fa_transfers', (int) $id);
+        fa_go('transfers.php', 'success', 'Transfer #' . $id . ' recorded' . ($ourRef ? ' — reference ' . $ourRef : '') . ($fee > 0 ? ', with the fee as a Bank Charges expense' : '') . '.');
     } catch (InsufficientFundException $e) { $err = 'Fee: ' . $e->getMessage(); }
     catch (RuntimeException $e) { $err = $e->getMessage(); }
 }
@@ -55,7 +56,7 @@ fa_tabs($conn, 'transfers.php', 'Transfers between accounts');
     <div class="col-6"><label class="form-label">To</label><select name="to_account" class="form-select form-select-sm" required><option value="">Destination account</option><?php foreach ($accounts as $a) { ?><option value="<?= (int) $a['id']; ?>" <?= (int) ($_POST['to_account'] ?? 0) === (int) $a['id'] ? 'selected' : ''; ?>><?= fa_e($a['name']); ?></option><?php } ?></select></div>
     <div class="col-6"><label class="form-label">Amount</label><input type="number" step="0.01" min="0.01" name="amount" id="faAmt" class="form-control form-control-sm" required value="<?= $P('amount'); ?>"></div>
     <div class="col-6"><label class="form-label">Date</label><input type="date" name="transfer_date" max="<?= date('Y-m-d'); ?>" class="form-control form-control-sm" required value="<?= $P('transfer_date', date('Y-m-d')); ?>"></div>
-    <div class="col-6"><label class="form-label">Reference</label><input name="reference" maxlength="80" class="form-control form-control-sm" required value="<?= $P('reference'); ?>" placeholder="Slip / transaction ID"></div>
+    <div class="col-6"><label class="form-label">External reference <span class="text-muted">(optional)</span></label><input name="reference" maxlength="80" class="form-control form-control-sm" value="<?= $P('reference'); ?>" placeholder="Bank slip / transaction ID" title="Our reference (TRF-…) is created automatically"></div>
     <div class="col-6"><label class="form-label">Description</label><input name="description" maxlength="255" class="form-control form-control-sm" value="<?= $P('description'); ?>"></div>
     <div class="col-12"><div class="d-flex justify-content-between align-items-center"><span class="fw-semibold">Funds moved</span><button type="button" class="btn btn-sm btn-light border py-0" id="faProp">Fill from the source account</button></div>
         <div class="text-muted" id="faHold">Choose the source account to see what it holds.</div>
@@ -69,7 +70,7 @@ fa_tabs($conn, 'transfers.php', 'Transfers between accounts');
 <?php } ?>
 <div class="<?= $can ? 'col-xl-7' : 'col-12'; ?>"><div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0 fa-tbl">
     <tr class="table-light"><th class="ps-3">Date</th><th>From → To</th><th class="text-end">Amount</th><th class="d-none d-md-table-cell">Funds</th><th>Status</th><th></th></tr>
-    <?php foreach ($list as $t) { ?><tr><td class="ps-3 small text-nowrap"><?= fa_date($t['transfer_date']); ?><div class="text-muted">#<?= (int) $t['id']; ?> · <?= fa_e($t['reference']); ?></div></td>
+    <?php foreach ($list as $t) { ?><tr><td class="ps-3 small text-nowrap"><?= fa_date($t['transfer_date']); ?><div class="text-muted">#<?= (int) $t['id']; ?><?= !empty($t['ref_no']) ? ' · ' . fa_e($t['ref_no']) : ''; ?><?= ($t['reference'] ?? '') !== '' ? ' · ext. ' . fa_e($t['reference']) : ''; ?></div></td>
         <td class="small"><?= fa_e($t['fname']); ?> → <?= fa_e($t['tname']); ?><div class="text-muted"><?= fa_e($t['description']); ?><?= $t['fee_transaction_id'] ? ' · fee: <a href="../transactions/view.php?id=' . (int) $t['fee_transaction_id'] . '">#' . (int) $t['fee_transaction_id'] . '</a>' : ''; ?> · <?= fa_e($t['uname']); ?></div></td>
         <td class="text-end fw-semibold"><?= number_format((float) $t['amount'], 0); ?></td>
         <td class="small d-none d-md-table-cell"><?= fa_e(implode(', ', array_map(function ($l) { return ($l['fund_id'] ? fa_fund_short((string) $l['name']) : 'Not allocated') . ' ' . number_format((float) $l['amount'], 0); }, $lineRows[(int) $t['id']] ?? []))); ?></td>

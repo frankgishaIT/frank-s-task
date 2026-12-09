@@ -153,7 +153,7 @@ $modal_icon = 'bi-shield-check'; $modal_title = 'Sale Approval'; $modal_subtitle
                 <?php } ?>
                 <div class="col-6"><span class="text-muted">Subtotal:</span> <strong>RWF <?= number_format($sale['subtotal'], 2); ?></strong></div>
                 <div class="col-6"><span class="text-muted">Discount Requested:</span> <strong class="text-danger">- RWF <?= number_format($sale['discount_amount'], 2); ?></strong></div>
-                <div class="col-6"><span class="text-muted">Total After Discount:</span> <strong>RWF <?= number_format($sale['total_amount'], 2); ?></strong></div>
+                <div class="col-6"><span class="text-muted">Total payable (after discount, with charges and VAT):</span> <strong>RWF <?= number_format($sale['total_amount'], 2); ?></strong></div>
             </div>
         </div>
 

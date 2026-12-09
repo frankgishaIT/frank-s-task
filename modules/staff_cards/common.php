@@ -67,7 +67,8 @@ function sdc_notify_audience(mysqli $conn, array $c): int
     $n = 0;
     $users = mysqli_fetch_all(mysqli_query($conn, 'SELECT id, role, department_id FROM users WHERE is_active = 1'), MYSQLI_ASSOC);
     $t = 'Announcement: ' . mb_substr((string) $c['title'], 0, 120);
-    $m = mb_substr((string) $c['body'], 0, 400) . ' (on your Dashboard' . ($c['start_date'] && $c['start_date'] > date('Y-m-d') ? ' from ' . date('d M Y', strtotime($c['start_date'])) : '') . ')';
+    require_once __DIR__ . '/../../includes/rich_content.php'; // CHANGED (Task 10): notifications in plain text
+    $m = mb_substr(preg_replace('/\s+/', ' ', rc_text((string) $c['body'])), 0, 400) . ' (on your Dashboard' . ($c['start_date'] && $c['start_date'] > date('Y-m-d') ? ' from ' . date('d M Y', strtotime($c['start_date'])) : '') . ')';
     $s = mysqli_prepare($conn, 'INSERT INTO notifications (user_id, title, message) VALUES (?, ?, ?)');
     foreach ($users as $u) {
         if (!sdc_audience_ok((string) $c['audience'], (string) $u['role'], (int) $u['department_id'])) { continue; }
@@ -130,8 +131,12 @@ function sdc_form_card(mysqli $conn, string $cat, array $in, ?array $old): array
             $m = $t('media_url', 255);
             if ($m !== '' && !preg_match('#^https?://#i', $m)) { $err = 'The media link must start with http:// or https://'; }
             $r['media_url'] = $m ?: null;
+            // CHANGED (Task 10): the announcement is written with the rich text editor (formatting kept, cleaned; 2000 characters of text)
+            require_once __DIR__ . '/../../includes/rich_content.php';
+            $r['body'] = rc_clean(mb_substr(trim((string) ($in['body'] ?? '')), 0, 60000));
             if ($r['title'] === '') { $err = 'Give the announcement a title.'; }
-            elseif (mb_strlen($r['body']) < 5) { $err = 'Write the message.'; }
+            elseif (mb_strlen(rc_text($r['body'])) < 5) { $err = 'Write the message.'; }
+            elseif (mb_strlen(rc_text($r['body'])) > 2000) { $err = 'Keep the announcement under 2000 characters of text.'; }
             elseif (!$r['start_date'] || !$r['end_date']) { $err = 'Set the start and end dates.'; }
             break;
     }

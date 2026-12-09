@@ -75,273 +75,73 @@ if ($rmCompactUi) { ?>
         MY MOTIVE
     </h3>
 
-    <?php ob_start(); // NEW (Task II): links the employee may not open are removed below ?>
-    <a href="../dashboard/index.php" class="<?= navActive('dashboard', $currentPath) ?>">
-        <i class="bi bi-house-door-fill"></i> Dashboard
-    </a>
-
     <?php
-    // NEW (Task 1): Internal Communication, with the number of unread messages.
-    $commUnread = 0;
-    try { require_once __DIR__ . '/comm_helpers.php'; $commUnread = comm_unread_total($conn, (int) current_user_id(), current_user_role()); }
-    catch (Throwable $commError) { $commUnread = 0; }
+    // CHANGED (spec 18, Tasks 2 and 3): the modules are grouped in 11 collapsible categories, with pending-item badges.
+    // Same links, routes and permissions as before; see includes/nav_menu.php and includes/nav_badges.php.
+    try { require_once __DIR__ . '/nav_menu.php'; echo nm_render($conn, $currentPath); }
+    catch (Throwable $navError) { error_log('sidebar menu: ' . $navError->getMessage()); echo '<a href="../dashboard/index.php"><i class="bi bi-house-door-fill"></i> Dashboard</a>'; }
     ?>
-    <?php require_once __DIR__ . '/rm_org.php'; if (rm_feature_enabled('digital_library')) { ?>
-    <!-- NEW (Task 1): RM Digital Library (RISE MOTIVE only) -->
-    <a href="../library/index.php" class="<?= navActive('/library/', $currentPath) ?>">
-        <i class="bi bi-journal-bookmark-fill"></i> RM Digital Library
-    </a>
-    <?php } ?>
-    <!-- NEW (Task 10): SMS Management (templates, rules, delivery log, usage and costs) -->
-    <a href="../sms/index.php" class="<?= navActive('/sms/', $currentPath) ?>">
-        <i class="bi bi-chat-square-text"></i> SMS Management
-    </a>
-    <a href="../messages/index.php" class="<?= navActive('/messages/', $currentPath) ?>">
-        <i class="bi bi-chat-dots-fill"></i> Messages
-        <?php if ($commUnread > 0) { ?><span class="badge rounded-pill ms-1" style="background:#E24B4A;"><?= $commUnread > 99 ? '99+' : $commUnread; ?></span><?php } ?>
-    </a>
-
-    <?php if (current_user_role() === 'Admin') { ?>
-    <a href="../departments/index.php" class="<?= navActive('departments', $currentPath) ?>">
-        <i class="bi bi-building"></i> Departments
-    </a>
-    <?php } ?>
-
-    <?php if (current_user_role() === 'Admin') { ?>
-    <a href="../users/index.php" class="<?= navActive('users', $currentPath) ?>">
-        <i class="bi bi-people-fill"></i> Employees
-    </a>
-    <?php } ?>
-
-    <?php if (current_user_role() === 'Admin') { ?>
-    <!-- NEW (Task 3): Admin-managed categories (expense categories, asset types, leave types ...) -->
-    <a href="../categories/index.php" class="<?= navActive('/categories/', $currentPath) ?>">
-        <i class="bi bi-tags-fill"></i> Categories
-    </a>
-    <!-- NEW (Task II): centralized employee access management -->
-    <a href="../access/index.php" class="<?= navActive('/access/', $currentPath) ?>">
-        <i class="bi bi-shield-lock-fill"></i> Roles &amp; Permissions
-    </a>
-    <?php } ?>
-
-    <a href="../attendance/index.php" class="<?= navActive('attendance', $currentPath) ?>">
-        <i class="bi bi-calendar-check"></i> Attendance
-    </a>
-
-    <a href="../leave/index.php" class="<?= navActive('leave', $currentPath) ?>">
-        <i class="bi bi-calendar-plus"></i> Leave Requests
-    </a>
-
-    <!-- NEW: MULTI-BRANCH MANAGEMENT -->
-    <a href="../branches/index.php" class="<?= navActive('/branches/', $currentPath) ?>">
-        <i class="bi bi-diagram-3"></i> Branch Management
-    </a>
-
-    <!-- NEW: WORK TIMETABLE (schedules, breaks, lost time, reminders) -->
-    <a href="../timetable/my.php" class="<?= navActive('/timetable/', $currentPath) ?>">
-        <i class="bi bi-clock-history"></i> Work Timetable
-    </a>
-
-    <a href="../projects/index.php" class="<?= navActive('projects', $currentPath) ?>">
-        <i class="bi bi-folder-fill"></i> RM Targets
-    </a>
-
-    <a href="../tasks/index.php" class="<?= navActive('tasks', $currentPath) ?>">
-        <i class="bi bi-check2-square"></i> Tasks
-    </a>
-
-    <a href="../transactions/index.php" class="<?= navActive('transactions', $currentPath) ?>">
-        <i class="bi bi-cash-stack"></i> Transactions
-    </a>
-
-    <!-- NEW: Financial Accounts (where the money is held: banks, mobile money, cash) -->
-    <?php require_once __DIR__ . '/access_control.php'; if (access_can('fin_accounts.view', $conn)) { ?>
-    <a href="../fin_accounts/index.php" class="<?= navActive('/fin_accounts/', $currentPath) ?>">
-        <i class="bi bi-bank"></i> Financial Accounts
-    </a>
-    <?php } ?>
-
-    <a href="../products/index.php" class="<?= navActive('products', $currentPath) ?>">
-        <i class="bi bi-box-seam"></i> RM Offerings
-    </a>
-
-    <?php if (in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?>
-    <a href="../purchase_orders/index.php" class="<?= navActive('purchase_orders', $currentPath) ?>">
-        <i class="bi bi-clipboard-check"></i> Purchase Orders
-    </a>
-    <?php } ?>
-
-    <?php if (in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?>
-    <a href="../business_parties/index.php" class="<?= navActive('business_parties', $currentPath) ?>">
-        <i class="bi bi-briefcase-fill"></i> Business Parties
-    </a>
-    <?php } ?>
-
-    <a href="../customers/index.php" class="<?= navActive('customers', $currentPath) ?>">
-        <i class="bi bi-person-lines-fill"></i> Customers
-    </a>
-    <?php if (rm_feature_enabled('customer_loans')) { ?>
-    <!-- RM Credit Hub (formerly RM Loan Management; customer loans, RISE MOTIVE only) -->
-    <a href="../rm_loans/index.php" class="<?= navActive('/rm_loans/', $currentPath) ?>">
-        <i class="bi bi-cash-coin"></i> RMC - Credit Hub
-    </a>
-    <?php } ?>
-    <?php if (rm_feature_enabled('customer_invest')) { ?>
-    <!-- RM Investors Hub (formerly RM Investment Management; RISE MOTIVE only) -->
-    <a href="../rm_invest/index.php" class="<?= navActive('/rm_invest/', $currentPath) ?>">
-        <i class="bi bi-graph-up-arrow"></i> RMC - Investors Hub
-    </a>
-    <?php } ?>
-    <?php if (rm_feature_enabled('customer_portal')) { ?>
-    <!-- NEW (Task 2): RM Customer Portal, staff side (RISE MOTIVE only) -->
-    <a href="../portal/index.php" class="<?= navActive('/modules/portal/', $currentPath) ?>">
-        <i class="bi bi-person-badge"></i> Customer Portal
-    </a>
-    <?php } ?>
-
-    <a href="../sales/index.php" class="<?= navActive('sales', $currentPath) ?>">
-        <i class="bi bi-cart-check-fill"></i> Sales
-    </a>
-    <!-- NEW: every Digital Payment (MTN MoMo), and the ones that need attention -->
-    <a href="../sales/digital_payments.php" class="<?= navActive('digital_payments', $currentPath) ?>">
-        <i class="bi bi-phone-fill"></i> Digital Payments
-    </a>
-    <?php /* CHANGED: Company Loans & Investment Intelligence (corporate borrowing); kept apart from RM Credit Hub (customer lending) */
-    // FIXED: own variable names here (pages use $e as their HTML-escape function) and access_control loaded explicitly
-    $liShow = current_user_role() === 'Admin'; $liView = $liShow;
-    try { require_once __DIR__ . '/access_control.php'; if (isset($conn)) { $liView = $liView || access_can('loan_intel.view', $conn); $liShow = $liView || access_can('loan_intel.propose', $conn); } } catch (Throwable $liMenuError) { error_log('loan menu: ' . $liMenuError->getMessage()); }
-    if ($liShow) { ?>
-    <a href="<?= $liView ? '../loan_intel/index.php' : '../loan_intel/proposals.php'; ?>" class="<?= (strpos($currentPath, '/modules/loans/') !== false || strpos($currentPath, '/loan_intel/') !== false) ? 'active' : '' ?>">
-    <i class="bi bi-bank"></i> RM Loan Intelligence
-     </a>
-    <?php }
-    // NEW: RM Learning Centre (courses, public website, admissions, students)
-    $lcView = false; $lcAdm = false; $lcTeach = false;
-    try { if (isset($conn)) { $lcView = access_can('learning.view', $conn); $lcAdm = access_can('learning.admissions', $conn) || access_can('learning.courses', $conn) || access_can('learning.academic', $conn); } } catch (Throwable $lcMenuError) { error_log('learning menu: ' . $lcMenuError->getMessage()); }
-    // NEW (stage 2): instructors (employees or external with a sign-in) see the menu for their own classes
-    if (!$lcView && !$lcAdm && isset($conn) && !empty($_SESSION['user_id'])) { try { $lcTeach = (bool) mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM lc_instructors WHERE user_id = " . (int) $_SESSION['user_id'] . " AND status = 'Active'")); } catch (Throwable $lcMenuError) { $lcTeach = false; } }
-    // NEW (stage 4): internship officers and supervisors of interns
-    $lcIntern = false;
-    if (!$lcView && !$lcAdm && !$lcTeach && isset($conn) && !empty($_SESSION['user_id'])) { try { $lcIntern = access_can('learning.internship', $conn) || access_can('learning.accommodation', $conn) || (bool) mysqli_fetch_row(mysqli_query($conn, 'SELECT 1 FROM lc_int_apps WHERE supervisor_user_id = ' . (int) $_SESSION['user_id'] . ' LIMIT 1')); } catch (Throwable $lcMenuError) { $lcIntern = false; } }
-    if ($lcView || $lcAdm || $lcTeach || $lcIntern) { ?>
-    <a href="<?= $lcView ? '../learning/index.php' : ($lcTeach || access_can('learning.academic', $conn) ? '../learning/classes.php' : ($lcIntern ? (access_can('learning.accommodation', $conn) && !access_can('learning.internship', $conn) ? '../learning/accommodation.php' : '../learning/internships.php') : '../learning/applications.php')); ?>" class="<?= strpos($currentPath, '/modules/learning/') !== false ? 'active' : '' ?>">
-    <i class="bi bi-mortarboard"></i> RM Learning Centre
-    </a>
-    <?php } ?>
-     <?php if (current_user_role() === 'Admin') { ?>
-      <a href="../asset_management/index.php" class="<?= navActive('asset_management', $currentPath) ?>">
-      <i class="bi bi-building-gear"></i> Assets
-     </a>
-   <?php } ?>
-    <!-- NEW: RM Customer First (customer requests: explore every solution, escalate, record the outcome) -->
-    <?php require_once __DIR__ . '/access_control.php'; if (access_can('customer_first.record', $conn)) { ?>
-    <a href="../customer_first/<?= access_can('customer_first.manage', $conn) ? 'index' : 'new'; ?>.php" class="<?= navActive('/customer_first/', $currentPath) ?>">
-        <i class="bi bi-person-heart"></i> RM Customer First
-    </a>
-    <?php } ?>
-    <!-- NEW: Staff Dashboard Cards Management (the rotating area on the Dashboard) -->
-    <?php if (access_can('staff_cards.manage', $conn) || access_can('staff_cards.approve', $conn) || access_can('staff_cards.settings', $conn)) { ?>
-    <a href="../staff_cards/index.php" class="<?= navActive('/staff_cards/', $currentPath) ?>">
-        <i class="bi bi-collection-play"></i> Staff Dashboard Cards
-    </a>
-    <?php } ?>
-    <!-- NEW: Delegations & RM Taskers -->
-    <?php if (access_can('delegations.view', $conn)) { ?>
-    <a href="../delegations/index.php" class="<?= navActive('/delegations/', $currentPath) ?>">
-        <i class="bi bi-people"></i> Delegations
-    </a>
-    <?php } ?>
-    <!-- NEW: RM SkillBank (skills profiles, verification, workforce capability) -->
-    <?php if (access_can('skillbank.view', $conn)) { ?>
-    <a href="../skillbank/index.php" class="<?= navActive('/skillbank/', $currentPath) ?>">
-        <i class="bi bi-patch-check"></i> RM SkillBank
-    </a>
-    <?php } ?>
-    <!-- NEW (Phase 5): Service Agreements -->
-    <?php if (access_can('agreements.view', $conn)) { ?>
-    <a href="../agreements/index.php" class="<?= navActive('/agreements/', $currentPath) ?>">
-        <i class="bi bi-file-earmark-check"></i> Service Agreements
-    </a>
-    <?php } ?>
-    <!-- NEW: Business Insights (cross-module recommendations) -->
-    <?php if (access_can('insights.view', $conn)) { ?>
-    <a href="../insights/index.php" class="<?= navActive('/insights/', $currentPath) ?>">
-        <i class="bi bi-lightbulb"></i> Business Insights
-    </a>
-    <?php } ?>
-    <!-- NEW: Document Templates (certificates, letters, agreements) -->
-    <?php if (access_can('doc_templates.view', $conn)) { ?>
-    <a href="../doc_templates/index.php" class="<?= navActive('/doc_templates/', $currentPath) ?>">
-        <i class="bi bi-file-earmark-richtext"></i> Document Templates
-    </a>
-    <?php } ?>
-    <!-- NEW: one Audit Trail across the four tasks -->
-    <?php if (access_can('audit_trail.view', $conn)) { ?>
-    <a href="../audit_trail/index.php" class="<?= navActive('/audit_trail/', $currentPath) ?>">
-        <i class="bi bi-journal-check"></i> Audit Trail
-    </a>
-    <?php } ?>
-    <!-- NEW: Financial Reconciliation (Balance Sheet, funds and accounts compared record by record) -->
-    <?php if (access_can('finance_recon.view', $conn)) { ?>
-    <a href="../finance_recon/index.php" class="<?= navActive('/finance_recon/', $currentPath) ?>">
-        <i class="bi bi-clipboard2-check"></i> Financial Reconciliation
-    </a>
-    <?php } ?>
-    <!-- NEW: RM Market Insights (customer requests, demand analysis, new product discovery) -->
-    <?php require_once __DIR__ . '/access_control.php'; if (access_can('market.view', $conn)) { ?>
-    <a href="../market/index.php" class="<?= navActive('/market/', $currentPath) ?>">
-        <i class="bi bi-lightbulb"></i> RM Market Insights
-    </a>
-    <?php } ?>
-    <!-- NEW: Marketing & Growth -->
-    <a href="../marketing/index.php" class="<?= navActive('/marketing/', $currentPath) ?>">
-        <i class="bi bi-megaphone"></i> Marketing &amp; Growth
-    </a>
-    <!-- NEW: Budget & Fund Control (budgets, reserved funds, transfers, budget vs actual) -->
-    <a href="../budget/index.php" class="<?= navActive('/budget/', $currentPath) ?>">
-        <i class="bi bi-wallet2"></i> Budget &amp; Fund Control
-    </a>
-    <?php if (rm_feature_enabled('kpi')) { ?>
-    <!-- NEW (Task 4): Performance & KPI Management (RISE MOTIVE only) -->
-    <a href="../kpi/index.php" class="<?= navActive('/kpi/index', $currentPath) ?>">
-        <i class="bi bi-speedometer2"></i> Performance &amp; KPIs
-    </a>
-    <a href="../kpi/my.php" class="<?= navActive('/kpi/my', $currentPath) ?>">
-        <i class="bi bi-person-check"></i> My Performance
-    </a>
-    <?php } ?>
-    <?php if (rm_feature_enabled('forecasting')) { ?>
-    <!-- NEW (Task 3): RM Business Forecasting (RISE MOTIVE only) -->
-    <a href="../forecasting/index.php" class="<?= navActive('/forecasting/', $currentPath) ?>">
-        <i class="bi bi-graph-up"></i> RM Forecasting
-    </a>
-    <?php } ?>
-    <?php if (in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?>
-    <!-- NEW: Financial Reports module (Profit & Loss, Balance Sheet, ...) -->
-    <a href="../financial_reports/index.php" class="<?= navActive('financial_reports', $currentPath) ?>">
-        <i class="bi bi-graph-up-arrow"></i> Financial Reports
-    </a>
-    <?php } ?>
-
-    <?php if (current_user_role() === 'Admin') { ?>
-    <a href="../payroll/index.php" class="<?= navActive('payroll', $currentPath) ?>">
-        <i class="bi bi-wallet2"></i> Payroll
-    </a>
-    <?php } else { ?>
-    <a href="../payroll/my.php" class="<?= navActive('payroll', $currentPath) ?>">
-        <i class="bi bi-wallet2"></i> My Payslips
-    </a>
-    <?php } ?>
-
-    <a href="../notifications/index.php" class="<?= navActive('notifications', $currentPath) ?>">
-        <i class="bi bi-bell-fill"></i> Notifications
-    </a>
-
-    <?php
-    $menuHtml = ob_get_clean();
-    try { require_once __DIR__ . '/access_control.php'; echo access_filter_menu($menuHtml); } // works even before config/db.php loads it
-    catch (Throwable $accessError) { echo $menuHtml; }
-    ?>
+    <style>
+        .rm-nav { padding: 0 0 6px; }
+        .rm-nav-cat { margin: 1px 0; }
+        .rm-nav-head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: calc(100% - 20px); margin: 2px 10px;
+            padding: 9px 14px 9px 16px; border-radius: 10px; cursor: pointer; color: rgba(255,255,255,.85); font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+        .rm-nav-head:hover, .rm-nav-head:focus-visible { background: rgba(255,255,255,.06); color: #fff; }
+        .rm-nav-head:focus-visible { outline: 2px solid rgba(255,255,255,.5); }
+        .rm-nav-cat.has-active > .rm-nav-head { color: #fff; }
+        .rm-nav-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rm-nav-chev { font-size: 11px; opacity: .6; transition: transform .2s; }
+        .rm-nav-cat.open > .rm-nav-head .rm-nav-chev { transform: rotate(180deg); }
+        .rm-nav-items { display: none; padding: 0 0 4px; }
+        .rm-nav-cat.open > .rm-nav-items { display: block; }
+        .sidebar .rm-nav-items a { padding: 8px 14px 8px 30px; font-size: 13.5px; margin: 1px 10px; }
+        .rm-nb { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+            background: #DC2626; color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1; flex: 0 0 auto; }
+        .rm-nb[hidden] { display: none; }
+        .rm-nb-new { box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+        .rm-nav-cat.open > .rm-nav-head .rm-nb-cat { opacity: .85; }
+    </style>
+    <script>
+    (function () {
+        var nav = document.currentScript.previousElementSibling.previousElementSibling;
+        if (!nav || !nav.classList.contains('rm-nav')) { nav = document.querySelector('.rm-nav'); }
+        if (!nav) { return; }
+        // one category open at a time
+        nav.addEventListener('click', function (ev) {
+            var head = ev.target.closest('.rm-nav-head'); if (!head) { return; }
+            var cat = head.parentElement, wasOpen = cat.classList.contains('open');
+            nav.querySelectorAll('.rm-nav-cat.open').forEach(function (c) { c.classList.remove('open'); c.firstElementChild.setAttribute('aria-expanded', 'false'); });
+            if (!wasOpen) { cat.classList.add('open'); head.setAttribute('aria-expanded', 'true'); }
+        });
+        // counters refresh by themselves (every 60 s, and when the employee comes back to the tab)
+        function paint(counts) {
+            nav.querySelectorAll('.rm-nav-cat').forEach(function (cat) {
+                var tot = 0, totNew = 0;
+                cat.querySelectorAll('.rm-nav-items .rm-nb').forEach(function (b) {
+                    var c = counts[b.getAttribute('data-nb')] || {n: 0, new: 0};
+                    set(b, c.n, c.new); tot += c.n; totNew += c.new;
+                });
+                set(cat.querySelector('.rm-nb-cat'), tot, totNew);
+            });
+        }
+        function set(b, n, nw) {
+            if (!b) { return; }
+            b.textContent = n > 99 ? '99+' : n; b.hidden = n <= 0; b.classList.toggle('rm-nb-new', nw > 0);
+            b.title = n + ' pending' + (nw > 0 ? ', ' + nw + ' new since you last opened it' : '');
+        }
+        var busy = false;
+        function refresh() {
+            if (busy || document.hidden) { return; } busy = true;
+            fetch('../dashboard/nav_counts.php', {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (j) { if (j && j.counts) { paint(j.counts); } })
+                .catch(function () {}).then(function () { busy = false; });
+        }
+        setInterval(refresh, 60000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) { refresh(); } });
+        var act = nav.querySelector('a.active'); if (act && act.scrollIntoView) { try { act.scrollIntoView({block: 'nearest'}); } catch (e) {} }
+    })();
+    </script>
 
     <div style="border-top:1px solid rgba(255,255,255,.08); margin:14px 10px 10px; padding-top:14px;">
 
@@ -379,7 +179,7 @@ if ($rmCompactUi) { ?>
         <form class="topbar-search" method="GET" action="../search/index.php" id="topbarSearchForm" autocomplete="off">
             <i class="bi bi-search"></i>
             <input type="hidden" name="scope" id="topbarSearchScope" value="<?= htmlspecialchars($searchScope, ENT_QUOTES, 'UTF-8'); ?>">
-            <input type="text" name="q" id="topbarSearchInput" placeholder="Search anything..." value="<?= htmlspecialchars($_GET['q'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" autocomplete="off">
+            <input type="search" enterkeyhint="search" name="q" id="topbarSearchInput" aria-label="Search" placeholder="Search anything..." value="<?= htmlspecialchars($_GET['q'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" autocomplete="off">
         </form>
         <div class="topbar-icons">
             <?php

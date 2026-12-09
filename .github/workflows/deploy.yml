@@ -15,4 +15,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
-          script: bash /var/www/risemotive-legacy/deploy.sh
+          script: |
+            cd /var/www/risemotive-legacy
+            git checkout -- includes/pawapay.php || true
+            bash /var/www/risemotive-legacy/deploy.sh

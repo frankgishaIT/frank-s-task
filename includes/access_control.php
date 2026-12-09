@@ -28,7 +28,7 @@ function access_catalog(): array
         'timetable'         => ['Work Timetable', ['view', 'approve', 'reports', 'manage']], // NEW: WORK TIMETABLE module
         'branches'          => ['Branch Management', ['view', 'assign', 'approve', 'manage']], // NEW: MULTI-BRANCH
         'leave'             => ['Leave Requests', ['view', 'create', 'approve']],
-        'projects'          => ['RM Targets', ['view', 'create', 'edit', 'delete']],
+        'projects'          => ['RM Targets', ['view', 'create', 'edit', 'delete', 'adjust', 'cancel']], // CHANGED (spec 18): adjust = authorized manual adjustments, cancel = cancel a target
         'tasks'             => ['Tasks', $std],
         'transactions'      => ['Transactions', $std],
         'funds'             => ['RM Funds (capital, allocations, fund reports)', ['view', 'manage']],
@@ -37,7 +37,7 @@ function access_catalog(): array
         'purchases'         => ['Purchase History', ['view']],
         'purchase_orders'   => ['Purchase Orders', ['view', 'create', 'edit', 'approve', 'delete', 'reports']],
         'business_parties'  => ['Business Parties', ['view', 'create', 'edit', 'delete', 'reports']],
-        'customers'         => ['Customers', ['view', 'create', 'edit', 'delete', 'reports']],
+        'customers'         => ['Customers', ['view', 'create', 'edit', 'delete', 'reports', 'identity']], // CHANGED (Task 6): + identity = see ID numbers and passport copies
         'sales'             => ['Sales', array_merge($std, ['proforma_convert'])], // CHANGED: + convert a proforma into an invoice
         'loans'             => ['Loans', ['view', 'create', 'edit', 'delete', 'reports', 'executive_delete']],
         'asset_management'  => ['Assets', ['view', 'create', 'edit', 'delete', 'reports', 'executive_delete']],
@@ -54,6 +54,9 @@ function access_catalog(): array
         'agreements'        => ['Service Agreements', ['view', 'all', 'create', 'sign', 'settings']], // NEW (Phase 5): generated from sales, e-signed in the portal or recorded on paper
         'insights'          => ['Business Insights (cross-module recommendations)', ['view', 'manage']], // NEW: spec 12.3
         'doc_templates'     => ['Document Templates', ['view', 'manage', 'approve']], // NEW: reusable templates for certificates, letters, agreements
+        'tax'               => ['Tax Intelligence', ['view', 'manage', 'approve', 'payments', 'reports']],
+        'service_queue'     => ['RM Service Queue (customer tickets)', ['view', 'create', 'assign', 'reports', 'settings']], // NEW (spec 18, Task 1): everyone serves the tickets assigned to them
+        'staffdocs'         => ['Employee ID cards & authorization letters', ['view_all', 'issue', 'approve']], // NEW (Task 5): everyone has their own card and requests; these are the extra rights // NEW (Task 1): taxes, rules, obligations, payments
         'skillbank'         => ['RM SkillBank', ['view', 'profiles', 'audit', 'assess', 'verify', 'taxonomy', 'recruit', 'review', 'reports', 'settings', 'compensation', 'certificates', 'cert_approve']], // NEW: competencies, verification, profiles, recruitment, referral reviews, performance reports, salary & promotion
         'finance_recon'     => ['Financial Reconciliation & Data Integrity', ['view', 'correct']], // NEW: compare Balance Sheet, funds and accounts; controlled corrections
         'fin_accounts'      => ['Financial Accounts', ['view', 'manage', 'transfer', 'adjust', 'reconcile', 'approve', 'identifiers']],
@@ -74,6 +77,9 @@ function access_catalog(): array
 
 const ACCESS_ACTION_LABELS = [
     'view' => 'View', 'create' => 'Create', 'edit' => 'Edit', 'approve' => 'Approve / reject', 'delete' => 'Delete / cancel',
+    'identity' => 'See ID numbers and passport copies', // NEW (Task 6)
+    'payments' => 'Record payments', // NEW (Task 1)
+    'view_all' => 'See every employee\'s card and letters', 'issue' => 'Reissue / revoke ID cards', // NEW (Task 5)
     'reports' => 'Reports', 'manage' => 'Manage', 'executive_delete' => 'Executive delete (fully paid / processed)',
     'replace' => 'Replace (new version)', 'download' => 'Download', 'share' => 'Share', 'publish' => 'Publish to customers / students',
     'archive' => 'Archive', 'templates' => 'Manage SMS templates and rules', 'essential' => 'Switch off essential SMS', 'test' => 'Send test SMS',
@@ -105,6 +111,11 @@ const ACCESS_SUGGESTED_ROLES = [
 ];
 
 const ACCESS_NEW_DEFAULTS = [
+    'customers.identity' => ['admin', 'manager'], // NEW (Task 6): passport copies and ID numbers
+    'projects.adjust' => ['admin'], 'projects.cancel' => ['admin', 'manager'], // NEW (spec 18)
+    'service_queue.view' => ['admin', 'manager'], 'service_queue.create' => ['admin', 'manager', 'employee'], 'service_queue.assign' => ['admin', 'manager'], 'service_queue.reports' => ['admin', 'manager'], 'service_queue.settings' => ['admin'], // NEW (spec 18)
+    'staffdocs.view_all' => ['admin'], 'staffdocs.issue' => ['admin'], 'staffdocs.approve' => ['admin', 'manager'], // NEW (Task 5)
+    'tax.view' => ['admin', 'manager'], 'tax.reports' => ['admin', 'manager'], 'tax.manage' => ['admin'], 'tax.approve' => ['admin'], 'tax.payments' => ['admin'], // NEW (Task 1)
     'library.view' => ['admin', 'manager', 'employee'], 'library.download' => ['admin', 'manager', 'employee'],
     'library.create' => ['admin', 'manager'], 'library.edit' => ['admin', 'manager'], 'library.replace' => ['admin', 'manager'],
     'sms.templates' => ['admin'], 'sms.essential' => ['admin'], 'sms.test' => ['admin'],
@@ -388,6 +399,9 @@ function access_page_permission(string $script): ?string
     if ($module === 'delegations') { return '*'; } // NEW: each Delegations page checks its own permission
     if ($module === 'staff_cards') { return '*'; } // NEW: the carousel feed is for everyone; each management page checks its own permission
     if ($module === 'customer_first') { return '*'; } // NEW: every Customer First page checks its own permission
+    if ($module === 'service_queue') { return '*'; } // NEW (spec 18): own tickets for everyone; the pages check the extra rights
+    if ($module === 'staffdocs') { return '*'; } // NEW (Task 5): own card / own requests for everyone; the pages check the extra rights
+    if ($module === 'tax') { return '*'; } // NEW (Task 1): every Tax Intelligence page checks its own permission
     if ($module === 'fin_accounts') { return '*'; } // NEW: every Financial Accounts page checks its own permission
     if ($module === 'market') { return $f === 'settings' ? 'market.settings' : '*'; } // NEW: every Market Insights page checks its own permission
     if ($module === 'library') { return ['upload' => 'library.create', 'folders' => 'library.manage', 'access_settings' => 'library.manage', 'customer_lookup' => 'library.publish'][$f] ?? 'library.view'; }

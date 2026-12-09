@@ -38,7 +38,7 @@ portal_header('My history', $me);
     <div class="table-responsive"><table class="table table-sm mb-0"><tr><th>Proforma</th><th>Date</th><th>Valid until</th><th class="text-end">Amount</th><th>Status</th><th></th></tr>
     <?php foreach ($proformas as $p) { $st = ['Open' => 'Waiting for your decision', 'Expired' => 'Validity passed – ask for new prices', 'Converted' => 'Confirmed: see invoice RM' . str_pad((string) $p['converted_sale_id'], 6, '0', STR_PAD_LEFT)][$p['status']] ?? $p['status']; ?>
     <tr><td><?= portal_e(pf_ref((int) $p['id'])); ?></td><td><?= date('d M Y', strtotime($p['issue_date'])); ?></td><td><?= date('d M Y', strtotime($p['valid_until'])); ?></td><td class="text-end"><?= portal_money($p['total_amount']); ?></td>
-        <td class="small"><?= portal_e($st); ?></td><td class="text-end"><a href="proforma_pdf.php?id=<?= portal_e(pf_ref((int) $p['id'])); ?>" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3">Open</a></td></tr>
+        <td class="small"><?= portal_e($st); ?></td><td class="text-end"><a href="view.php?doc=proforma&amp;id=<?= portal_e(pf_ref((int) $p['id'])); ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3">Open</a></td></tr>
     <?php } ?></table></div></div></div>
 <?php } ?>
 <form class="card mb-3"><div class="card-body row g-2 align-items-end">

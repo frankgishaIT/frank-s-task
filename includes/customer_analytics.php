@@ -49,9 +49,27 @@ function ca_bounds(mysqli $conn, array $period): array
 /* ------------------------------------------------------------------ location */
 
 /** Customers registered in the period, by province / district / sector. Returns [['label', 'value', 'n', 'pct']]. */
+/** NEW (Task 6): the SQL that gives a customer's country / region (customers before Task 6 are in Rwanda). */
+function ca_geo_expr(string $level): string
+{
+    if ($level === 'country') { return "COALESCE(NULLIF(TRIM(country), ''), 'RW')"; }
+    // region: the province in Rwanda, the state / region abroad
+    return "CASE WHEN COALESCE(NULLIF(TRIM(country), ''), 'RW') = 'RW' THEN COALESCE(NULLIF(TRIM(province), ''), '') ELSE CONCAT(COALESCE(NULLIF(TRIM(region), ''), '?'), ' (', country, ')') END";
+}
+
 function ca_location(mysqli $conn, array $period, string $level): array
 {
     [$from, $to] = ca_bounds($conn, $period);
+    if (in_array($level, ['country', 'region'], true)) {          // NEW (Task 6): customers by country / by region
+        require_once __DIR__ . '/customer_profile.php'; cp_ensure($conn);
+        $rows = an_rows($conn, 'SELECT ' . ca_geo_expr($level) . " AS v, COUNT(*) AS n FROM customers WHERE DATE(created_at) BETWEEN ? AND ? GROUP BY v ORDER BY n DESC, v", 'ss', [$from, $to]);
+        $total = array_sum(array_column($rows, 'n')); $out = [];
+        foreach ($rows as $r) {
+            $lab = $r['v'] === '' ? 'Not specified' : ($level === 'country' ? cp_country_name($r['v']) : preg_replace_callback('/\(([A-Z]{2})\)$/', function ($m) { return '(' . cp_country_name($m[1]) . ')'; }, $r['v']));
+            $out[] = ['value' => $r['v'], 'label' => $lab, 'n' => (int) $r['n'], 'pct' => $total ? round(100 * $r['n'] / $total, 1) : 0];
+        }
+        return $out;
+    }
     $col = ['province' => 'province', 'district' => 'district', 'sector' => 'sector'][$level] ?? 'province';
     $label = $col === 'province' ? "COALESCE(NULLIF(TRIM(province), ''), '')"
         : ($col === 'district' ? "COALESCE(NULLIF(TRIM(district), ''), '')" : "COALESCE(NULLIF(TRIM(sector), ''), '')");
@@ -190,9 +208,10 @@ function ca_drill(mysqli $conn, array $period, array $q): array
     $ids = null; $title = '';
     switch ($type) {
         case 'location':
-            $level = in_array($q['level'] ?? '', ['province', 'district', 'sector'], true) ? $q['level'] : 'province';
+            $level = in_array($q['level'] ?? '', ['country', 'region', 'province', 'district', 'sector'], true) ? $q['level'] : 'province';
             $val = (string) ($q['value'] ?? '');
-            $rows = an_rows($conn, "SELECT id FROM customers WHERE DATE(created_at) BETWEEN ? AND ? AND COALESCE(NULLIF(TRIM($level), ''), '') = ?", 'sss', [$from, $to, $val]);
+            $geo = in_array($level, ['country', 'region'], true) ? ca_geo_expr($level) : "COALESCE(NULLIF(TRIM($level), ''), '')"; // CHANGED (Task 6)
+            $rows = an_rows($conn, "SELECT id FROM customers WHERE DATE(created_at) BETWEEN ? AND ? AND $geo = ?", 'sss', [$from, $to, $val]);
             $ids = array_column($rows, 'id');
             $title = 'Customers in ' . ($val === '' ? '(no ' . $level . ' recorded)' : $val) . ' · registered in the period';
             break;

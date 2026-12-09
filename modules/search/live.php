@@ -126,17 +126,19 @@ function attendanceHeaderRow(bool $canManage): string
 // balance rule (only Credit and Partially Paid), and search by Customer ID (RMC000025) too.
 function renderCustomersRows(mysqli $conn, string $like, int $limit, int $customerId, bool $isManager): string
 {
+    require_once __DIR__ . '/../../includes/customer_profile.php'; cp_ensure($conn); // NEW (Task 2): the TIN / representative columns exist
     $sql = "SELECT customers.*,
                    COALESCE(SUM(CASE WHEN sales.status IN ('Credit', 'Partially Paid') THEN sales.total_amount - sales.amount_paid + sales.charges_accrued - sales.charges_paid ELSE 0 END), 0) AS balance
             FROM customers
             LEFT JOIN sales ON sales.customer_id = customers.id
             WHERE customers.is_active = 1 AND (customers.name LIKE ? OR customers.phone LIKE ? OR customers.email LIKE ?
-                  OR customers.district LIKE ? OR customers.sector LIKE ? OR customers.id = ?)
+                  OR customers.district LIKE ? OR customers.sector LIKE ? OR customers.id = ?
+                  OR customers.tin LIKE ? OR customers.company_rep LIKE ?) -- NEW (Task 2): corporate TIN and representative
             GROUP BY customers.id
             ORDER BY customers.name
             LIMIT $limit";
     $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_bind_param($stmt, 'sssssi', $like, $like, $like, $like, $like, $customerId);
+    mysqli_stmt_bind_param($stmt, 'sssssiss', $like, $like, $like, $like, $like, $customerId, $like, $like);
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 
@@ -148,13 +150,14 @@ function renderCustomersRows(mysqli $conn, string $like, int $limit, int $custom
         $allowed = $points >= $threshold;
         $balance = (float) $r['balance'];
         $phoneOk = phone_ok_txt($r['phone'] ?? '');
-        $location = implode(', ', array_filter([$r['sector'] ?? '', $r['district'] ?? '', $r['province'] ?? '']));
+        require_once __DIR__ . '/../../includes/customer_profile.php'; // NEW (Task 6)
+        $location = cp_location($r);
 
         $html .= '<tr>';
         $html .= '<td class="text-nowrap fw-semibold">' . esc(customer_code_txt($id)) . '</td>';
-        $html .= '<td>' . esc($r['name']) . '</td>';
+        $html .= '<td><a href="../customers/view.php?id=' . $id . '" class="d-inline-flex align-items-center gap-2 text-decoration-none">' . cp_avatar($r, 26) . '<span>' . esc($r['name']) . '</span></a>' . cp_type_badge($r) . '</td>';
         $html .= '<td class="text-nowrap">' . esc($r['phone'] ?? '—')
-            . ($phoneOk ? '' : ' <span class="badge bg-warning text-dark" title="This number cannot receive SMS. It must be 10 digits starting with 07.">Check number</span>') . '</td>';
+            . (strpos((string) ($r['phone'] ?? ''), '+') === 0 ? ' <span class="badge bg-info text-dark" title="International number: no SMS is sent abroad">Intl</span>' : ($phoneOk ? '' : ' <span class="badge bg-warning text-dark" title="This number cannot receive SMS. It must be 10 digits starting with 07.">Check number</span>')) . '</td>';
         $html .= '<td>' . esc($r['email'] ?? '—') . '</td>';
         $html .= '<td>' . ($location !== '' ? esc($location) : '<span class="text-muted">—</span>') . '</td>';
         $html .= $balance > 0.009
@@ -431,7 +434,9 @@ function salesHeaderRow(): string
 function renderTransactionsRows(mysqli $conn, string $like, int $limit, bool $isAdmin, $currentUserId): string
 {
     $visibilityWhere = $isAdmin ? '1=1' : "(transactions.status = 'approved' OR transactions.recorded_by = " . (int) $currentUserId . ')';
-    $searchWhere = '(transactions.category LIKE ? OR transactions.description LIKE ? OR transactions.transaction_type LIKE ? OR transactions.expense_category LIKE ? OR funds.name LIKE ?)';
+    $hasRef = true; try { mysqli_query($conn, 'SELECT ref_no FROM transactions LIMIT 0'); } catch (Throwable $e) { $hasRef = false; } // NEW (Task 8): search by reference
+    $searchWhere = '(transactions.category LIKE ? OR transactions.description LIKE ? OR transactions.transaction_type LIKE ? OR transactions.expense_category LIKE ? OR funds.name LIKE ?'
+        . ($hasRef ? ' OR transactions.ref_no LIKE ? OR transactions.reference LIKE ?' : '') . ')';
 
     $sql = "SELECT transactions.*, users.names AS recorder_name, funds.name AS fund_name, linked_sale.id AS linked_sale_id
             FROM transactions
@@ -442,7 +447,7 @@ function renderTransactionsRows(mysqli $conn, string $like, int $limit, bool $is
             ORDER BY transactions.transaction_date DESC, transactions.id DESC
             LIMIT $limit";
     $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_bind_param($stmt, 'sssss', $like, $like, $like, $like, $like);
+    if ($hasRef) { mysqli_stmt_bind_param($stmt, 'sssssss', $like, $like, $like, $like, $like, $like, $like); } else { mysqli_stmt_bind_param($stmt, 'sssss', $like, $like, $like, $like, $like); }
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 
@@ -466,7 +471,7 @@ function renderTransactionsRows(mysqli $conn, string $like, int $limit, bool $is
         $html .= '<td><span class="badge bg-' . ($t['transaction_type'] === 'Income' ? 'success' : 'danger') . '">' . esc($t['transaction_type']) . '</span></td>';
         $html .= '<td>' . esc($t['fund_name'] ?? '—') . '</td>';
         $html .= '<td>RWF ' . number_format((float) $t['amount'], 2) . '</td>';
-        $html .= '<td>' . esc($t['description'] ?? '') . '</td>';
+        $html .= '<td>' . esc($t['description'] ?? '') . (!empty($t['ref_no']) ? '<div class="text-muted" style="font-size:11px">' . esc($t['ref_no']) . '</div>' : '') . '</td>';
         $html .= '<td>' . esc($t['recorder_name'] ?? '—') . '</td>';
         $html .= '<td><span class="badge bg-' . $badgeClass . '">' . esc(ucfirst($t['status'])) . '</span>';
         if ($t['status'] === 'rejected' && !empty($t['rejection_reason'])) {
@@ -717,7 +722,8 @@ function renderTasksRows(mysqli $conn, string $like, int $limit, ?string $role, 
         $overdue = $isOpen && $task['due_date'] && strtotime($task['due_date']) < strtotime('today');
 
         $html .= '<tr>';
-        $html .= '<td><strong>' . esc($task['title']) . '</strong><br><small class="text-muted">' . esc($task['description'] ?? '') . '</small></td>';
+        require_once __DIR__ . '/../../includes/rich_content.php'; // CHANGED (Task 7): the description as plain text, shortened
+        $html .= '<td><strong>' . esc($task['title']) . '</strong><br><small class="text-muted">' . esc(mb_strimwidth(rc_text($task['description'] ?? ''), 0, 160, '…')) . '</small></td>';
         $html .= '<td>' . esc($task['project_name']) . '</td>';
         $html .= '<td>' . esc($task['assignee_name'] ?? 'Unassigned') . '</td>';
         $html .= '<td><span class="badge bg-' . $priorityClass . '">' . esc($task['priority']) . '</span></td>';

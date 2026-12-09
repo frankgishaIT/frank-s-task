@@ -1,0 +1,42 @@
+name: Diagnose live server (manual)
+
+# Run it from GitHub: Actions -> "Diagnose live server (manual)" -> Run workflow.
+# It only READS: the deployed version, the last PHP errors, and the server-only edits set aside this morning (git stash).
+# Long secret-looking strings (keys, tokens) are masked as [MASKED] before printing.
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read version and recent PHP errors
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          script: |
+            cd /var/www/risemotive-legacy
+            echo "== deployed commit"; git log --oneline -1
+            echo "== files changed on the server (should be empty)"; git status --short | head -20
+            echo "== last PHP errors"
+            for log in /var/log/nginx/error.log /var/log/php8.1-fpm.log; do
+              [ -f "$log" ] && { echo "-- $log"; grep -i "PHP Fatal\|PHP Parse" "$log" | tail -n 8 | cut -c1-600; }
+            done
+            true
+      - name: Server-only edits set aside this morning (masked)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          script: |
+            cd /var/www/risemotive-legacy
+            echo "== stashes"; git stash list
+            for s in $(git stash list | cut -d: -f1); do
+              echo "================ $s"
+              git stash show -p "$s" -- includes/digital_payment_helpers.php includes/digital_payment_ui.php modules/sales/create.php modules/sales/digital_payment_callback.php modules/sales/digital_payments.php modules/rm_loans/application.php \
+                | sed -E "s/[A-Za-z0-9_\-]{28,}/[MASKED]/g; s/(secret|token|key|password|api_key)(['\"]?[[:space:]]*(=>|=|:)[[:space:]]*)['\"][^'\"]{6,}['\"]/\1\2'[MASKED]'/Ig"
+            done
+            true

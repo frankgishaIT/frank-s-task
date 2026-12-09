@@ -7,7 +7,7 @@ require_once '../../includes/sms_messages.php'; // NEW: customer SMS (MY MOTIVE 
 require_once '../../includes/digital_payment_helpers.php'; // NEW: Digital Payment (MTN MoMo through XentriPay)
 require_role(['Admin', 'Manager', 'Employee']);
 require_once '../../includes/price_approval.php'; // NEW (Customer First 3.5): the existing below-set-price approval, completed
-pa_ensure($conn);
+pa_ensure($conn); pa_reason_ensure($conn); require_once '../../includes/sale_charges.php'; sc_ensure($conn); // NEW (Task 11 / 1.3): optional charges and VAT // NEW (Task 12): discount reason codes
 
 $customers = mysqli_query($conn, 'SELECT id, name, phone FROM customers WHERE is_active = 1 ORDER BY name'); // CHANGED: phone, to fill in the Digital Payment pop-up
 $customerList = [];
@@ -182,7 +182,12 @@ if (isset($_POST['save'])) {
         $error = $digitalProblem;
     } else {
         $totalAmount = $subtotal - $discountAmount;
-        if ($paymentMethod !== 'Credit' && $totalAmount > 0 && $amountPaidInput <= 0) {
+        // NEW (Task 11 / 1.3): the charges the employee ticked (and only those, plus any charge management made required) and VAT
+        // according to Tax Intelligence (never charged unless RISE MOTIVE is registered). The total payable includes them.
+        $scCalc = sc_compute($conn, $lineItems, (float) $subtotal, (float) $discountAmount, (array) ($_POST['charge'] ?? []), isset($_POST['vat_mode']) ? (string) $_POST['vat_mode'] : null, $saleDate, (string) current_user_role());
+        $totalAmount = $scCalc['total'];
+        if ($scCalc['error']) { $error = $scCalc['error']; }
+        elseif ($paymentMethod !== 'Credit' && $totalAmount > 0 && $amountPaidInput <= 0) {
             $error = 'Please enter the Amount Paid. It can only be zero when the payment method is Credit.';
         } elseif ($amountPaidInput < 0 || $amountPaidInput > $totalAmount + 0.01) {
             $error = 'Amount paid cannot be negative or greater than the total.';
@@ -197,9 +202,12 @@ if (isset($_POST['save'])) {
             // CHANGED (3.5): a unit price typed BELOW the set price needs the same approval as a discount (it used to go through).
             $belowSet = round($belowSet ?? 0, 2);
             $needsDiscountApproval = ($discountAmount > 0 || $belowSet > 0) && $role === 'Employee';
-            $priceReason = mb_substr(trim((string) ($_POST['price_reason'] ?? '')), 0, 255);
-            if ($needsDiscountApproval && mb_strlen($priceReason) < 3) {
-                $error = 'Selling below the set price (' . ($belowSet > 0 ? 'RWF ' . number_format($belowSet, 2) . ' below' : 'discount RWF ' . number_format($discountAmount, 2)) . ') needs manager approval: give the reason for the request.';
+            // CHANGED (Task 12): every discount (and every price below the set price) needs a reason chosen from the list;
+            // "Other" needs a written explanation. Employees' requests still wait for manager approval as before.
+            $priceReason = ''; $reasonCode = null;
+            if ($discountAmount > 0 || $belowSet > 0) {
+                [$reasonCode, $priceReason, $reasonErr] = pa_reason_from_post($_POST);
+                if ($reasonErr !== '') { $error = $reasonErr . ' (' . ($belowSet > 0 ? 'RWF ' . number_format($belowSet, 2) . ' below the set price' : 'discount RWF ' . number_format($discountAmount, 2)) . ')'; }
             }
         }
         if (empty($error) && isset($needsDiscountApproval)) {
@@ -241,9 +249,10 @@ if (isset($_POST['save'])) {
                 $saleId = mysqli_insert_id($conn);
                 br_stamp($conn, 'sales', (int) $saleId, $brBranch); // NEW (Multi-branch)
                 if ($priced) { // NEW (3.5): reason of the below-set-price request
-                    $pr = $priceReason !== '' ? $priceReason : null; $sid = (int) $saleId; $pa = mysqli_prepare($conn, 'UPDATE sales SET discount_reason = ? WHERE id = ?'); mysqli_stmt_bind_param($pa, 'si', $pr, $sid); mysqli_stmt_execute($pa);
+                    $pr = $priceReason !== '' ? $priceReason : null; $sid = (int) $saleId; $pa = mysqli_prepare($conn, 'UPDATE sales SET discount_reason = ?, discount_reason_code = ? WHERE id = ?'); mysqli_stmt_bind_param($pa, 'ssi', $pr, $reasonCode, $sid); mysqli_stmt_execute($pa);
                 }
 
+                sc_save($conn, (int) $saleId, $scCalc); // NEW (Task 11 / 1.3): a copy of each charge applied, and the VAT
                 foreach ($lineItems as $item) {
                     $itemStatement = mysqli_prepare($conn, 'INSERT INTO sale_items (sale_id, item_type, product_id, service_name, quantity, unit, unit_price, line_total, pack_label, pack_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                     mysqli_stmt_bind_param($itemStatement, 'isisssddsi', $saleId, $item['item_type'], $item['product_id'], $item['service_name'], $item['quantity'], $item['unit'], $item['unit_price'], $item['line_total'], $item['pack_label'], $item['pack_size']);
@@ -411,7 +420,8 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                         <option value="Mobile Money">Mobile Money</option>
                         <option value="Bank Transfer">Bank Transfer</option>
                         <option value="Credit">Credit</option>
-                        <?php $dpReady = xentripay_configured(); ?>
+                        <?php // Digital Payment provider: PawaPay (current) or XentriPay (earlier). The option is offered only when the provider is set up.
+                        $dpReady = false; foreach (['pawapay_configured', 'xentripay_configured'] as $dpFn) { if (function_exists($dpFn)) { try { $dpReady = (bool) $dpFn(); } catch (Throwable $e) { $dpReady = false; } break; } } ?>
                         <option value="Digital Payment"<?= $dpReady ? '' : ' disabled'; ?>>Digital Payment<?= $dpReady ? '' : ' (not set up yet)'; ?></option>
                         <?php if (!$pfConvert) { ?><option value="Proforma"<?= ($_POST['payment_method'] ?? '') === 'Proforma' ? ' selected' : ''; ?>>Proforma (quotation only)</option><?php } ?><!-- NEW (Proforma) -->
                     </select>
@@ -424,7 +434,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                     <div class="col-md-3"><label class="form-label small fw-semibold text-muted mb-0">Prices valid until</label><input type="date" name="valid_until" class="form-control rm-input" value="<?= pf_e($_POST['valid_until'] ?? date('Y-m-d', strtotime('+' . PF_DEFAULT_VALID_DAYS . ' days'))); ?>"></div>
                     <div class="col-md-3 pf-prospect"><label class="form-label small fw-semibold text-muted mb-0">Name (if not a registered customer)</label><input name="prospect_name" maxlength="150" class="form-control rm-input" value="<?= pf_e($_POST['prospect_name'] ?? ''); ?>"></div>
                     <div class="col-md-2 pf-prospect"><label class="form-label small fw-semibold text-muted mb-0">Phone</label><input name="prospect_phone" maxlength="30" class="form-control rm-input" value="<?= pf_e($_POST['prospect_phone'] ?? ''); ?>"></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold text-muted mb-0">Notes on the proforma (optional)</label><input name="proforma_notes" maxlength="2000" class="form-control rm-input" value="<?= pf_e($_POST['proforma_notes'] ?? ''); ?>" placeholder="e.g. delivery in 5 days after confirmation"></div>
+                    <div class="col-md-4"><label class="form-label small fw-semibold text-muted mb-0">Specific terms or notes for this proforma (optional)</label><input name="proforma_notes" maxlength="2000" class="form-control rm-input" value="<?= pf_e($_POST['proforma_notes'] ?? ''); ?>" placeholder="e.g. delivery in 5 days after confirmation"></div>
                 </div>
                 <label class="small mt-2 d-block"><input type="checkbox" name="proforma_sms" value="1" checked> Send the proforma SMS to the customer</label>
             </div>
@@ -458,6 +468,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
                    <input type="number" name="amount_paid" id="amountPaidInput" class="form-control rm-input" min="0.01" step="0.01" placeholder="Enter amount received" required>
                 </div>
             </div>
+            <div class="d-flex justify-content-end"><?= pa_reason_field($_POST); // NEW (Task 12): reason for a discount, from the list ?></div>
 
             <!-- NEW (Installments): Full payment or an installment agreement with its schedule -->
             <div class="mb-3" id="payOptionRow">
@@ -483,14 +494,17 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
             <!-- NEW (3.5): selling below the set price — visible, with the reason, and approval for Employees -->
             <div id="belowSetBox" class="alert alert-warning small py-2 mb-3" style="display:none; border-radius:10px;">
                 <div><i class="bi bi-shield-exclamation me-1"></i><strong>Below the set price.</strong> Set price <strong id="bsSet"></strong> · proposed <strong id="bsProp"></strong> · difference <strong id="bsDiff" class="text-danger"></strong></div>
-                <?php if (current_user_role() === 'Employee') { ?><div class="mt-1">This sale will wait for <strong>manager approval</strong> before the invoice is released. Reason for the request:</div>
-                <input name="price_reason" id="priceReason" maxlength="255" class="form-control form-control-sm mt-1" value="<?= htmlspecialchars((string) ($_POST['price_reason'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="e.g. loyal customer buying in bulk, matching a competitor price">
-                <?php } else { ?><div class="mt-1 text-muted">As <?= htmlspecialchars(current_user_role(), ENT_QUOTES, 'UTF-8'); ?>, you may approve it yourself. Reason (recorded):</div><input name="price_reason" maxlength="255" class="form-control form-control-sm mt-1"><?php } ?>
+                <?php if (current_user_role() === 'Employee') { ?><div class="mt-1">This sale will wait for <strong>manager approval</strong> before the invoice is released. Choose the discount reason above.</div>
+                <?php } else { ?><div class="mt-1 text-muted">As <?= htmlspecialchars(current_user_role(), ENT_QUOTES, 'UTF-8'); ?>, you may approve it yourself; the discount reason above is recorded.</div><?php } // CHANGED (Task 12): reason from the list ?>
             </div>
 
+            <?= sc_form($conn, (string) ($_POST['sale_date'] ?? date('Y-m-d')), (string) current_user_role(), $_POST); // NEW (Task 11 / 1.3) ?>
             <div class="text-end mb-4" style="font-size:14px;">
                 <div>Subtotal: <strong id="subtotalDisplay">RWF 0.00</strong></div>
-                <div>Total: <strong id="totalDisplay" style="font-size:18px; color:var(--accent-blue);">RWF 0.00</strong></div>
+                <div id="scLineDisc" style="display:none">Discount: <strong id="discDisplay">− RWF 0.00</strong></div>
+                <div id="scLineCharges" style="display:none">Additional charges: <strong id="chargesDisplay">RWF 0.00</strong></div>
+                <div id="scLineVat" style="display:none"><span id="vatLabel">VAT</span>: <strong id="vatDisplay">RWF 0.00</strong></div>
+                <div>Total payable: <strong id="totalDisplay" style="font-size:18px; color:var(--accent-blue);">RWF 0.00</strong></div>
             </div>
 
             <div class="d-grid gap-2 d-md-flex justify-content-end">
@@ -799,11 +813,41 @@ function recalcTotals() {
         subtotal += parseFloat(row.querySelector('.line-total').textContent || 0);
     });
     const discount = parseFloat(discountInput.value || 0);
-    const total = Math.max(0, subtotal - discount);
+    const net = Math.max(0, subtotal - discount);
+    // NEW (Task 11 / 1.3): optional charges and VAT, calculated the same way as on the server
+    const lines = []; itemsBody.querySelectorAll('.item-row').forEach(function (row) { const t = row.querySelector('.type-select'), c = row.querySelector('input[name="catalog_id[]"]'); lines.push({ type: t ? t.value : '', pid: c ? parseInt(c.value || 0, 10) : 0, total: parseFloat(row.querySelector('.line-total').textContent || 0) }); });
+    let charges = 0, taxableCharges = 0;
+    document.querySelectorAll('#scTable .sc-row').forEach(function (r) {
+        const ids = (r.dataset.ids || '').split(',').map(function (x) { return parseInt(x, 10); });
+        const match = function (l) { return r.dataset.applies === 'all' || (r.dataset.applies === 'services' && l.type === 'Service') || (r.dataset.applies === 'products' && l.type !== 'Service') || (r.dataset.applies === 'selected' && ids.indexOf(l.pid) >= 0); };
+        const concerns = r.dataset.applies === 'all' || lines.some(match);
+        r.querySelector('.sc-na').style.display = concerns ? 'none' : ''; const chk = r.querySelector('.sc-chk'); chk.disabled = !concerns || chk.hasAttribute('data-req');
+        let base = r.dataset.base === 'net' && r.dataset.applies === 'all' ? net : lines.filter(match).reduce(function (s, l) { return s + l.total; }, 0);
+        if (r.dataset.base === 'net' && r.dataset.applies !== 'all' && subtotal > 0) { base = base * net / subtotal; }
+        const amt = r.dataset.method === 'percent' ? Math.round(base * parseFloat(r.dataset.rate) ) / 100 : parseFloat(r.dataset.amount);
+        const on = concerns && chk.checked;
+        r.querySelector('.sc-amt').textContent = on ? amt.toFixed(2) : '0.00'; r.style.opacity = on ? 1 : 0.6;
+        if (on) { charges += amt; if (r.dataset.taxable === '1') { taxableCharges += amt; } }
+    });
+    let vat = 0, vatAdd = 0, vatLabel = 'VAT';
+    const vm = document.getElementById('scVatMode');
+    if (window.SC_VAT && vm) {
+        const rate = window.SC_VAT.rate, base = net + taxableCharges;
+        if (vm.value === 'inclusive') { vat = Math.round(base * rate / (100 + rate) * 100) / 100; vatLabel = 'VAT ' + rate + '% (included)'; }
+        else if (vm.value === 'exclusive') { vat = Math.round(base * rate) / 100; vatAdd = vat; vatLabel = 'VAT ' + rate + '%'; }
+        else { vatLabel = vm.value === 'zero' ? 'VAT zero-rated' : 'VAT exempt'; }
+        document.getElementById('scVat').textContent = vat.toFixed(2);
+    }
+    const total = Math.round((net + charges + vatAdd) * 100) / 100;
+    document.getElementById('scLineDisc').style.display = discount > 0 ? '' : 'none'; document.getElementById('discDisplay').textContent = '− RWF ' + discount.toFixed(2);
+    document.getElementById('scLineCharges').style.display = charges > 0 ? '' : 'none'; document.getElementById('chargesDisplay').textContent = 'RWF ' + charges.toFixed(2);
+    document.getElementById('scLineVat').style.display = (window.SC_VAT && vm) ? '' : 'none'; document.getElementById('vatLabel').textContent = vatLabel; document.getElementById('vatDisplay').textContent = 'RWF ' + vat.toFixed(2);
     let setTotal = 0; itemsBody.querySelectorAll('.item-row').forEach(function (row) { setTotal += parseFloat(row.dataset.set || 0); });
-    const box = document.getElementById('belowSetBox'), below = setTotal - total; // NEW (3.5)
-    if (box) { box.style.display = below > 0.004 ? '' : 'none'; document.getElementById('bsSet').textContent = 'RWF ' + setTotal.toFixed(2); document.getElementById('bsProp').textContent = 'RWF ' + total.toFixed(2); document.getElementById('bsDiff').textContent = '− RWF ' + below.toFixed(2);
-        const pr = document.getElementById('priceReason'); if (pr) { pr.required = below > 0.004; } }
+    const box = document.getElementById('belowSetBox'), below = setTotal - net; // NEW (3.5) (charges and VAT are not part of the price)
+    if (box) { box.style.display = below > 0.004 ? '' : 'none'; document.getElementById('bsSet').textContent = 'RWF ' + setTotal.toFixed(2); document.getElementById('bsProp').textContent = 'RWF ' + net.toFixed(2); document.getElementById('bsDiff').textContent = '− RWF ' + below.toFixed(2);
+    }
+    const rb = document.getElementById('discReasonBox'), rs = document.getElementById('discReason'), ro = document.getElementById('discReasonOther'); // NEW (Task 12)
+    if (rb) { const need = discount > 0.004 || below > 0.004; rb.style.display = need ? '' : 'none'; rs.required = need; ro.required = need && rs.value === 'other'; ro.style.display = rs.value === 'other' ? 'block' : 'none'; }
     document.getElementById('subtotalDisplay').textContent = 'RWF ' + subtotal.toFixed(2);
     document.getElementById('totalDisplay').textContent = 'RWF ' + total.toFixed(2);
     amountPaidInput.max = total;
@@ -818,6 +862,9 @@ document.getElementById('addRow').addEventListener('click', function () {
 });
 
 discountInput.addEventListener('input', recalcTotals);
+document.querySelectorAll('#scTable .sc-chk').forEach(function (c) { if (c.disabled) { c.setAttribute('data-req', '1'); } c.addEventListener('change', recalcTotals); }); // NEW (Task 11)
+if (document.getElementById('scVatMode')) { document.getElementById('scVatMode').addEventListener('change', recalcTotals); }
+if (document.getElementById('discReason')) { document.getElementById('discReason').addEventListener('change', recalcTotals); } // NEW (Task 12)
 
 // Start with one row.
 document.getElementById('addRow').click();

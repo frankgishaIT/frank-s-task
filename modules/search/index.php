@@ -92,6 +92,9 @@ if ($q !== '') {
         $tasks = mysqli_fetch_all(mysqli_stmt_get_result($taskStatement), MYSQLI_ASSOC);
     }
 
+    // NEW (Task 8): look a reference up in every money record (transactions, transfers, payments)
+    $refHits = [];
+    if (($scope === 'all' || $scope === 'transactions') && preg_match('/^[A-Za-z]{2,4}-/', $q)) { try { require_once '../../includes/ref_gen.php'; $refHits = ref_find($conn, $q, $limit); } catch (Throwable $e) { $refHits = []; } }
     if ($scope === 'all' || $scope === 'transactions') {
         $transactionStatement = mysqli_prepare($conn, "SELECT id, category, amount, transaction_type, description, transaction_date FROM transactions WHERE category LIKE ? OR description LIKE ? OR transaction_type LIKE ? LIMIT $limit");
         mysqli_stmt_bind_param($transactionStatement, 'sss', $like, $like, $like);
@@ -127,7 +130,7 @@ if ($q !== '') {
     }
 }
 
-$totalResults = count($employees) + count($products) + count($customers) + count($sales)
+$totalResults = count($refHits ?? []) + count($employees) + count($products) + count($customers) + count($sales)
     + count($departments) + count($attendance) + count($leaveRequests) + count($projects) + count($tasks) + count($transactions)
     + count($notifications) + count($categories);
 
@@ -321,6 +324,12 @@ $scopeLabels = [
     </div>
     <?php } ?>
 
+    <?php if (!empty($refHits)) { // NEW (Task 8) ?>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="fw-semibold mb-2">References</h6>
+        <table class="table table-sm mb-0"><thead><tr><th>Reference</th><th>Record</th><th></th></tr></thead><tbody>
+        <?php foreach ($refHits as $rh) { ?><tr><td><code><?= htmlspecialchars($rh[0], ENT_QUOTES, 'UTF-8'); ?></code></td><td><?= htmlspecialchars($rh[1], ENT_QUOTES, 'UTF-8'); ?> #<?= (int) $rh[2]; ?></td><td class="text-end"><?php if ($rh[3] !== '') { ?><a href="<?= htmlspecialchars($rh[3], ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-info btn-sm">Open</a><?php } ?></td></tr><?php } ?>
+        </tbody></table></div></div>
+    <?php } ?>
     <?php if (!empty($transactions)) { ?>
     <div class="card shadow mb-4">
         <div class="card-header d-flex align-items-center gap-2"><i class="bi bi-cash-stack"></i> Transactions</div>

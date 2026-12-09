@@ -232,8 +232,8 @@ if ($appRef !== '' && ($a = $mine($appRef))) {
                 <?php if ($pub['reason']) { ?><div class="small text-muted"><?= portal_e($pub['reason']); ?></div><?php } ?>
                 <?php foreach ($mods as $m) { ?><div class="small text-muted"><?= portal_e($m['module']); ?>: <?= number_format((float) $m['pct'], 1); ?>% (<?= portal_e($m['grade']); ?>)</div><?php } ?>
                 <?php } else { ?><div class="small text-muted mt-1">Results are shown here when they are published.</div><?php } ?>
-                <div class="mt-2 d-flex flex-wrap gap-2"><a class="btn btn-sm btn-light border" href="learning_doc.php?type=transcript&enrollment=<?= (int) $e2['id']; ?>" target="_blank"><i class="bi bi-file-earmark-text"></i> Transcript<?= $pub ? '' : ' (provisional)'; ?></a>
-                    <?php if ($cert) { ?><a class="btn btn-sm btn-primary" href="learning_doc.php?type=certificate&id=<?= (int) $cert['id']; ?>" target="_blank"><i class="bi bi-patch-check"></i> Certificate <?= portal_e($cert['number']); ?></a><?php } ?></div></div>
+                <div class="mt-2 d-flex flex-wrap gap-2"><a class="btn btn-sm btn-light border" href="view.php?doc=transcript&amp;enrollment=<?= (int) $e2['id']; ?>"><i class="bi bi-file-earmark-text"></i> Transcript<?= $pub ? '' : ' (provisional)'; ?></a>
+                    <?php if ($cert) { ?><a class="btn btn-sm btn-primary" href="view.php?doc=certificate&amp;id=<?= (int) $cert['id']; ?>"><i class="bi bi-patch-check"></i> Certificate <?= portal_e($cert['number']); ?></a><?php } ?></div></div>
         </div>
         <?php } ?>
     </div></div>

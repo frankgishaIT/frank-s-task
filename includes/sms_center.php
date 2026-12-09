@@ -46,6 +46,8 @@ function sms_catalog(): array
     $sale = ['invoice_number' => ['Invoice number', 'RM000046'], 'amount' => ['Amount (RWF)', '25,000'], 'balance' => ['Everything the customer still owes (RWF)', '10,000'],
              'transaction_date' => ['Date', date('d M Y')], 'branch_name' => ['Branch', 'RISE MOTIVE – Main Branch'], 'payment_status' => ['Payment status', 'Partially Paid']];
     $emp = ['employee_name' => ['Employee first name', 'Eric']];
+    $sq = $cust + ['ticket_number' => ['Ticket number', 'SQ-20261206-004'], 'service' => ['Service requested', 'Tax declarations'], 'expected_time' => ['Expected assistance time', '14:35'],
+        'employee_name' => ['Assigned employee (first name)', 'Eric'], 'track_link' => ['Tracking link', 'https://myspace.risemotive.rw/queue/track.php?t=…']];
     $lc = function (string $name, string $trigger, string $tpl, string $to, array $vars, string $kind = 'info', array $targets = ['course', 'branch']) {
         return ['name' => $name, 'module' => 'Learning Centre', 'trigger' => $trigger, 'to' => [$to], 'kind' => $kind, 'lc_tpl' => $tpl,
                 'vars' => ['name' => [$to === 'student' ? 'Student first name' : 'Applicant first name', 'Aline']] + $vars, 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => $targets, 'default' => ''];
@@ -122,6 +124,30 @@ function sms_catalog(): array
             'vars' => ['tasker_name' => ['Tasker first name', 'Aline'], 'tasker_id' => ['RM Tasker ID', 'RMST00001'], 'link' => ['Set-password link (72 h)', 'https://myspace.risemotive.rw/portal/tasker_activate.php?t=…']],
             'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
             'default' => 'Dear {tasker_name}, your RM Tasker ID is {tasker_id}. Set your RISE MOTIVE portal password within 72 hours: {link} Do not share this link.'],
+        // NEW (spec 19, Task 3): the code a Tasker types to sign the Partnership Agreement (before, the customer sign-in
+        // template was used, which does not send to Taskers: the code never left)
+        'TASKER_OTP' => ['name' => 'RM Tasker agreement signing code', 'module' => 'Delegations', 'trigger' => 'An RM Tasker asks for the code to sign the Partnership Agreement', 'to' => ['tasker'], 'kind' => 'security', 'required' => ['code'],
+            'vars' => ['code' => ['One-time code', '482913'], 'minutes' => ['Minutes valid', '10']], 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: your code to sign the RM Tasker Partnership Agreement is {code}. It expires in {minutes} minutes. Do not share it with anyone.'],
+        // NEW (spec 18, Task 1): RM Service Queue — customer tickets
+        'SQ_REGISTERED' => ['name' => 'Service ticket registered', 'module' => 'RM Service Queue', 'trigger' => 'A customer service ticket is registered (portal, public link / QR or by staff)', 'to' => ['customer'], 'kind' => 'transactional',
+            'vars' => $sq, 'rules' => ['dedupe' => 'once', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: ticket {ticket_number} for {service}. Expected assistance time: {expected_time}. Follow it: {track_link}'],
+        'SQ_ASSIGNED' => ['name' => 'Service ticket: employee assigned', 'module' => 'RM Service Queue', 'trigger' => 'An employee is assigned to the customer after registration', 'to' => ['customer'], 'kind' => 'transactional',
+            'vars' => $sq, 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: {employee_name} will assist you ({ticket_number}) around {expected_time}. {track_link}'],
+        'SQ_TIME_CHANGED' => ['name' => 'Service ticket: new expected time', 'module' => 'RM Service Queue', 'trigger' => 'The expected assistance time changes', 'to' => ['customer'], 'kind' => 'transactional',
+            'vars' => $sq, 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: new expected time for ticket {ticket_number}: {expected_time}. Sorry for the wait. {track_link}'],
+        'SQ_SERVING' => ['name' => 'Service ticket: being handled', 'module' => 'RM Service Queue', 'trigger' => 'The employee starts serving the customer', 'to' => ['customer'], 'kind' => 'info',
+            'vars' => $sq, 'rules' => ['dedupe' => 'once', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: {employee_name} is now handling your request {ticket_number}.'],
+        'SQ_COMPLETED' => ['name' => 'Service ticket completed', 'module' => 'RM Service Queue', 'trigger' => 'The request is completed', 'to' => ['customer'], 'kind' => 'transactional',
+            'vars' => $sq, 'rules' => ['dedupe' => 'once', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: your request {ticket_number} is completed. Thank you, {customer_name}.'],
+        'SQ_CANCELLED' => ['name' => 'Service ticket closed (cancelled / no show)', 'module' => 'RM Service Queue', 'trigger' => 'The ticket is cancelled or the customer did not come', 'to' => ['customer'], 'kind' => 'info',
+            'vars' => $sq, 'rules' => ['dedupe' => 'once', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: ticket {ticket_number} was closed. Need help? Request a new ticket: {track_link}'],
         'LC_TRACK_OTP' => ['name' => 'Application tracking code', 'module' => 'Learning Centre', 'trigger' => 'An applicant opens their application on the website', 'to' => ['applicant'], 'kind' => 'security', 'required' => ['code'],
             'vars' => ['code' => ['One-time code', '482913']], 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [], 'legacy' => 'learning_otp',
             'default' => 'RM Learning Centre code: {code} (valid 10 minutes). Do not share it.'],

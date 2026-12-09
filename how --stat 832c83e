@@ -1,0 +1,11 @@
+[33mcommit af143e48311ccb5af9e2278dbd62e60b806670aa[m
+Author: Philemon-ndayishimiye <philemonndayi@gmail.com>
+Date:   Wed Dec 2 14:40:39 2026 +0200
+
+    add the pawapay method
+
+ includes/digital_payment_helpers.php       |  30 [32m++[m[31m---[m
+ includes/pawapay.php                       | 169 [32m+++++++++++++++++++++++++++++[m
+ modules/sales/digital_payment_callback.php |   9 [31m--[m
+ modules/sales/digital_payments.php         |   4 [32m+[m[31m-[m
+ 4 files changed, 186 insertions(+), 26 deletions(-)

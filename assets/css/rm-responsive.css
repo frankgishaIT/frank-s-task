@@ -1,0 +1,91 @@
+/*
+ * NEW FILE: assets/css/rm-responsive.css — one layout safety net for every staff and portal page (mobile, tablet, desktop).
+ * Linked by includes/header.php and includes/portal_layout.php, after Bootstrap and the page styles.
+ *   - Nothing may push the page wider than the screen: long names wrap, wide fields/images shrink to their box,
+ *     bars of buttons and filters wrap onto the next line instead of running off the right side.
+ *   - Wide tables scroll sideways inside their own box (includes/rm_ui.js wraps them); on phones the first column
+ *     stays visible while scrolling, so a row never loses its name / reference.
+ *   - Modals, dropdowns and the side menu always fit the screen and scroll inside themselves when long.
+ */
+
+/* ---- page frame ---- */
+html, body { max-width: 100%; }
+.content, .p-main, main { min-width: 0; overflow-wrap: break-word; }
+.content img, .content video, .content iframe, .content canvas,
+.content input:not([type=checkbox]):not([type=radio]), .content select, .content textarea,
+.p-main img, .p-main input:not([type=checkbox]):not([type=radio]), .p-main select, .p-main textarea { max-width: 100%; }
+.content div[style*="width:"], .content form[style*="width:"], .content .card { max-width: 100%; }
+
+/* ---- bars of buttons, filters and fields wrap instead of overflowing ----
+ * Only rows made of controls (buttons, links, badges, fields) and filter forms wrap; a row of "text + score / button"
+ * keeps its layout and the text shrinks and wraps instead (every flex child may shrink: min-width 0). */
+.content form.d-flex:not(.flex-nowrap):not(.flex-column), .p-main form.d-flex:not(.flex-nowrap):not(.flex-column),
+.content .d-flex:not(.flex-nowrap):not(.flex-column):not(.input-group):not(:has(> :not(.btn, .rm-btn, .ek-btn, a, button, select, input, label, form, .badge, .btn-group, .dropdown, .form-control, .form-select, .ek-page))),
+.p-main .d-flex:not(.flex-nowrap):not(.flex-column):not(.input-group):not(:has(> :not(.btn, .rm-btn, a, button, select, input, label, form, .badge, .btn-group, .dropdown, .form-control, .form-select))) { flex-wrap: wrap; }
+.content .d-flex > *, .p-main .d-flex > * { min-width: 0; }
+.content .d-flex > .btn, .content .d-flex > .rm-btn, .content .d-flex > a.btn, .content .d-flex > .badge, .content .d-flex > button { min-width: auto; flex-shrink: 0; }
+/* FIX (Task 1): an item marked "do not wrap" (a short label such as "View all >", an amount) keeps its own width, so it is never squeezed narrower than its text and spills out of its box */
+.content .d-flex > .text-nowrap, .p-main .d-flex > .text-nowrap { min-width: auto; }
+/* FIX: a page title beside its buttons is never squeezed narrower than its longest word ("Customer / s"); the buttons wrap instead */
+.content .d-flex > :is(h1, h2, h3, h4, h5), .p-main .d-flex > :is(h1, h2, h3, h4, h5) { min-width: auto; overflow-wrap: normal; margin-right: .75rem; }
+@media (max-width: 767.98px) {
+    /* page headers: title on one line, its buttons below */
+    .content .d-flex.justify-content-between:has(> h1, > h2, > h3, > h4, > h5, > div > h1, > div > h2, > div > h3, > div > h4) { flex-wrap: wrap; }
+}
+.content .row > *, .p-main .row > * { min-width: 0; }
+.content [style*="grid-template-columns"] > *, .p-main [style*="grid-template-columns"] > * { min-width: 0; }
+.content .input-group { flex-wrap: nowrap; }
+.content .input-group > .form-control, .content .input-group > .form-select { min-width: 0; }
+
+/* ---- wide tables scroll inside their box ---- */
+.table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.ek-swipe { display: none; font-size: 11.5px; color: #6B7280; margin: 2px 0 4px; }
+.ek-swipe i { font-size: 11px; }
+@media (max-width: 991.98px) { .ek-scrolls + .ek-swipe, .ek-swipe.on { display: block; } }
+@media (max-width: 767.98px) {
+    /* the first column (name / reference) stays in view while the rest scrolls */
+    :where(.table-responsive > table > tbody > tr > td:first-child, .table-responsive > table > tbody > tr > th:first-child) {
+        position: sticky; left: 0; z-index: 1; background-color: #fff; box-shadow: 1px 0 0 #E4E7EF;
+    }
+    :where(.table-responsive > table > thead > tr > th:first-child) { position: sticky; left: 0; z-index: 2; background-color: #F7F8FC; }
+    .table-responsive > table td, .table-responsive > table th { white-space: normal; }
+    .content h1 { font-size: 1.5rem; } .content h2 { font-size: 1.3rem; } .content h3 { font-size: 1.15rem; }
+    .content .card-body { padding: .85rem; }
+    .content .btn-group { flex-wrap: wrap; }
+    .content .nav-tabs, .content .nav-pills { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+    .content .nav-tabs .nav-link, .content .nav-pills .nav-link { white-space: nowrap; }
+}
+
+/* ---- modals and dropdowns fit the screen ---- */
+.modal-dialog { max-width: min(var(--bs-modal-width, 500px), calc(100vw - 1rem)); }
+.modal-dialog.modal-lg, .modal-dialog.modal-xl { max-width: min(var(--bs-modal-width, 800px), calc(100vw - 1rem)); }
+.modal-content { max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); }
+.modal-body { overflow-y: auto; overflow-x: auto; min-height: 0; }
+/* FIX: the page-style forms (Add / Edit …) keep their own width on computers (e.g. 700px, centred); only on small screens are they narrowed to the screen */
+/* FIX: on laptop widths (992-1300px) a form window (Add Customer, ...) was centred on the whole screen and its left edge sat under the sidebar; it is now centred in the area beside the sidebar */
+@media (min-width: 992px) { body:has(.sidebar) .rm-modal-backdrop { padding-left: calc(var(--sidebar-width, 250px) + 24px); padding-right: 24px; } }
+@media (max-width: 760px) { .rm-modal-backdrop { padding: 8px; } .rm-modal, .rm-modal-box { max-width: calc(100vw - 16px) !important; } }
+.dropdown-menu { max-width: calc(100vw - 16px); max-height: min(70vh, 520px); overflow-y: auto; }
+.dropdown-menu .dropdown-item { white-space: normal; }
+
+/* ---- side menu and top bar ---- */
+.sidebar { overscroll-behavior: contain; }
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    :root { --sidebar-width: 220px; }
+    .content { padding: 0 18px 24px; }
+}
+@media (max-width: 991.98px) {
+    .sidebar { width: min(var(--sidebar-width), 85vw); }
+    .topbar { flex-wrap: wrap; row-gap: 6px; }
+}
+
+/* ---- export buttons (includes/export_kit.php) ---- */
+.ek-bar { display: flex; justify-content: flex-end; gap: 4px; margin: 0 0 4px; }
+.ek-btn { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; line-height: 1.2; padding: 2px 8px; border: 1px solid #D8DCE6; border-radius: 6px; background: #fff; color: #1E2333; text-decoration: none; cursor: pointer; }
+.ek-btn:hover { background: #F2F5F9; color: #1E2FE0; }
+.ek-btn i { font-size: 11px; }
+.ek-chart { position: relative; }
+.ek-chart-tools { position: absolute; top: 4px; right: 4px; display: flex; gap: 3px; opacity: .55; z-index: 3; }
+.ek-chart:hover .ek-chart-tools, .ek-chart-tools:focus-within { opacity: 1; }
+@media (hover: none) { .ek-chart-tools { opacity: .9; } }
+@media print { .ek-bar, .ek-chart-tools, .ek-swipe, .ek-page { display: none !important; } }

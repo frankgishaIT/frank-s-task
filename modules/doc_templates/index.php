@@ -9,6 +9,7 @@ include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 dt_head('Document Templates');
 ?>
+<div class="mb-2"><a href="register.php" class="btn btn-sm btn-primary"><i class="bi bi-clipboard2-check"></i> Template register and health check</a> <span class="dt-muted">which template every document uses, assignments per course / branch, automatic checks</span></div>
 <?php foreach (de_types() as $type => $info) { ?>
 <div class="dt-card"><div class="d-flex justify-content-between align-items-center"><h6 class="mb-1"><?= de_e($info['label']); ?><?= $info['legal'] ? ' <span class="badge bg-warning text-dark">legal review before activation</span>' : ''; ?></h6>
     <?php if (dtc($conn, 'manage')) { ?><form method="post" action="action.php" class="m-0"><?= dt_csrf_field(); ?><input type="hidden" name="do" value="new"><input type="hidden" name="type" value="<?= $type; ?>"><button class="btn btn-outline-primary btn-sm py-0">+ New template</button></form><?php } ?></div>

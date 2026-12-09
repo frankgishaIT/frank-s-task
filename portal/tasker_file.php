@@ -7,5 +7,7 @@ $t = dlp_require($conn);
 $d = dlp_own($conn, $t, (string) ($_GET['ref'] ?? ''));
 $f = $d ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM dl_files WHERE id = ' . (int) ($_GET['f'] ?? 0) . ' AND delegation_id = ' . (int) $d['id'])) : null;
 if (!$f) { http_response_code(404); exit('File not found.'); }
+// NEW (Task 2): customer documents only while the task is this Tasker's (not after it was reassigned or cancelled)
+if ($f['kind'] === 'info' && in_array($d['status'], ['Reassigned', 'Cancelled', 'Rejected'], true)) { http_response_code(403); exit('This document is no longer available to you.'); }
 require_once __DIR__ . '/../includes/evidence_store.php';
 evidence_output($conn, $f['ref'], pathinfo((string) $f['name'], PATHINFO_FILENAME) ?: 'task_file');

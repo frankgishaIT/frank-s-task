@@ -42,6 +42,7 @@ function portal_header(string $title, ?array $customer = null): void
     if (!empty($GLOBALS['PORTAL_JOBS_ON'])) { $menu[] = ['opportunities.php', 'briefcase', 'Job Opportunities']; } // NEW (RM SkillBank): recruitment opportunities
     $menu[] = ['suggest.php', 'lightbulb', 'Suggest a Product']; // NEW: RM Market Insights — customer product / service suggestions
     $menu[] = ['profile.php', 'person', 'My Profile'];
+    if (is_file(__DIR__ . '/../portal/queue.php')) { $menu[] = ['queue.php', 'ticket-perforated', 'Service Queue']; } // NEW (spec 18): RM Service Queue tickets
     $menu[] = ['requests.php', 'headset', 'Support'];
     // NEW (Delegations): a person signed in as an RM Tasker sees ONLY their own tasks and payments — no customer menu.
     $isTasker = !empty($customer['tasker_code']);
@@ -49,6 +50,10 @@ function portal_header(string $title, ?array $customer = null): void
         if ($here === 'tasker_task.php') { $here = 'tasker.php'; }
         $menu = [['tasker.php', 'list-check', 'My Tasks']];
         if (is_file(__DIR__ . '/../portal/tasker_payments.php')) { $menu[] = ['tasker_payments.php', 'cash-stack', 'My Payments']; }
+        if (is_file(__DIR__ . '/../portal/tasker_skills.php')) { $menu[] = ['tasker_skills.php', 'patch-check', 'My Skills']; } // NEW: RM SkillBank for Taskers
+        if (is_file(__DIR__ . '/../portal/tasker_suggest.php')) { $menu[] = ['tasker_suggest.php', 'lightbulb', 'Suggest a Service']; } // NEW (Task 4.1)
+        if (is_file(__DIR__ . '/../portal/tasker_profile.php')) { $menu[] = ['tasker_profile.php', 'person', 'My Profile']; } // NEW (Task 4.2)
+        if ($here === 'tasker_agreement.php') { $here = 'tasker.php'; }
     }
     ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -121,7 +126,11 @@ function portal_header(string $title, ?array $customer = null): void
         .table { font-size: .8rem; } .table > :not(caption) > * > * { padding: .45rem .35rem; } .table .ps-4 { padding-left: .6rem !important; } .table .btn-sm { padding: .15rem .55rem; font-size: .75rem; }
     }
     .offcanvas .p-side { width: auto; padding-bottom: 0; }
-</style></head><body>
+</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=5"></head><body>
+<?php // NEW: festive season look (lights, snow, greeting on the portal home page) between the dates set by an Admin
+require_once __DIR__ . '/festive.php';
+echo fs_render(($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null, 'portal', (string) ($customer['name'] ?? ''),
+    $customer && (bool) preg_match('~/portal/(index\.php)?$~', (string) ($_SERVER['SCRIPT_NAME'] ?? ''))); ?>
 <header class="p-head"><div class="inner">
     <div class="d-flex align-items-center gap-2">
         <?php if ($customer) { ?><button class="btn btn-sm btn-light d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#pMenu" aria-label="Menu"><i class="bi bi-list"></i></button><?php } ?>
@@ -197,6 +206,13 @@ function portal_footer(): void
 </div></div></div>
 <?php } ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// NEW (Task 1): a wide table scrolls sideways inside its own box on phones, so the page itself never becomes wider than the screen.
+document.querySelectorAll('.p-main table').forEach(function (t) {
+    if (t.closest('.table-responsive, [style*="overflow-x"], .dropdown-menu, .modal')) { return; }
+    var w = document.createElement('div'); w.className = 'table-responsive'; t.parentNode.insertBefore(w, t); w.appendChild(t);
+});
+</script>
 <?php if ($signedIn) { ?>
 <script>
 (function () {

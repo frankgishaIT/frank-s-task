@@ -6,6 +6,7 @@ require_once '../../includes/sms_messages.php'; // NEW: sms_customer_code() (the
 require_role(['Admin', 'Manager', 'Employee']);
 $pageSearchScope = 'customers'; // tells the topbar search what module we're in
 require '../../includes/pagination.php';
+require_once '../../includes/customer_profile.php'; cp_ensure($conn); // NEW (Task 6): photo, country, profile link
 include '../../includes/header.php';
 include '../../includes/sidebar.php';
 
@@ -13,7 +14,10 @@ define('PER_PAGE', pagination_per_page(10)); // CHANGED: rows per page chosen in
 $canSendSms = in_array(current_user_role(), ['Admin', 'Manager'], true); // NEW: same roles as the Send SMS page
 
 $currentPage = get_current_page();
-$totalRows = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS c FROM customers WHERE is_active = 1"))['c'];
+// NEW (Task 2, spec 19): All / Individual / Corporate
+$typeFilter = in_array($_GET['type'] ?? '', CP_TYPES, true) ? $_GET['type'] : '';
+$typeSql = $typeFilter === 'Corporate' ? " AND customers.customer_type = 'Corporate'" : ($typeFilter === 'Individual' ? " AND (customers.customer_type IS NULL OR customers.customer_type <> 'Corporate')" : '');
+$totalRows = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS c FROM customers WHERE is_active = 1" . $typeSql))['c'];
 $totalPages = max(1, (int) ceil($totalRows / PER_PAGE));
 $currentPage = min($currentPage, $totalPages);
 $offset = ($currentPage - 1) * PER_PAGE;
@@ -24,7 +28,7 @@ $offset = ($currentPage - 1) * PER_PAGE;
 $customers = mysqli_query($conn, "SELECT customers.*,
         COALESCE(SUM(CASE WHEN sales.status IN ('Credit', 'Partially Paid') THEN sales.total_amount - sales.amount_paid + sales.charges_accrued - sales.charges_paid ELSE 0 END), 0) AS balance
     FROM customers LEFT JOIN sales ON sales.customer_id = customers.id
-    WHERE customers.is_active = 1
+    WHERE customers.is_active = 1" . $typeSql . "
     GROUP BY customers.id ORDER BY customers.name LIMIT " . PER_PAGE . ' OFFSET ' . $offset);
 ?>
 <?php if (isset($_GET['success'])) { ?>
@@ -40,20 +44,23 @@ $customers = mysqli_query($conn, "SELECT customers.*,
 </div><?php } ?>
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h2>Customers</h2>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2">
         <?php if (in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?>
             <!-- NEW: Customers & Credit reports -->
-            <a href="reports.php" class="btn btn-outline-primary">Reports</a>
+            <a href="reports.php" class="btn btn-sm btn-outline-primary">Reports</a>
             <!-- NEW (Task 2): Customer Analytics -->
-            <a href="analytics.php" class="btn btn-outline-primary"><i class="bi bi-bar-chart-line"></i> Analytics</a>
+            <a href="analytics.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-bar-chart-line"></i> Analytics</a>
             <!-- NEW: new customers by original registration branch -->
-            <a href="registrations.php" class="btn btn-outline-primary"><i class="bi bi-diagram-3"></i> Registration branches</a>
+            <a href="registrations.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-diagram-3"></i> Registration branches</a>
+            <!-- NEW (Task 2, spec 19): customers registered by each staff member, targets, top performers -->
+            <a href="staff_registrations.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-person-badge"></i> Registrations by staff</a>
             <!-- NEW: Rewards Management -->
-            <a href="rewards.php" class="btn btn-outline-primary">Rewards</a>
+            <a href="rewards.php" class="btn btn-sm btn-outline-primary">Rewards</a>
         <?php } ?>
         <a href="create.php" class="rm-btn rm-btn-primary">+ Add Customer</a>
     </div>
 </div>
+<ul class="nav nav-pills small mb-2"><?php foreach (['' => 'All', 'Individual' => 'Individual', 'Corporate' => 'Corporate'] as $k => $l) { ?><li class="nav-item"><a class="nav-link py-1 <?= $typeFilter === $k ? 'active' : ''; ?>" href="?type=<?= $k; ?>"><?= $l; ?></a></li><?php } ?></ul>
 <div class="card border-0 shadow-sm">
     <div class="card-body p-0">
         <div id="pageResultsContainer">
@@ -82,17 +89,17 @@ $customers = mysqli_query($conn, "SELECT customers.*,
 <tr>
     <!-- NEW: the Customer ID used in the welcome SMS (RMC + the customer number with 6 digits). -->
     <td class="text-nowrap fw-semibold"><?= htmlspecialchars(sms_customer_code($conn, (int) $customer['id']), ENT_QUOTES, 'UTF-8'); ?></td>
-    <td><?= htmlspecialchars($customer['name'], ENT_QUOTES, 'UTF-8'); ?></td>
+    <td><a href="view.php?id=<?= (int) $customer['id']; ?>" class="d-inline-flex align-items-center gap-2 text-decoration-none"><?= cp_avatar($customer, 26, ''); ?><span><?= htmlspecialchars($customer['name'], ENT_QUOTES, 'UTF-8'); ?></span></a><?= cp_type_badge($customer); ?></td>
     <td class="text-nowrap">
         <?= htmlspecialchars($customer['phone'] ?? '—', ENT_QUOTES, 'UTF-8'); ?>
-        <?php if (!$phoneOk) { ?>
+        <?php if (strpos((string) ($customer['phone'] ?? ''), '+') === 0) { ?><span class="badge bg-info text-dark" title="International number: no SMS is sent abroad">Intl</span><?php } elseif (!$phoneOk) { ?>
             <span class="badge bg-warning text-dark" title="This number cannot receive SMS. It must be 10 digits starting with 07.">Check number</span>
         <?php } ?>
     </td>
     <td><?= htmlspecialchars($customer['email'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td>
     <td><?php
-        $locationParts = array_filter([$customer['sector'] ?? '', $customer['district'] ?? '', $customer['province'] ?? '']);
-        echo $locationParts ? htmlspecialchars(implode(', ', $locationParts), ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>';
+        $locTxt = cp_location($customer); // CHANGED (Task 6): Rwanda or abroad
+        echo $locTxt !== '' ? htmlspecialchars($locTxt, ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>';
     ?></td>
     <td><?php if ($balance > 0.009) { ?>
     <span class="text-danger fw-semibold">RWF <?= number_format($balance, 2); ?></span>
@@ -122,7 +129,7 @@ $customers = mysqli_query($conn, "SELECT customers.*,
         </div>
         </div>
         <div id="pageResultsPagination">
-        <?php render_pagination($currentPage, $totalPages); ?>
+        <?php render_pagination($currentPage, $totalPages, $typeFilter !== '' ? ['type' => $typeFilter] : []); ?>
         </div>
     </div>
 </div>

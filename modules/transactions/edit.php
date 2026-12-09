@@ -264,7 +264,8 @@ $modal_subtitle = 'Update this transaction\'s details.';
                 <div class="row g-3 mb-3">
                     <div class="col-md-6"><label class="form-label small fw-semibold text-muted">Financial account</label>
                         <select name="account_id" class="form-select rm-input"><option value="">—</option><?php foreach ($faAccounts as $fa) { ?><option value="<?= (int) $fa['id']; ?>" <?= (int) ($_POST['account_id'] ?? $transaction['account_id'] ?? 0) === (int) $fa['id'] ? 'selected' : ''; ?>><?= htmlspecialchars($fa['name'], ENT_QUOTES, 'UTF-8'); ?></option><?php } ?></select></div>
-                    <div class="col-md-6"><label class="form-label small fw-semibold text-muted">Reference</label><input name="reference" maxlength="80" class="form-control rm-input" value="<?= htmlspecialchars((string) ($_POST['reference'] ?? $transaction['reference'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold text-muted">External reference</label><input name="reference" maxlength="80" class="form-control rm-input" value="<?= htmlspecialchars((string) ($_POST['reference'] ?? $transaction['reference'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Bank slip, MoMo ID or receipt number">
+                        <?php if (!empty($transaction['ref_no'])) { ?><div class="form-text">Our reference <code><?= htmlspecialchars($transaction['ref_no'], ENT_QUOTES, 'UTF-8'); ?></code> stays the same when you edit (Task 8).</div><?php } ?></div>
                 </div>
 
                 <div class="mb-3">

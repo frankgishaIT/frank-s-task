@@ -311,6 +311,44 @@ function sales_report_build(mysqli $conn, string $type, array $req): array
             break;
 
         // ------------------------------------------------------------------
+        case 'discounts': // NEW (Task 12): every discount or below-set price with its standard reason
+            require_once __DIR__ . '/price_approval.php'; pa_reason_ensure($conn);
+            $rows = sales_report_sale_rows($conn, "s.status IN $valid AND s.sale_date BETWEEN ? AND ? AND (s.discount_amount > 0 OR s.discount_reason IS NOT NULL)", 'ss', [$start, $end]);
+            $why = [];
+            if ($rows) {
+                foreach (sales_report_fetch($conn, 'SELECT id, discount_reason, discount_reason_code FROM sales WHERE id IN (' . implode(',', array_map(function ($r) { return (int) $r['sale_id']; }, $rows)) . ')') as $w) { $why[(int) $w['id']] = $w; }
+            }
+            $byReason = [];
+            foreach ($rows as &$r) {
+                $w = $why[(int) $r['sale_id']] ?? [];
+                $code = (string) ($w['discount_reason_code'] ?? '');
+                $r['reason'] = $code !== '' ? (PA_DISCOUNT_REASONS[$code] ?? $code) : 'Not classified (before reasons)';
+                $r['reason_detail'] = (string) ($w['discount_reason'] ?? '');
+                $r['price_cut'] = max(0, (float) $r['discount_amount']);
+                $k = $r['reason'];
+                $byReason[$k] = [($byReason[$k][0] ?? 0) + 1, ($byReason[$k][1] ?? 0) + $r['price_cut']];
+            }
+            unset($r);
+            uasort($byReason, function ($a, $b) { return $b[1] <=> $a[1]; });
+            $report['summary'] = [['Sales with a discount', number_format(count($rows))], ['Total discounts', report_money(sales_report_sum($rows, 'discount_amount'))]];
+            foreach ($byReason as $k => [$n, $amt]) { $report['summary'][] = [$k, report_money($amt) . ' (' . $n . ')']; }
+            $report['columns'] = [
+                ['key' => 'sale_id', 'label' => 'Sale #', 'w' => 6, 'type' => 'int'],
+                ['key' => 'sale_date', 'label' => 'Date', 'w' => 10, 'type' => 'date'],
+                ['key' => 'customer', 'label' => 'Customer', 'w' => 14],
+                ['key' => 'subtotal', 'label' => 'Gross (RWF)', 'w' => 11, 'align' => 'R', 'type' => 'money'],
+                ['key' => 'discount_amount', 'label' => 'Discount (RWF)', 'w' => 11, 'align' => 'R', 'type' => 'money'],
+                ['key' => 'total_amount', 'label' => 'Net (RWF)', 'w' => 11, 'align' => 'R', 'type' => 'money'],
+                ['key' => 'reason', 'label' => 'Reason', 'w' => 15],
+                ['key' => 'reason_detail', 'label' => 'Recorded reason', 'w' => 18],
+                ['key' => 'employee', 'label' => 'Recorded By', 'w' => 12],
+            ];
+            $report['rows'] = $rows;
+            $report['totals'] = ['subtotal' => sales_report_sum($rows, 'subtotal'), 'discount_amount' => sales_report_sum($rows, 'discount_amount'), 'total_amount' => sales_report_sum($rows, 'total_amount')];
+            $report['notes'] = ['Reasons are chosen from a standard list since the discount reason dropdown was introduced; earlier discounts show "Not classified". A price typed below the set price is listed with its reason even without a discount amount.'];
+            break;
+
+        // ------------------------------------------------------------------
         case 'summary':
             $rows = sales_report_sale_rows($conn, "s.status IN $valid AND s.sale_date BETWEEN ? AND ?", 'ss', [$start, $end]);
             $report['columns'] = [

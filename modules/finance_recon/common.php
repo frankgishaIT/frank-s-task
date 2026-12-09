@@ -30,7 +30,7 @@ function fr_pill(string $s): string
 
 function fr_tabs(mysqli $conn, string $active, string $title, string $right = ''): void
 {
-    $tabs = [['index.php', 'Overview'], ['records.php', 'Records behind the difference'], ['legacy.php', 'Legacy & test review'], ['corrections.php', 'Corrections log']];
+    $tabs = [['index.php', 'Overview'], ['records.php', 'Records behind the difference'], ['legacy.php', 'Legacy & test review'], ['cleanup.php', 'Test data cleanup'], ['corrections.php', 'Corrections log']]; // NEW (Task 5, spec 19): Test data cleanup
     echo '<style>.fr-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.fr-tabs::-webkit-scrollbar{display:none}
         .fr-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}.fr-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}
         .fr-k{background:#fff;border:1px solid #E4E7EF;border-radius:10px;padding:10px 12px;height:100%}.fr-k .l{font-size:12px;color:#6B7280}.fr-k .v{font-weight:700;font-size:1.1rem;color:#0B1A8C}.fr-k .s{font-size:11.5px;color:#8A90A2}

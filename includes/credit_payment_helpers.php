@@ -27,6 +27,7 @@ require_once __DIR__ . '/sms_messages.php';
  */
 function credit_record_payment(mysqli $conn, int $saleId, float $payAmount, ?int $recordedBy, ?array $digital = null, bool $ownTransaction = true): array
 {
+    try { require_once __DIR__ . '/ref_gen.php'; ref_ensure($conn); } catch (Throwable $e) { } // NEW (Task 8): before the transaction starts
     if ($ownTransaction) {
         mysqli_begin_transaction($conn);
     }
@@ -71,6 +72,7 @@ function credit_record_payment(mysqli $conn, int $saleId, float $payAmount, ?int
         }
         mysqli_stmt_execute($insert);
         $paymentId = (int) mysqli_insert_id($conn);
+        try { require_once __DIR__ . '/ref_gen.php'; ref_assign($conn, 'sale_payments', $paymentId); } catch (Throwable $e) { error_log('ref sale payment: ' . $e->getMessage()); } // NEW (Task 8)
 
         // The payment pays the charges first, then the invoice amount, each with its own ledger entry.
         // The status is Paid only when both are cleared.

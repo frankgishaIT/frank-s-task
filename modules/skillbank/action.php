@@ -174,8 +174,10 @@ try {
         $now = date('Y-m-d H:i:s');
         $s = mysqli_prepare($conn, "UPDATE sb_requests SET status = ?, response = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'Open'");
         mysqli_stmt_bind_param($s, 'ssisi', $st, $resp, $me, $now, $id); mysqli_stmt_execute($s);
-        sb_log($conn, $me, 'employee', (int) $r['user_id'], null, 'Request ' . strtolower($st), $resp);
-        @notifyUser($conn, (int) $r['user_id'], 'SkillBank request ' . strtolower($st), $resp);
+        $tkPs = (int) $r['user_id'] === 0 && $r['person_skill_id'] ? sb_person_skill($conn, (int) $r['person_skill_id']) : null; // NEW: a request from an RM Tasker (portal)
+        if ($tkPs && $tkPs['person_type'] === 'tasker') { sb_log($conn, $me, 'tasker', (int) $tkPs['person_id'], (int) $tkPs['skill_id'], 'Request ' . strtolower($st), $resp); }
+        else { sb_log($conn, $me, 'employee', (int) $r['user_id'], null, 'Request ' . strtolower($st), $resp);
+        @notifyUser($conn, (int) $r['user_id'], 'SkillBank request ' . strtolower($st), $resp); }
         sb_go('verify.php', 'success', 'Answer sent.');
     }
     case 'open': {
@@ -400,6 +402,7 @@ try {
             sb_setting_set($conn, 'cert_competency_auto', !empty($_POST['competency_auto']) ? '1' : '0');
             sb_setting_set($conn, 'cert_competency_approval', !empty($_POST['competency_approval']) ? '1' : '0');
             if ($txt('signatory', 120) !== '') { sb_setting_set($conn, 'cert_signatory', $txt('signatory', 120)); }
+            foreach (['competency', 'recommendation', 'skill_verification', 'assessment_form'] as $tt) { if (isset($_POST['tpl_' . $tt])) { $tv = (int) $_POST['tpl_' . $tt]; if ($tv === 0 || array_key_exists($tv, sbc_templates($conn, $tt))) { sb_setting_set($conn, 'tpl_' . $tt, (string) $tv); } } } // NEW (Task 9): default template per purpose
             sb_log($conn, $me, null, null, null, 'Certificate settings changed', '');
             sb_go('cert_categories.php', 'success', 'Saved.');
         }
@@ -435,11 +438,11 @@ try {
             }
             if ($do === 'cert_competency') {
                 $m = preg_match('/^\d{4}-\d{2}$/', (string) ($_POST['month'] ?? '')) ? $_POST['month'] . '-01' : date('Y-m-01', strtotime('first day of last month'));
-                $id = sbc_competency($conn, $uid, $m, $me, 'manual');
+                $id = sbc_competency($conn, $uid, $m, $me, 'manual', (int) ($_POST['tpl_competency'] ?? 0) ?: null); // CHANGED (Task 9): template chosen
                 if (!$id) { sb_go('certificates.php', 'error', 'Not prepared: the employee has no verified skill (as the template selects them), or this month\'s certificate already exists.'); }
                 sb_go('certificate.php?id=' . $id, 'success', 'Competency certificate prepared.');
             }
-            $id = sbc_recommendation($conn, $uid, $txt('statement', 1500), (string) ($_POST['end'] ?? '') ?: null, $me);
+            $id = sbc_recommendation($conn, $uid, $txt('statement', 1500), (string) ($_POST['end'] ?? '') ?: null, $me, '', (int) ($_POST['tpl_recommendation'] ?? 0) ?: null); // CHANGED (Task 9)
             sb_go('certificate.php?id=' . $id, 'success', 'Recommendation prepared; complete the statement if needed, then it is approved.');
         }
         $d = de_get($conn, (int) ($_POST['id'] ?? 0));

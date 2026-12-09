@@ -58,3 +58,38 @@ function pa_status(array $sale): array
     if ($sale['status'] === 'Pending Discount Approval') { return ['Waiting for approval', 'warning']; }
     return ['', ''];
 }
+/* ------------------------------------------------------------------ NEW (Task 12): discount reasons */
+const PA_DISCOUNT_REASONS = ['promotional' => 'Promotional Discount', 'loyalty' => 'Loyalty Reward', 'special' => 'Special Customer Offer',
+    'management' => 'Management Approval', 'bulk' => 'Bulk Purchase Discount', 'complaint' => 'Customer Complaint',
+    'partnership' => 'Partnership Discount', 'other' => 'Other'];
+
+/** sales.discount_reason_code (the chosen reason, for reports); the readable text stays in sales.discount_reason. */
+function pa_reason_ensure(mysqli $conn): void
+{
+    static $done = false;
+    if ($done) { return; }
+    $done = true;
+    try { $has = (bool) @mysqli_query($conn, 'SELECT discount_reason_code FROM sales LIMIT 0'); } catch (Throwable $e) { $has = false; }
+    if (!$has) { try { mysqli_query($conn, 'ALTER TABLE sales ADD COLUMN discount_reason_code VARCHAR(20) NULL'); } catch (Throwable $e) { error_log('pa_reason_ensure: ' . $e->getMessage()); } }
+}
+
+/** The reason chosen on the sale form: [code, text to record, error]. "Other" needs a written explanation. */
+function pa_reason_from_post(array $post): array
+{
+    $code = (string) ($post['discount_reason_code'] ?? '');
+    if (!isset(PA_DISCOUNT_REASONS[$code])) { return [null, '', 'Choose the reason for the discount.']; }
+    $other = mb_substr(trim((string) ($post['discount_reason_other'] ?? '')), 0, 200);
+    if ($code === 'other' && mb_strlen($other) < 5) { return [null, '', 'You chose "Other": explain the reason for the discount.']; }
+    return [$code, $code === 'other' ? 'Other: ' . $other : PA_DISCOUNT_REASONS[$code], ''];
+}
+
+/** The reason picker (shown under the discount when a sale is below the set price or has a discount). */
+function pa_reason_field(array $post): string
+{
+    $sel = (string) ($post['discount_reason_code'] ?? '');
+    $o = '<option value="">Choose the reason…</option>';
+    foreach (PA_DISCOUNT_REASONS as $k => $l) { $o .= '<option value="' . $k . '"' . ($sel === $k ? ' selected' : '') . '>' . $l . '</option>'; }
+    return '<div id="discReasonBox" class="mb-3" style="display:none;max-width:520px"><label class="form-label small fw-semibold text-muted mb-1">Discount reason <span class="text-danger">*</span></label>'
+        . '<select name="discount_reason_code" id="discReason" class="form-select form-select-sm">' . $o . '</select>'
+        . '<input name="discount_reason_other" id="discReasonOther" maxlength="200" class="form-control form-control-sm mt-1" style="display:' . ($sel === 'other' ? 'block' : 'none') . '" placeholder="Explain the reason" value="' . htmlspecialchars((string) ($post['discount_reason_other'] ?? ''), ENT_QUOTES, 'UTF-8') . '"></div>';
+}

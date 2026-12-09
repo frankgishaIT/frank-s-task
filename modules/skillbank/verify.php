@@ -14,7 +14,7 @@ $pend = mysqli_fetch_all(mysqli_query($conn, "SELECT a.*, ps.person_type, ps.per
     WHERE a.verification = 'Pending' ORDER BY a.id"), MYSQLI_ASSOC);
 $mine = mysqli_fetch_all(mysqli_query($conn, "SELECT ps.*, s.name skill FROM sb_person_skills ps JOIN sb_skills s ON s.id = ps.skill_id
     WHERE ps.status = 'Under Assessment' AND ps.assessor_id = $me AND NOT EXISTS (SELECT 1 FROM sb_assessments a WHERE a.person_skill_id = ps.id AND a.verification = 'Pending') ORDER BY ps.updated_at"), MYSQLI_ASSOC);
-$reqs = mysqli_fetch_all(mysqli_query($conn, "SELECT r.*, s.name skill, ps.status ps_status FROM sb_requests r LEFT JOIN sb_person_skills ps ON ps.id = r.person_skill_id LEFT JOIN sb_skills s ON s.id = ps.skill_id
+$reqs = mysqli_fetch_all(mysqli_query($conn, "SELECT r.*, s.name skill, ps.status ps_status, ps.person_type, ps.person_id FROM sb_requests r LEFT JOIN sb_person_skills ps ON ps.id = r.person_skill_id LEFT JOIN sb_skills s ON s.id = ps.skill_id
     WHERE r.status = 'Open' ORDER BY r.id"), MYSQLI_ASSOC);
 
 // Queue of skills to assess (filterable, paginated)
@@ -78,13 +78,14 @@ sb_tabs($conn, 'verify.php', 'Verification Centre', 'Assess declared skills and 
 </div>
 
 <div class="col-xl-5">
-<div class="sb-card"><h6>Employees' requests <span class="sb-muted">(<?= count($reqs); ?>)</span></h6>
+<div class="sb-card"><h6>Requests (employees and RM Taskers) <span class="sb-muted">(<?= count($reqs); ?>)</span></h6>
 <?php if (!$reqs) { ?><div class="sb-muted">No open requests.</div><?php } ?>
 <?php foreach ($reqs as $r) { $self = (int) $r['user_id'] === $me; ?><div class="border-bottom py-2 small">
-    <div><b><?= sb_e($names[(int) $r['user_id']] ?? ''); ?></b> · <?= $r['kind'] === 'assessment' ? 'asks for an assessment' : 'asks for a correction'; ?><?= $r['skill'] ? ' · ' . sb_e($r['skill']) : ''; ?>
+    <?php $isTk = ($r['person_type'] ?? '') === 'tasker'; // NEW: requests from RM Taskers (portal) ?>
+    <div><b><?= sb_e($isTk ? sb_person_name($conn, 'tasker', (int) $r['person_id']) : ($names[(int) $r['user_id']] ?? '')); ?></b> · <?= $r['kind'] === 'assessment' ? 'asks for an assessment' : 'asks for a correction'; ?><?= $r['skill'] ? ' · ' . sb_e($r['skill']) : ''; ?>
         <span class="sb-muted">· <?= date('d M Y', strtotime($r['created_at'])); ?></span></div>
     <div><?= sb_e($r['body']); ?></div>
-    <div class="mt-1"><?php if ($r['person_skill_id']) { ?><a href="ps.php?id=<?= (int) $r['person_skill_id']; ?>" class="me-2">open the skill</a><?php } ?><a href="profile.php?user=<?= (int) $r['user_id']; ?>">profile</a></div>
+    <div class="mt-1"><?php if ($r['person_skill_id']) { ?><a href="ps.php?id=<?= (int) $r['person_skill_id']; ?>" class="me-2">open the skill</a><?php } ?><a href="<?= $isTk ? 'taskers.php?party=' . (int) $r['person_id'] : 'profile.php?user=' . (int) $r['user_id']; ?>">profile</a></div>
     <?php if (!$self) { ?>
     <form method="post" action="action.php" class="sb-form d-flex gap-1 mt-1"><?= sb_csrf_field(); ?><input type="hidden" name="do" value="request_answer"><input type="hidden" name="id" value="<?= (int) $r['id']; ?>">
         <input name="response" class="form-control" placeholder="Answer to the employee" required maxlength="1500">

@@ -32,6 +32,10 @@ $row = function (array $c, array $tpls) {
     <label class="small"><input type="checkbox" name="competency_auto" value="1"<?= sb_setting($conn, 'cert_competency_auto') === '1' ? ' checked' : ''; ?>> prepare automatically each month for every employee with verified skills</label>
     <label class="small"><input type="checkbox" name="competency_approval" value="1"<?= sb_setting($conn, 'cert_competency_approval') === '1' ? ' checked' : ''; ?>> require management approval</label>
     <label class="small">Signatory name ({signatory}) <input name="signatory" class="form-control form-control-sm d-inline-block" style="width:220px" value="<?= sb_e(sb_setting($conn, 'cert_signatory')); ?>"></label>
+    <?php // NEW (Task 9): which existing template each SkillBank document uses by default (any active template; nothing is replaced)
+    foreach (['competency' => 'Competency certificate', 'recommendation' => 'Employment recommendation', 'skill_verification' => 'Skill verification statement', 'assessment_form' => 'Skill assessment record'] as $tt => $tl) { $opts = sbc_templates($conn, $tt); $cur = (int) (sb_setting($conn, 'tpl_' . $tt) ?? 0); ?>
+    <label class="small"><?= sb_e($tl); ?> template <select name="tpl_<?= $tt; ?>" class="form-select form-select-sm d-inline-block" style="width:230px"><option value="0">Usual active template</option><?php foreach ($opts as $k => $n) { ?><option value="<?= $k; ?>" <?= $k === $cur ? 'selected' : ''; ?>><?= sb_e($n); ?></option><?php } ?></select></label>
+    <?php } ?>
     <button class="btn btn-primary btn-sm">Save</button></form></div>
 <div class="sb-card sb-legend">Rules are transparent: "Best Employee ranking" is the KPI ranking shown on the Dashboard (approved KPI results; ties share the award);
     "Highest monthly performance score" and "Highest yearly average" use the employees' monthly performance reports. The minimum score must be reached, otherwise nobody is awarded that period.

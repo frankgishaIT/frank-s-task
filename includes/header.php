@@ -112,7 +112,10 @@
             outline:none;
             font-size:13px;
             width:100%;
+            min-width:0;
             color:var(--ink);
+            -webkit-appearance:none;
+            appearance:none;
         }
 
         .topbar-icons{
@@ -277,6 +280,16 @@
             cursor:pointer;
         }
 
+        /* NEW (Task 1): small laptops (992-1199px, side menu open): the clock shows the time only and a long branch name is
+           shortened, so the top bar fits on one line and the search box keeps a usable width. */
+        @media (min-width: 992px) and (max-width: 1199.98px){
+            .topbar{ gap:12px; margin:0 -18px 24px; padding:0 18px; } /* FIX: matches the 18px page padding used at this size (it stuck out 12px) */
+            .topbar-search{ min-width:200px; }
+            .topbar-icons{ gap:12px; min-width:0; }
+            .rm-official-clock-date{ display:none; }
+            .rm-branch-btn .rm-branch-name{ max-width:150px; }
+        }
+
         @media (max-width: 991px){
             .sidebar{
                 transform:translateX(-100%);
@@ -298,10 +311,35 @@
             .menu-toggle-btn{
                 display:flex;
             }
+            /* CHANGED (Task 1): on tablets and phones the top bar has two rows: menu, branch, clock, bell and account on the
+               first; the search box on its own full-width row below, so it is always visible and wide enough to type in.
+               (Before, it shrank to about 60px on tablets and was hidden on phones.) */
+            .topbar{
+                flex-wrap:wrap;
+                height:auto;
+                min-height:56px;
+                padding-top:8px;
+                padding-bottom:8px;
+                column-gap:10px;
+                row-gap:8px;
+            }
+            .topbar-icons{
+                margin-left:auto;
+                gap:12px;
+                min-width:0;
+            }
             .topbar-search{
-                width:auto;
+                order:5;
+                flex:1 1 100%;
+                width:100%;
                 max-width:none;
-                flex:1;
+                padding:8px 12px;
+            }
+            .topbar-search input{
+                font-size:16px; /* 16px stops phones zooming the page in when the box is tapped */
+            }
+            .topbar-org{
+                padding-left:10px;
             }
             .topbar-org span{
                 display:none;
@@ -309,20 +347,43 @@
         }
 
         @media (max-width: 575px){
-            .topbar-search{
+            /* CHANGED (Task 1): the search box stays visible on phones (it used to be hidden here); the first row is
+               tightened so it fits a 360px screen. */
+            .topbar-icons{
+                gap:9px;
+            }
+            .rm-branch-btn{
+                padding:5px 8px;
+                gap:4px;
+            }
+            .rm-branch-btn .rm-branch-name{
+                max-width:78px;
+            }
+            .rm-official-clock{
+                gap:4px;
+            }
+            .rm-official-clock i{
                 display:none;
+            }
+            .rm-official-clock-time{
+                font-size:14px;
             }
         }
 
     </style>
     <link rel="stylesheet"
 href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/rm-responsive.css?v=5"><!-- NEW: layout safety net for mobile, tablet and desktop -->
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 </head>
 
 <body>
+<?php // NEW: festive season look (lights, snow, greeting on the Dashboard) between the dates set in Tools > Festive season
+require_once __DIR__ . '/festive.php';
+echo fs_render(($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null, 'staff', (string) ($_SESSION['user_name'] ?? ''),
+    (bool) preg_match('~/modules/dashboard/(index\.php)?$~', (string) ($_SERVER['SCRIPT_NAME'] ?? ''))); ?>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script>
     function toggleSidebar() {

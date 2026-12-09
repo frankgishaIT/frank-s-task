@@ -28,6 +28,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['export'] ?? '') !== 'pdf') 
             if ($back) { header('Location: ' . $back . '&success=' . urlencode('Original registration branch saved.')); exit; }
             $go('tab=review', 'success', 'Saved.');
         }
+        if (($_POST['do'] ?? '') === 'set_staff') { // NEW (Task 2): who registered the customer
+            cr_set_staff($conn, (int) $_POST['customer_id'], (int) ($_POST['staff_id'] ?? 0), (string) ($_POST['reason'] ?? ''));
+            if ($back) { header('Location: ' . $back . '&success=' . urlencode('Registered by saved.')); exit; }
+            $go('tab=review', 'success', 'Saved.');
+        }
         if (($_POST['do'] ?? '') === 'confirm_many') {
             $ids = array_map('intval', (array) ($_POST['ids'] ?? [])); $why = (string) ($_POST['reason'] ?? ''); $n = 0;
             foreach ($ids as $cid) { $r = cr_get($conn, $cid); if ($r && $r['status'] === 'review' && $r['suggested_branch_id']) { cr_set($conn, $cid, (int) $r['suggested_branch_id'], null, $why, 'confirm'); $n++; } }
@@ -71,7 +76,7 @@ include '../../includes/sidebar.php';
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div><h3 class="mb-0">Customers by registration branch</h3><div class="small text-muted">Where each customer first registered. Every branch can still serve every customer.</div></div>
-    <div class="d-flex flex-wrap gap-2"><a href="index.php" class="btn btn-sm btn-outline-secondary">Customers</a><a href="analytics.php" class="btn btn-sm btn-outline-secondary">Analytics</a><?php if ($tab === 'report') { an_pdf_buttons(); } ?></div>
+    <div class="d-flex flex-wrap gap-2"><a href="index.php" class="btn btn-sm btn-outline-secondary">Customers</a><a href="staff_registrations.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-person-badge"></i> By staff</a><a href="analytics.php" class="btn btn-sm btn-outline-secondary">Analytics</a><?php if ($tab === 'report') { an_pdf_buttons(); } ?></div>
 </div>
 <?php foreach (['success' => 'success', 'error' => 'danger'] as $k => $c) { if (!empty($_GET[$k])) { echo '<div class="alert alert-' . $c . ' py-2">' . $e($_GET[$k]) . '</div>'; } } ?>
 <ul class="nav nav-pills small mb-3"><li class="nav-item"><a class="nav-link py-1 <?= $tab === 'report' ? 'active' : ''; ?>" href="?tab=report">Report</a></li>

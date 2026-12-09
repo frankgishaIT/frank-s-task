@@ -22,7 +22,8 @@ portal_header($d['title'], $me);
 </div>
 <?php if ($view) { ?>
 <div class="card"><div class="card-body p-1"><?php if ($isImg) { ?><img src="library_file.php?id=<?= (int) $d['id']; ?>" alt="" style="max-width:100%;height:auto;display:block;margin:auto;"><?php } else { ?>
-    <iframe src="library_file.php?id=<?= (int) $d['id']; ?>" title="<?= portal_e($d['title']); ?>" style="width:100%;height:75vh;border:0;border-radius:10px;"></iframe><?php } ?></div></div>
+    <?php if ($ext === 'pdf') { require_once __DIR__ . '/../includes/portal_pdf_viewer.php'; echo portal_pdf_viewer('library_file.php?id=' . (int) $d['id'], (string) $d['title']); // CHANGED (Task 6): readable on phones too
+    } else { ?><iframe src="library_file.php?id=<?= (int) $d['id']; ?>" title="<?= portal_e($d['title']); ?>" style="width:100%;height:75vh;border:0;border-radius:10px;"></iframe><?php } } ?></div></div>
 <?php } elseif (!$d['allow_download']) { ?><div class="alert alert-light border">This type of file cannot be shown in the browser. Please contact RISE MOTIVE if you need it.</div>
 <?php } else { ?><div class="alert alert-light border">This type of file (<?= strtoupper(portal_e($ext)); ?>) opens after downloading it.</div><?php } ?>
 <?php portal_footer();

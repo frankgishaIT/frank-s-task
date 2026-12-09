@@ -60,12 +60,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'complete':
             if (!in_array($d['status'], ['Accepted', 'In Progress'], true)) { $go('error', 'Not possible now.'); }
             if ($msg === '') { $go('error', 'Describe what you delivered and how (files below, e-mail, hand delivery…).'); }
+            // NEW (Task 3): the Task Completion Declaration is confirmed with the delivery
+            require_once __DIR__ . '/../includes/dl_agreements.php';
+            foreach (array_keys(DLA_DECL_CONFIRMS) as $ck) { if (empty($_POST['decl_' . $ck])) { $go('error', 'Tick the three declarations before submitting the work.'); } }
+            $declName = mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($_POST['decl_name'] ?? ''))), 0, 150);
+            if (mb_strlen($declName) < 4 || strpos($declName, ' ') === false) { $go('error', 'Type your full name (first and last name) to confirm the declaration.'); }
             [$nf, $ferr] = dl_save_files($conn, $id, 'evidence', 'evidence', $pid);
             if ($ferr && !$nf) { $go('error', $ferr); }
             dl_set_status($conn, $id, 'Completed – Awaiting Verification', ['completed_at' => $now, 'completion_note' => $msg, 'started_at' => $d['started_at'] ?: $now]);
             dl_event($conn, $id, 'completed', 'Delivered by the RM Tasker' . ($nf ? ' with ' . $nf . ' file(s)' : '') . ': ' . $msg, 'tasker', 0, null, 1, $pid);
+            try { dla_declare($conn, $id, $declName, null); } catch (Throwable $e) { error_log('dla_declare: ' . $e->getMessage()); } // NEW (Task 3)
             dl_notify_staff($conn, $staff, $d['ref'] . ' delivered by ' . $who, 'Check the work and verify it (or return it for correction).');
             $go('success', 'Thank you. RISE MOTIVE will check the work' . (strtotime($now) <= strtotime($d['deadline']) ? ' (delivered on time).' : '.'));
+        case 'confirm_decl': // NEW (Task 3): confirm a declaration generated when RISE MOTIVE recorded the completion
+            require_once __DIR__ . '/../includes/dl_agreements.php';
+            foreach (array_keys(DLA_DECL_CONFIRMS) as $ck) { if (empty($_POST['decl_' . $ck])) { $go('error', 'Tick the three declarations.'); } }
+            [$okD, $mD] = dla_confirm($conn, (int) ($_POST['decl'] ?? 0), $t, (string) ($_POST['decl_name'] ?? ''));
+            $go($okD ? 'success' : 'error', $mD);
         case 'issue_reply':
             $iid = (int) ($_POST['issue'] ?? 0);
             $iss = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM dl_issues WHERE id = ' . $iid . ' AND delegation_id = ' . $id . ' AND party_id = ' . $pid));
@@ -84,7 +95,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $go('error', 'Unknown action.');
 }
 
-$files = dl_files($conn, $id);
+$files = array_values(array_filter(dl_files($conn, $id), function ($x) { return $x['kind'] !== 'info'; }));
+// NEW (Task 2): the customer information and documents RISE MOTIVE gave for this task (not after it was reassigned / cancelled)
+require_once __DIR__ . '/../includes/dl_forms.php';
+$dlfShow = !in_array($d['status'], ['Reassigned', 'Cancelled', 'Rejected'], true);
+$dlfAns = $dlfShow ? dlf_answers($conn, $id) : [];
+$dlfFields = $dlfShow ? dlf_fields($conn, (int) $d['product_id'], false) : [];
 $ev = mysqli_fetch_all(mysqli_query($conn, "SELECT created_at, details, reason, actor, on_behalf FROM dl_events WHERE delegation_id = $id AND (visible_to_tasker = 1 OR (actor = 'tasker' AND party_id = $pid)) ORDER BY id DESC"), MYSQLI_ASSOC);
 $o = dl_offering($conn, (int) $d['product_id']);
 $e = 'portal_e';
@@ -111,6 +127,19 @@ portal_alerts();
             <?php if ($files) { ?><div class="col-12"><div class="small text-muted">Files</div><?php foreach ($files as $f) { ?><div><a href="tasker_file.php?ref=<?= $e($d['ref']); ?>&f=<?= (int) $f['id']; ?>" target="_blank"><i class="bi bi-paperclip"></i> <?= $e($f['name']); ?></a> <span class="small text-muted"><?= $f['kind'] === 'evidence' ? '(delivery)' : ''; ?></span></div><?php } ?></div><?php } ?>
         </div>
     </div></div>
+    <?php require_once __DIR__ . '/../includes/dl_agreements.php'; $decls = array_values(array_filter(dla_declarations($conn, $id), function ($x) { return $x['status'] !== 'Superseded'; }));
+    foreach ($decls as $dc) { ?>
+    <div class="card mb-3"><div class="card-body"><h2>Task Completion Declaration</h2>
+        <div class="small"><?= $e($dc['number']); ?> · <?= $dc['status'] === 'Confirmed' ? 'confirmed by ' . $e($dc['confirmed_name']) . ' on ' . $e(date('d M Y H:i', strtotime($dc['confirmed_at']))) : '<b class="text-danger">waiting for your confirmation</b> (RISE MOTIVE recorded the completion for you)'; ?> · <a href="tasker_declaration.php?ref=<?= $e($d['ref']); ?>&id=<?= (int) $dc['id']; ?>" target="_blank">PDF</a></div>
+        <?php if ($dc['status'] === 'Awaiting Tasker Confirmation') { ?><form method="post" class="mt-2"><?= $csrf; ?><input type="hidden" name="ref" value="<?= $e($d['ref']); ?>"><input type="hidden" name="act" value="confirm_decl"><input type="hidden" name="decl" value="<?= (int) $dc['id']; ?>">
+            <?php foreach (DLA_DECL_CONFIRMS as $ck => $cl) { ?><label class="d-block small"><input type="checkbox" name="decl_<?= $ck; ?>" value="1" required> <?= $e($cl); ?></label><?php } ?>
+            <input name="decl_name" class="form-control form-control-sm my-1" placeholder="Your full name" required><button class="btn btn-success btn-sm">Confirm the declaration</button></form><?php } ?>
+    </div></div>
+    <?php } ?>
+    <?php if ($dlfAns) { ?>
+    <div class="card mb-3"><div class="card-body"><h2>Customer information</h2><div class="small text-muted mb-1">Given by RISE MOTIVE for this task. Use it as it is; ask RISE MOTIVE if something is missing.</div>
+        <?= dlf_render_answers($dlfAns, function ($fid) use ($d) { return 'tasker_file.php?ref=' . urlencode($d['ref']) . '&f=' . $fid; }, $dlfFields); ?></div></div>
+    <?php } ?>
     <?php if ($d['verified_at']) { ?>
     <div class="card mb-3"><div class="card-body"><h2>Feedback from RISE MOTIVE</h2>
         <div>Quality <?= $e((float) $d['quality_rating']); ?>/5 · customer satisfaction <?= $e((float) $d['satisfaction_rating']); ?>/5 · instructions <?= $e((float) $d['instructions_rating']); ?>/5 · communication <?= $e((float) $d['communication_rating']); ?>/5 · <?= (int) $d['ontime'] ? 'on time' : 'late'; ?></div>
@@ -140,7 +169,10 @@ portal_alerts();
     <?= $box('start', 'Started the work?', '<p class="small text-muted">Let RISE MOTIVE know you began.</p>', 'I have started'); ?>
 <?php } ?>
 <?php if (in_array($d['status'], ['Accepted', 'In Progress'], true)) { ?>
-    <?= $box('complete', 'Deliver the work', '<textarea name="message" rows="2" class="form-control mb-2" placeholder="What you delivered and how" required></textarea><input type="file" name="evidence[]" multiple class="form-control mb-2"><div class="small text-muted mb-2">Photos, PDF or files of the finished work (up to 10).</div>', 'Submit as completed', 'btn-success', true); ?>
+    <?php require_once __DIR__ . '/../includes/dl_agreements.php'; $declHtml = '<div class="border rounded p-2 mb-2 small" style="background:#F8F9FD"><b>Task Completion Declaration</b> — generated with your delivery and kept with the task:';
+    foreach (DLA_DECL_CONFIRMS as $ck => $cl) { $declHtml .= '<label class="d-block mt-1"><input type="checkbox" name="decl_' . $ck . '" value="1" required> ' . $e($cl) . '</label>'; }
+    $declHtml .= '<input name="decl_name" class="form-control form-control-sm mt-1" placeholder="Your full name (confirms the declaration)" required></div>'; ?>
+    <?= $box('complete', 'Deliver the work', '<textarea name="message" rows="2" class="form-control mb-2" placeholder="What you delivered and how" required></textarea><input type="file" name="evidence[]" multiple class="form-control mb-2"><div class="small text-muted mb-2">Photos, PDF or files of the finished work (up to 10).</div>' . $declHtml, 'Submit as completed', 'btn-success', true); ?>
     <?= $box('delay', 'Report a delay', '<input name="message" class="form-control mb-2" placeholder="What is delaying the work"><label class="small">I can deliver on</label><input type="datetime-local" name="eta" class="form-control mb-2">', 'Report delay', 'btn-outline-warning'); ?>
     <?php if ($d['status'] === 'Accepted') { ?><?= $box('decline', 'Can no longer do it?', '<input name="message" class="form-control mb-2" placeholder="Why">', 'Tell RISE MOTIVE', 'btn-outline-danger'); ?><?php } ?>
 <?php } ?>

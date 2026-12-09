@@ -6,6 +6,7 @@
  */
 require __DIR__ . '/common.php';
 if (!dlc($conn, 'finance') && !dlc($conn, 'approve')) { dl_require($conn, 'finance'); }
+require_once __DIR__ . '/../../includes/ref_gen.php'; ref_ensure($conn); // NEW (Task 8): before any transaction
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 $d = dl_get($conn, $id);
 if (!$d) { dl_go('payments.php', 'error', 'Delegation not found.'); }
@@ -55,11 +56,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $need($amt > 0, 'Give the amount paid.');
             $need($date !== '' && $date <= date('Y-m-d'), 'Give the payment date (not in the future).');
             $need($method !== '', 'Choose how it was paid.');
-            $need($ref !== '', 'Give the unique payment reference (MoMo / bank transaction ID or receipt number).');
+            // CHANGED (Task 8): the MoMo / bank transaction ID is needed for MoMo, bank and cheque payments (it proves the payment);
+            // a cash payment needs none: our automatic reference (DLP-…) identifies it.
+            $need($ref !== '' || $method === 'Cash', 'Give the MoMo / bank transaction ID of this payment (only cash payments need none).');
             $need($fund > 0, 'Choose the fund the payment comes from.');
-            $s = mysqli_prepare($conn, "SELECT p.id, p.delegation_id FROM dl_payments p WHERE p.status <> 'Void' AND LOWER(p.reference) = LOWER(?) LIMIT 1");
-            mysqli_stmt_bind_param($s, 's', $ref); mysqli_stmt_execute($s);
-            $dupRef = mysqli_fetch_assoc(mysqli_stmt_get_result($s));
+            $dupRef = null;
+            if ($ref !== '') {
+                $s = mysqli_prepare($conn, "SELECT p.id, p.delegation_id FROM dl_payments p WHERE p.status <> 'Void' AND LOWER(p.reference) = LOWER(?) LIMIT 1");
+                mysqli_stmt_bind_param($s, 's', $ref); mysqli_stmt_execute($s);
+                $dupRef = mysqli_fetch_assoc(mysqli_stmt_get_result($s));
+            }
             $need(!$dupRef, 'Reference ' . $ref . ' is already used by ' . ($dupRef ? dl_pay_ref((int) $dupRef['id']) . ' (' . dl_ref((int) $dupRef['delegation_id']) . ')' : '') . ': a payment reference can be recorded only once.');
             $flags = [];
             foreach ($pos['pays'] as $p) { if ($p['status'] !== 'Void' && abs((float) $p['amount'] - $amt) < 0.5 && $p['paid_on'] === $date) { $flags[] = 'same amount on the same day as ' . dl_pay_ref((int) $p['id']) . ' (possible duplicate)'; } }
@@ -80,6 +86,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mysqli_stmt_bind_param($s, 'iidssssiissis', $id, $pid, $amt, $date, $method, $ref, $proof, $fund, $acc, $status, $ex, $u, $now);
                 mysqli_stmt_execute($s);
                 $payId = (int) mysqli_insert_id($conn);
+                require_once __DIR__ . '/../../includes/ref_gen.php'; $ourRef = ref_assign($conn, 'dl_payments', $payId); // NEW (Task 8)
+                if ($ref === '' && $ourRef) { $ref = $ourRef; $s2 = mysqli_prepare($conn, 'UPDATE dl_payments SET reference = ? WHERE id = ?'); mysqli_stmt_bind_param($s2, 'si', $ref, $payId); mysqli_stmt_execute($s2); }
                 if ($status === 'Recorded') { dl_post_payment($conn, $d, ['id' => $payId, 'amount' => $amt, 'paid_on' => $date, 'reference' => $ref, 'fund_id' => $fund, 'account_id' => $acc]); }
                 mysqli_commit($conn);
             } catch (Throwable $e) {
@@ -266,7 +274,7 @@ dl_tabs($conn, 'payments.php', 'Tasker payment · ' . $d['ref'], dl_pay_badge($p
     <div class="card mb-3"><div class="card-body py-2"><div class="fw-semibold small mb-1">Record a payment</div>
     <?= $form('record', '<div class="row g-1 mb-1"><div class="col-6"><input name="amount" class="form-control form-control-sm" placeholder="Amount" value="' . ($pos['outstanding'] > 0 ? (int) round($pos['outstanding']) : '') . '"></div><div class="col-6"><input type="date" name="paid_on" class="form-control form-control-sm" value="' . date('Y-m-d') . '" max="' . date('Y-m-d') . '"></div>'
         . '<div class="col-6"><select name="method" class="form-select form-select-sm">' . implode('', array_map(function ($m) use ($t) { return '<option' . (($t['payment_account_type'] ?? '') === 'Phone' && $m === 'Mobile Money' || ($t['payment_account_type'] ?? '') === 'Bank' && $m === 'Bank transfer' ? ' selected' : '') . '>' . $m . '</option>'; }, DL_PAY_METHODS)) . '</select></div>'
-        . '<div class="col-6"><input name="reference" class="form-control form-control-sm" placeholder="Transaction reference"></div>'
+        . '<div class="col-6"><input name="reference" class="form-control form-control-sm" placeholder="MoMo / bank transaction ID (not for cash)" title="Our reference (DLP-…) is created automatically"></div>'
         . '<div class="col-6"><select name="fund_id" class="form-select form-select-sm">' . implode('', array_map(function ($f) { return '<option value="' . (int) $f['id'] . '"' . ($f['code'] === 'OPERATING' ? ' selected' : '') . '>' . dl_e($f['name']) . '</option>'; }, $funds)) . '</select></div>'
         . '<div class="col-6"><select name="account_id" class="form-select form-select-sm"><option value="">Account (optional)</option>' . implode('', array_map(function ($a) { return '<option value="' . (int) $a['id'] . '">' . dl_e($a['name']) . '</option>'; }, $accounts)) . '</select></div>'
         . '<div class="col-12"><label class="small text-muted">Payment proof (PDF / image)</label><input type="file" name="proof" class="form-control form-control-sm"></div>'

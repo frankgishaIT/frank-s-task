@@ -16,6 +16,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}            # NEW: SSH key login (the server no longer accepts the password alone)
           script: |
             cd /var/www/risemotive-legacy
             echo "== deployed commit"; git log --oneline -1
@@ -31,6 +32,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}            # NEW: SSH key login (the server no longer accepts the password alone)
           script: |
             cd /var/www/risemotive-legacy
             echo "== stashes"; git stash list

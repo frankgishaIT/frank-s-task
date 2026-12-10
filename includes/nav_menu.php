@@ -106,6 +106,7 @@ function nm_menu(mysqli $conn, string $path): array
             ['access', 'Roles & Permissions', 'bi-shield-lock-fill', '../access/index.php', $adm, $on('/access/')],
             ['categories', 'Categories', 'bi-tags-fill', '../categories/index.php', $adm, $on('/categories/')],
             ['festive', 'Festive Season', 'bi-snow', '../tools/festive.php', $adm, $on('/tools/festive')], // NEW: Christmas look and greeting
+            ['doc_check', 'Document Check', 'bi-file-earmark-check', '../tools/doc_check.php', $adm, $on('/tools/doc_check')], // NEW (spec 20, Task 2): why a document does not open
             ['audit_trail', 'Audit Trail', 'bi-journal-check', '../audit_trail/index.php', $can('audit_trail.view'), $on('/audit_trail/')],
         ]],
     ];

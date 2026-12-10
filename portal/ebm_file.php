@@ -2,6 +2,8 @@
 // NEW FILE: portal/ebm_file.php — downloads the issued EBM receipt of the customer's OWN request.
 ob_start();
 require __DIR__ . '/portal_start.php';
+require_once __DIR__ . '/../includes/doc_guard.php'; // NEW (spec 20, Task 2): a failure shows a clear message and is recorded for staff
+dg_guard($conn, 'ebm_receipt', (string) ($_GET['id'] ?? ''), isset($cid) ? (int) $cid : null);
 require_once __DIR__ . '/../includes/ebm_helpers.php';
 require_once __DIR__ . '/../includes/evidence_store.php';
 ebm_ensure($conn);

@@ -1,6 +1,8 @@
 <?php
 // NEW FILE: portal/invest_file.php — a photo / document of a PUBLISHED project (or one the customer invested in).
 require __DIR__ . '/invest_start.php';
+require_once __DIR__ . '/../includes/doc_guard.php'; // NEW (spec 20, Task 2): a failure shows a clear message and is recorded for staff
+dg_guard($conn, 'investment_file', (string) ($_GET['id'] ?? ''), isset($cid) ? (int) $cid : null);
 require_once __DIR__ . '/../includes/evidence_store.php';
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 $f = $id ? mysqli_fetch_assoc(mysqli_query($conn, "SELECT f.* FROM inv_project_files f JOIN inv_projects p ON p.id = f.project_id WHERE f.id = $id AND (p.status IN ('Published', 'Paused', 'Funding Closed', 'Active', 'Completed')

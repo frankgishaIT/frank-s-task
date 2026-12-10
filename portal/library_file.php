@@ -5,6 +5,8 @@ ob_start();
  * (checked again here). View (PDF, image, text) or download (only when downloads are allowed). Logged.
  */
 require __DIR__ . '/portal_start.php';
+require_once __DIR__ . '/../includes/doc_guard.php'; // NEW (spec 20, Task 2): a failure shows a clear message and is recorded for staff
+dg_guard($conn, 'library', (string) ($_GET['id'] ?? ''), isset($cid) ? (int) $cid : null);
 require_once __DIR__ . '/../includes/lib_access.php';
 if (empty($GLOBALS['PORTAL_LIBRARY_ON'])) { http_response_code(404); echo 'Not found.'; exit; }
 lib_access_ensure($conn);

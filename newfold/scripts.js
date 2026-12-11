@@ -1,0 +1,1 @@
+console.log("add new digital payment method: Pawapay");

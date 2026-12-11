@@ -19,4 +19,5 @@ jobs:
           script: |
             cd /var/www/risemotive-legacy
             git checkout -- includes/pawapay.php || true
+            git pull origin main
             bash /var/www/risemotive-legacy/deploy.sh

@@ -89,7 +89,7 @@ $logo = is_file(__DIR__ . '/assets/images/logo.png') ? 'assets/images/logo.png' 
             <div class="flex-grow-1">
                 <div class="w-lc-tag">Open to everyone</div>
                 <h2>RM Learning Centre</h2>
-                <p>Practical courses and internships by RISE MOTIVE to build skills for work and business. Browse the courses and apply online.</p>
+                <p>Practical courses and internships by RISE MOTIVE to build skills for work and business.</p>
                 <ul><li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Courses and intakes</li><li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Apply online, no account needed</li><li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Follow your application</li></ul>
             </div>
             <span class="w-go">Explore courses <i class="bi bi-arrow-right" aria-hidden="true"></i></span>

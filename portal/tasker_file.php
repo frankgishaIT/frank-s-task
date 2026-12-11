@@ -4,6 +4,8 @@ require_once __DIR__ . '/../includes/portal_helpers.php';
 $conn = portal_boot();
 require_once __DIR__ . '/../includes/dl_portal.php';
 $t = dlp_require($conn);
+require_once __DIR__ . '/../includes/doc_guard.php'; // NEW (spec 20, Task 2)
+dg_guard($conn, 'tasker_file', (string) ($_GET['f'] ?? ''), null);
 $d = dlp_own($conn, $t, (string) ($_GET['ref'] ?? ''));
 $f = $d ? mysqli_fetch_assoc(mysqli_query($conn, 'SELECT * FROM dl_files WHERE id = ' . (int) ($_GET['f'] ?? 0) . ' AND delegation_id = ' . (int) $d['id'])) : null;
 if (!$f) { http_response_code(404); exit('File not found.'); }

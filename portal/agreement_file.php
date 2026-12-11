@@ -4,6 +4,8 @@
  * ?dl=1 downloads). Drafts and versions never sent are not available. Signed versions include the signature record.
  */
 require __DIR__ . '/portal_start.php';
+require_once __DIR__ . '/../includes/doc_guard.php'; // NEW (spec 20, Task 2): a failure shows a clear message and is recorded for staff
+dg_guard($conn, 'agreement', (string) ($_GET['id'] ?? ''), isset($cid) ? (int) $cid : null);
 require_once __DIR__ . '/../includes/sa_helpers.php';
 sa_ensure($conn);
 $id = (int) ($_GET['id'] ?? 0);

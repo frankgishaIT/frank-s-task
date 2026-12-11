@@ -16,6 +16,10 @@ if ($kind === 'proforma' && preg_match('/^PF-?\d{1,9}$/i', (string) ($_GET['id']
 } elseif ($kind === 'transcript' && ctype_digit((string) ($_GET['enrollment'] ?? ''))) {
     $src = 'learning_doc.php?type=transcript&enrollment=' . (int) $_GET['enrollment'];
     $title = 'Transcript'; $back = ['learning.php?tab=learning', 'My learning'];
+} elseif ($kind === 'admission' && preg_match('/^[A-Za-z0-9-]{3,30}$/', (string) ($_GET['app'] ?? ''))) {
+    // NEW (spec 20, Task 2): the admission letter opens in the viewer, like the other Learning Centre documents
+    $src = 'learning_doc.php?type=admission&app=' . rawurlencode((string) $_GET['app']);
+    $title = 'Admission letter'; $back = ['learning.php', 'My applications'];
 } elseif ($kind === 'certificate' && ctype_digit((string) ($_GET['id'] ?? ''))) {
     $src = 'learning_doc.php?type=certificate&id=' . (int) $_GET['id'];
     $title = 'Certificate'; $back = ['learning.php?tab=learning', 'My learning'];

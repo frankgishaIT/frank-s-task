@@ -7,7 +7,7 @@
  *   Type          CHANGED (Task 2, spec 19): Individual or Corporate. Corporate: Company Name required (it is the name shown
  *                 everywhere), TIN and Company Representative optional. Individuals keep First / Last Name.
  *   Rwanda        CHANGED (Task 2, spec 19): District -> Sector -> Cell -> Village drop-down lists from the official divisions
- *                 (includes/rwanda_locations_full.js), all optional; the Province follows from the District. Every
+ *                 (includes/rwanda_locations_data.php). Spec 20: Province, District, Sector required; Cell, Village optional. Every
  *                 value is checked on the server; a value recorded earlier that is not in the list is kept as it was.
  *                 Phone: a 10-digit mobile number starting with 07 (as before, so SMS keeps working).
  *   Other country State / Region mandatory (suggestions for neighbouring countries, any name accepted), City optional;
@@ -229,7 +229,9 @@ function cp_rw_find(string $v, array $names): ?string
 }
 
 /**
- * NEW (Task 2): checks the Rwanda location of the form (all optional, each level inside the one above).
+ * NEW (Task 2): checks the Rwanda location of the form (each level inside the one above).
+ * CHANGED (spec 20, Task 1): Province, District and Sector are required; Cell and Village optional. The Province always
+ * follows from the District, whatever was posted.
  * A value recorded before (not in the official list) is kept only while it is unchanged. Returns [fields, error].
  */
 function cp_rw_location(array $p, ?array $prev): array
@@ -239,11 +241,9 @@ function cp_rw_location(array $p, ?array $prev): array
     $prev = $prev ?: [];
     $same = function ($k, $val) use ($prev) { return $val !== '' && (string) ($prev[$k] ?? '') === $val; };
     $out = ['province' => '', 'district' => '', 'sector' => '', 'cell' => null, 'village' => null];
-    if ($d === '') {
-        if ($s !== '' || $c !== '' || $v !== '') { return [[], 'Choose the District first.']; }
-        if ($same('province', $t('province'))) { $out['province'] = $t('province'); } // only a Province was recorded before: kept
-        return [$out, null];
-    }
+    // CHANGED (spec 20, Task 1): Province, District and Sector are required; Cell and Village stay optional
+    if ($d === '') { return [[], $t('province') === '' ? 'Choose the Province, the District and the Sector.' : 'Choose the District and the Sector.']; }
+    if ($s === '') { return [[], 'Choose the Sector.']; }
     $tree = cp_rw_tree();
     $D = cp_rw_find($d, array_keys($tree));
     if ($D === null) {
@@ -253,7 +253,6 @@ function cp_rw_location(array $p, ?array $prev): array
         return [['province' => (string) ($prev['province'] ?? ''), 'district' => $d, 'sector' => $s, 'cell' => $c ?: null, 'village' => $v ?: null], null];
     }
     $out['district'] = $D; $out['province'] = (string) $tree[$D]['p'];
-    if ($s === '') { return ($c !== '' || $v !== '') ? [[], 'Choose the Sector before the Cell and the Village.'] : [$out, null]; }
     $S = cp_rw_find($s, array_keys($tree[$D]['s']));
     if ($S === null) {
         if (!($same('sector', $s) && cp_rw_key((string) ($prev['district'] ?? '')) === cp_rw_key($D))) { return [[], 'The Sector "' . $s . '" is not in ' . $D . ' District. Choose it from the list.']; }
@@ -291,7 +290,8 @@ function cp_from_post(array $p, ?array $prev = null): array
     if ($f['passport_number'] !== null && !preg_match('/^[A-Z0-9]{5,20}$/', str_replace(' ', '', $f['passport_number']))) { return [[], 'A passport number has 5 to 20 letters and digits.']; }
     if ($f['passport_number'] !== null) { $f['passport_number'] = str_replace(' ', '', $f['passport_number']); }
     if ($iso === 'RW') {
-        // CHANGED (Task 2): District, Sector, Cell, Village from the official lists, all optional; Province from the District
+        // CHANGED (Task 2): District, Sector, Cell, Village from the official lists; Province from the District
+        // (spec 20, Task 1: Province, District and Sector required)
         [$loc, $locErr] = cp_rw_location($p, $prev);
         if ($locErr) { return [[], $locErr]; }
         $f += $loc + ['region' => null, 'city' => null];
@@ -385,17 +385,21 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
         <div class="form-text" id="cpPhoneHint">10-digit mobile number starting with 07. The customer receives a welcome SMS.</div></div>
 </div>
 <div id="cpRwanda">
-    <label class="form-label small fw-semibold text-muted mb-1">Location in Rwanda <span class="fw-normal">(optional)</span></label>
-    <input type="hidden" name="province" id="cpProvince" value="<?= $v('province'); ?>">
+    <!-- CHANGED (spec 20, Task 1): Province box restored; Province, District and Sector are required, Cell and Village not -->
     <div class="row g-2 mb-2">
-        <div class="col-md-6"><select name="district" id="districtSelect" class="form-select rm-input" aria-label="District"><option value="">District</option></select></div>
-        <div class="col-md-6"><select name="sector" id="sectorSelect" class="form-select rm-input" aria-label="Sector" disabled><option value="">Sector</option></select></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold text-muted mb-1" for="provinceSelect">Province <span class="text-danger">*</span></label>
+            <select name="province" id="provinceSelect" class="form-select rm-input"><option value="">Choose province</option></select></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold text-muted mb-1" for="districtSelect">District <span class="text-danger">*</span></label>
+            <select name="district" id="districtSelect" class="form-select rm-input"><option value="">Choose district</option></select></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold text-muted mb-1" for="sectorSelect">Sector <span class="text-danger">*</span></label>
+            <select name="sector" id="sectorSelect" class="form-select rm-input" disabled><option value="">Choose sector</option></select></div>
     </div>
-    <div class="row g-2 mb-1">
-        <div class="col-md-6"><select name="cell" id="cellSelect" class="form-select rm-input" aria-label="Cell" disabled><option value="">Cell</option></select></div>
-        <div class="col-md-6"><select name="village" id="villageSelect" class="form-select rm-input" aria-label="Village" disabled><option value="">Village</option></select></div>
+    <div class="row g-2 mb-3">
+        <div class="col-md-6"><label class="form-label small fw-semibold text-muted mb-1" for="cellSelect">Cell</label>
+            <select name="cell" id="cellSelect" class="form-select rm-input" disabled><option value="">Choose cell</option></select></div>
+        <div class="col-md-6"><label class="form-label small fw-semibold text-muted mb-1" for="villageSelect">Village</label>
+            <select name="village" id="villageSelect" class="form-select rm-input" disabled><option value="">Choose village</option></select></div>
     </div>
-    <div class="form-text mb-3" id="cpProvinceText"></div>
 </div>
 <div id="cpAbroad" style="display:none">
     <div class="row g-2 mb-3">
@@ -423,7 +427,7 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
 (function () {
   var REG = <?= json_encode(CP_REGIONS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
   var LEN = <?= json_encode(array_map(function ($r) { return [$r[2], $r[3]]; }, CP_COUNTRIES), JSON_HEX_TAG); ?>;
-  var sel = { d: <?= json_encode((string) ($c['district'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, s: <?= json_encode((string) ($c['sector'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>,
+  var sel = { p: <?= json_encode((string) ($c['province'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, d: <?= json_encode((string) ($c['district'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, s: <?= json_encode((string) ($c['sector'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>,
               c: <?= json_encode((string) ($c['cell'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, v: <?= json_encode((string) ($c['village'] ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?> };
   var c = document.getElementById('cpCountry'), dial = document.getElementById('cpDial'), other = document.getElementById('cpOtherCode'), ph = document.getElementById('cpPhone'), hint = document.getElementById('cpPhoneHint');
   var rw = document.getElementById('cpRwanda'), ab = document.getElementById('cpAbroad'), reg = document.getElementById('cpRegion'), regList = document.getElementById('cpRegions');
@@ -434,12 +438,17 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
     var why = typeof RW_LOC_PROBLEM === 'undefined' ? 'The list of districts did not load. Refresh the page; if it stays empty, tell the administrator.'
       : RW_LOC_PROBLEM === 'missing' ? 'The list of districts is missing on the server (includes/rwanda_locations_data.php). Tell the administrator.'
       : 'The list of districts on the server could not be read (includes/rwanda_locations_data.php). Tell the administrator.';
-    var w = document.createElement('div'); w.className = 'small text-danger mt-1'; w.textContent = why; document.getElementById('districtSelect').parentNode.parentNode.appendChild(w);
+    var w = document.createElement('div'); w.className = 'small text-danger mt-1'; w.textContent = why; document.getElementById('districtSelect').closest('.row').appendChild(w);
   }
   var D = document.getElementById('districtSelect'), S = document.getElementById('sectorSelect'), C = document.getElementById('cellSelect'), V = document.getElementById('villageSelect');
-  var P = document.getElementById('cpProvince'), PT = document.getElementById('cpProvinceText');
+  var P = document.getElementById('provinceSelect');
   var PN = { Kigali: 'City of Kigali', East: 'Eastern Province', North: 'Northern Province', South: 'Southern Province', West: 'Western Province' };
+  var PORDER = ['Kigali', 'East', 'North', 'South', 'West'];
   function key(x) { var k = String(x || '').toLowerCase().replace(/[^a-z]/g, ''); return k === 'ririma' ? 'rilima' : k; }
+  // a Province recorded in full or in another form ("Eastern Province", "Kigali City", "Iburasirazuba") is matched to its code
+  function provKey(x) { var k = key(x); if (!k) { return ''; } if (k.indexOf('kigali') === 0 || k.indexOf('umujyi') === 0) { return 'Kigali'; }
+    if (k.indexOf('east') === 0 || k === 'iburasirazuba') { return 'East'; } if (k.indexOf('north') === 0 || k === 'amajyaruguru') { return 'North'; }
+    if (k.indexOf('south') === 0 || k === 'amajyepfo') { return 'South'; } if (k.indexOf('west') === 0 || k === 'iburengerazuba') { return 'West'; } return null; }
   function match(v, list) { var k = key(v); for (var i = 0; i < list.length; i++) { if (key(list[i]) === k) { return list[i]; } } return null; }
   function opt(s, v, t) { var o = document.createElement('option'); o.value = v; o.textContent = t || v; s.appendChild(o); return o; }
   // fills a list; a value recorded earlier that is not in the official list is kept (marked "as recorded")
@@ -449,25 +458,43 @@ function cp_form(mysqli $conn, array $c, bool $canIdentity = true): string
     if (want && !m) { opt(s, want, want + ' (as recorded)'); m = want; }
     s.value = m || ''; s.disabled = !list.length && !m;
   }
+  // Province: the five official provinces; choosing a District fills it in by itself
   (function () {
-    D.innerHTML = ''; opt(D, '', 'District'); var groups = {}, want = sel.d ? match(sel.d, Object.keys(T)) : null;
-    Object.keys(T).forEach(function (d) { var p = T[d].p; if (!groups[p]) { groups[p] = document.createElement('optgroup'); groups[p].label = PN[p] || p; } var o = document.createElement('option'); o.value = d; o.textContent = d; groups[p].appendChild(o); });
-    ['Kigali', 'East', 'North', 'South', 'West'].forEach(function (p) { if (groups[p]) { D.appendChild(groups[p]); } });
-    if (sel.d && !want) { opt(D, sel.d, sel.d + ' (as recorded)'); want = sel.d; }
-    D.value = want || '';
+    P.innerHTML = ''; opt(P, '', 'Choose province'); PORDER.forEach(function (p) { opt(P, p, PN[p]); });
+    var d0 = sel.d ? match(sel.d, Object.keys(T)) : null, pk = d0 ? T[d0].p : provKey(sel.p);
+    if (pk) { P.value = pk; } else if (sel.p) { opt(P, sel.p, sel.p + ' (as recorded)'); P.value = sel.p; }
   })();
-  function sectors() { var t = T[D.value]; fill(S, t ? Object.keys(t.s) : [], sel.s, 'Sector'); }
-  function cells() { var t = T[D.value], x = t && t.s[S.value]; fill(C, x ? Object.keys(x) : [], sel.c, 'Cell'); }
-  function villages() { var t = T[D.value], x = t && t.s[S.value], y = x && x[C.value]; fill(V, y || [], sel.v, 'Village'); }
-  function province(changed) { var t = T[D.value]; if (t) { P.value = t.p; } else if (changed && !D.value) { P.value = ''; } PT.textContent = t ? 'Province: ' + (PN[t.p] || t.p) : ''; }
-  sectors(); cells(); villages(); province();
-  D.addEventListener('change', function () { sel.s = sel.c = sel.v = ''; sectors(); cells(); villages(); province(true); });
+  // District: those of the chosen Province (all of them, grouped by Province, while none is chosen)
+  function districts() {
+    var all = Object.keys(T), want = sel.d ? match(sel.d, all) : null, one = !!PN[P.value];
+    D.innerHTML = ''; opt(D, '', 'Choose district');
+    PORDER.forEach(function (p) {
+      if (one && P.value !== p) { return; }
+      var ds = all.filter(function (d) { return T[d].p === p; }); if (!ds.length) { return; }
+      var host = D; if (!one) { host = document.createElement('optgroup'); host.label = PN[p]; D.appendChild(host); }
+      ds.forEach(function (d) { var o = document.createElement('option'); o.value = d; o.textContent = d; host.appendChild(o); });
+    });
+    if (want && one && T[want].p !== P.value) { want = null; }
+    if (sel.d && !match(sel.d, all)) { opt(D, sel.d, sel.d + ' (as recorded)'); want = sel.d; }
+    D.value = want || '';
+  }
+  districts();
+  function sectors() { var t = T[D.value]; fill(S, t ? Object.keys(t.s) : [], sel.s, 'Choose sector'); }
+  function cells() { var t = T[D.value], x = t && t.s[S.value]; fill(C, x ? Object.keys(x) : [], sel.c, 'Choose cell'); }
+  function villages() { var t = T[D.value], x = t && t.s[S.value], y = x && x[C.value]; fill(V, y || [], sel.v, 'Choose village'); }
+  sectors(); cells(); villages();
+  P.addEventListener('change', function () {
+    if (D.value && T[D.value] && T[D.value].p !== P.value) { sel.d = sel.s = sel.c = sel.v = ''; } else { sel.d = D.value; sel.s = S.value; sel.c = C.value; sel.v = V.value; }
+    districts(); sectors(); cells(); villages();
+  });
+  D.addEventListener('change', function () { sel.s = sel.c = sel.v = ''; var t = T[D.value]; if (t && P.value !== t.p) { P.value = t.p; sel.d = D.value; districts(); } sectors(); cells(); villages(); });
   S.addEventListener('change', function () { sel.c = sel.v = ''; cells(); villages(); });
   C.addEventListener('change', function () { sel.v = ''; villages(); });
   function apply() {
     var iso = c.value, isRw = iso === 'RW', code = c.options[c.selectedIndex].getAttribute('data-code');
     rw.style.display = isRw ? '' : 'none'; ab.style.display = isRw ? 'none' : '';
-    reg.required = !isRw; // CHANGED (Task 2): the Rwanda location is optional
+    reg.required = !isRw;
+    P.required = D.required = S.required = isRw; // CHANGED (spec 20, Task 1): Province, District and Sector are required in Rwanda
     other.style.display = iso === 'XX' ? '' : 'none'; other.required = iso === 'XX';
     dial.textContent = iso === 'XX' ? '+' : '+' + code;
     dial.style.display = isRw ? 'none' : ''; // Rwandan numbers are typed as 07…

@@ -67,7 +67,7 @@ function mi_tabs(mysqli $conn, string $active, string $title, string $right = ''
 {
     $tabs = [['index.php', 'Dashboard', 'view'], ['request.php', 'Record a request', 'request'], ['requests.php', 'Requests', 'view'], ['opportunities.php', 'Demand analysis', 'view'],
              ['recommendations.php', 'Recommendations', 'research'], ['monitor.php', 'Implementation & results', 'research'], ['gaps.php', 'Capability gaps', 'research'],
-             ['discover.php', 'New product discovery', 'request'], ['reports.php', 'Reports', 'reports'], ['skills.php', 'Employee skills', 'research'], ['settings.php', 'Settings', 'settings']];
+             ['discover.php', 'New product discovery', 'request'], ['reports.php', 'Reports', 'reports'], ['analytics.php', 'Analytics', 'reports'], ['skills.php', 'Employee skills', 'research'], ['settings.php', 'Settings', 'settings']];
     echo '<style>.mi-tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px}@media (max-width:767.98px){.mi-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.mi-tabs::-webkit-scrollbar{height:3px}.mi-tabs::-webkit-scrollbar-thumb{background:#C9CEDB;border-radius:3px}}.mi-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
         .mi-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}.mi-k .lbl{font-size:12px;color:#6B7280}.mi-k .val{font-weight:700;font-size:1.3rem;color:#0B1A8C}.mi-k .sub{font-size:11.5px;color:#8A90A2}
         .mi-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}.mi-tbl td,.mi-tbl th{font-size:13px;vertical-align:middle}</style>';

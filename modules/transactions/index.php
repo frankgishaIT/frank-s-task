@@ -159,7 +159,7 @@ $statusBadge = [
                 <li><a class="dropdown-item" href="capital_inflow.php">Add Capital</a></li>
                 <?php } ?>
                 <?php if ($canSeeFundReports) { ?>
-                <li><a class="dropdown-item" href="fund_reports.php">Fund Reports</a></li>
+                <li><a class="dropdown-item" href="fund_reports.php">Fund Reports</a></li><li><a class="dropdown-item" href="fund_analytics.php">Funds Analytics</a></li>
                 <!-- NEW -->
                 <li><a class="dropdown-item" href="capital_check.php">Capital Fund Check</a></li>
                 <?php } ?>

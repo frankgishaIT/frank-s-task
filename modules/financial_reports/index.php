@@ -37,8 +37,9 @@ $descriptions = [
 include '../../includes/header.php'; include '../../includes/sidebar.php';
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <h2>Financial Reports</h2>
+    <div class="d-flex flex-wrap gap-1"><a href="analytics.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-graph-up"></i> Financial analytics</a><a href="../transactions/fund_analytics.php" class="btn btn-sm btn-outline-secondary">Funds analytics</a><a href="../fin_accounts/analytics.php" class="btn btn-sm btn-outline-secondary">Accounts analytics</a></div><?php /* NEW (spec 21 Task 3) */ ?>
 </div>
 
 <div class="card border-0 shadow-sm mb-4">

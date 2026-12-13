@@ -223,6 +223,7 @@ function ek_assets(): string
      active filters and the date. PNG/JPG: one picture of the whole report. PDF: A4 pages, built in the browser
      (nothing is sent to the server; the figures are the ones on screen, from the system records). */
   var TILE_SEL = '.ek-figs > *, .stat-card, .fr-k, .mi-k, [data-ek-fig]';
+  try { document.querySelector(':has(*)'); TILE_SEL += ', .card-body:has(> .text-muted:first-child + [class*="fw-bold"])'; } catch (e) {}   // plain key-figure cards: label, then a bold value
   function tileOf(tile) {
     var l = tile.querySelector('.stat-label, .l, .lbl, .text-muted, .small'), v = tile.querySelector('.stat-value, .v, .val, .fw-bold, .fw-semibold, strong, b, .h4, .h5, h4, h5');
     if (!l || !v || l === v || v.contains(l)) { return null; }

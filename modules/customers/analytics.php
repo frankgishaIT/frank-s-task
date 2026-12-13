@@ -132,10 +132,10 @@ include '../../includes/sidebar.php';
 <div class="row g-3 mb-3">
     <?php foreach ([['month', 'Best Customer of the Month', $bestMonth, date('F Y', strtotime($bm . '-01'))], ['year', 'Best Customer of the Year', $bestYear, $by]] as [$kind, $label, $list, $when]) { $b = $list[0] ?? null; ?>
     <div class="col-xl-6">
-        <div class="ca-best <?= $kind; ?> h-100">
+        <div class="ca-best <?= $kind; ?> h-100" data-card-export="<?= an_e($label . ' ' . $when); ?>"><?php /* CHANGED (spec 21 Task 4): PNG / JPG */ ?>
             <div class="ca-deco1"></div><div class="ca-deco2"></div>
             <div class="ca-head">
-                <div class="d-flex align-items-center gap-2"><span class="ca-ico"><i class="bi bi-trophy-fill"></i></span><span class="ca-title"><?= an_e($label); ?></span></div>
+                <div class="d-flex align-items-center gap-2"><span class="ca-ico"><i class="bi bi-trophy-fill"></i></span><span class="ca-title"><?= an_e($label); ?></span><span data-ce-slot></span></div>
                 <form method="GET" class="m-0">
                     <?php foreach ($base as $k => $v) { if (in_array($k, ['bm', 'by'], true) || is_array($v)) { continue; } ?><input type="hidden" name="<?= an_e($k); ?>" value="<?= an_e($v); ?>"><?php } ?>
                     <?php if ($kind === 'month') { ?><input type="month" name="bm" value="<?= an_e($bm); ?>" max="<?= date('Y-m'); ?>" class="ca-pick" onchange="this.form.submit()" aria-label="Month"><input type="hidden" name="by" value="<?= an_e($by); ?>">

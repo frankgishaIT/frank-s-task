@@ -27,7 +27,7 @@ const SDC_CATS = [
     'product'      => ['Product Showcase', 'bi-box-seam', '#0E9F6E'],
     'education'    => ['Product Education & Sales Advice', 'bi-mortarboard', '#7C5CE0'],
     'service'      => ['Service Showcase', 'bi-tools', '#159AA8'],
-    'employee'     => ['Best Employee of the Month', 'bi-trophy', '#C27803'],
+    'employee'     => ['Best Employee of the Month', 'bi-trophy', '#0E9F6E'], // CHANGED (spec 21): green instead of dark yellow
     'announcement' => ['Management Announcement', 'bi-megaphone', '#E24B4A'],
 ];
 const SDC_LABELS = ['Featured', 'Priority', 'Normal', 'Excluded'];
@@ -424,7 +424,8 @@ function sdc_card_html(mysqli $conn, array $it, string $base, bool $showPhotos =
     }
     if (in_array('out', $it['flags'], true) && $it['cat'] !== 'product') { $chips .= '<span class="sdc-chip sdc-out">Out of stock</span>'; }
     $media = $img ? '<img src="' . $e($img) . '" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'sdc-ph\');this.remove()">' : '';
-    return '<div class="sdc-card sdc-k-' . $e($it['cat']) . '" data-key="' . $e($it['key']) . '"><div class="sdc-media' . ($img ? '' : ' sdc-ph') . ($it['cat'] === 'employee' ? ' sdc-round' : '') . '"><i class="bi ' . $icon . '"></i>' . $media . '</div>'
+    $ce = $it['cat'] === 'employee' ? ' data-card-export="' . $e('best-employee-' . ($it['u']['names'] ?? '') . '-' . ($c['month'] ?? '')) . '" data-ce-pos="bottom"' : ''; // NEW (spec 21 Task 4): PNG / JPG of the Best Employee card
+    return '<div class="sdc-card sdc-k-' . $e($it['cat']) . ($ce ? ' ce-light' : '') . '" data-key="' . $e($it['key']) . '"' . $ce . '><div class="sdc-media' . ($img ? '' : ' sdc-ph') . ($it['cat'] === 'employee' ? ' sdc-round' : '') . '"><i class="bi ' . $icon . '"></i>' . $media . '</div>'
         . '<div class="sdc-body"><div class="sdc-chips">' . $chips . '</div><div class="sdc-title">' . $e($title) . '</div>' . ($sub ? '<div class="sdc-sub">' . $sub . '</div>' : '') . $big . implode('', $rows) . '</div></div>';
 }
 

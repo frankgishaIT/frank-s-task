@@ -212,7 +212,7 @@ function be_banner(mysqli $conn, ?string $month = null): void
 @media (max-width: 576px){ .be-banner{ padding:12px; } .be-ring{ width:58px; height:58px; padding:3px; } .be-ring > *{ font-size:18px; }
     .be-name{ font-size:1.1rem; } .be-score{ font-size:1.5rem; } .be-kicker{ font-size:10.5px; } }
 </style>
-<div class="be-banner" role="region" aria-label="Best Employee of the Month">
+<div class="be-banner" role="region" aria-label="Best Employee of the Month" data-card-export="<?= $e(($multi ? 'best-employees-' : 'best-employee-') . $label); ?>"><?php /* CHANGED (spec 21 Task 4): PNG / JPG buttons (includes/card_export.php) */ ?>
     <div class="be-deco1"></div><div class="be-deco2"></div>
     <div class="be-confetti" aria-hidden="true"><?php foreach ([['22%', 0, 6], ['37%', 1.4, 7], ['55%', 2.2, 5.5], ['62%', .5, 6.5], ['78%', 1.8, 7.5], ['88%', 3, 6]] as [$l, $d, $t]) { ?><span style="left:<?= $l; ?>;animation-delay:<?= $d; ?>s;animation-duration:<?= $t; ?>s;"></span><?php } ?></div>
 
@@ -220,7 +220,7 @@ function be_banner(mysqli $conn, ?string $month = null): void
         <span class="be-trophy"><i class="bi bi-trophy-fill"></i></span>
         <div>
             <div class="be-kicker"><?= $multi ? 'Best Employees of the Month' : 'Best Employee of the Month'; ?> · <?= $e($label); ?><?= $cur['final'] ? '' : ' (so far)'; ?></div>
-            <?php if ($isMe) { ?><div class="small" style="color:#FDE68A;">Congratulations, this is you! 🎉</div><?php } ?>
+            <?php if ($isMe) { ?><div class="small" style="color:#A7F3D0;">Congratulations, this is you! 🎉</div><?php } ?>
         </div>
     </div>
 

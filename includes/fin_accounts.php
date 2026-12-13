@@ -122,7 +122,7 @@ function fa_source_of(array $m): string
 {
     $rt = (string) $m['ref_type']; $mt = (string) $m['movement_type'];
     if (in_array($mt, ['FUND_TRANSFER', 'TRANSFER_IN', 'TRANSFER_OUT'], true)) { return 'fund_transfers'; }
-    if (in_array($rt, ['SALE', 'SALE_COST'], true)) { return 'sales'; }
+    if (in_array($rt, ['SALE', 'SALE_COST', 'SALE_SVC_COST'], true)) { return 'sales'; } // CHANGED (spec 21): + the 20% service cost of a sale
     if ($rt === 'PO') { return 'purchases'; }
     if (in_array($rt, ['PAYROLL', 'PAYROLL_PAID', 'REWARD'], true)) { return 'payroll'; }
     if (in_array($rt, ['LOAN', 'LOAN_TX'], true) || strpos($rt, 'PAYMENT_') === 0) { return 'company_loans'; }

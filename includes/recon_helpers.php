@@ -58,7 +58,7 @@ function fr_has_table(mysqli $conn, string $t): bool { try { return (bool) @mysq
 function fr_mkey(array $m): string
 {
     $rt = (string) $m['ref_type'];
-    if ($rt === 'SALE' || $rt === 'SALE_COST') { return 'sale:' . (int) $m['ref_id']; }
+    if ($rt === 'SALE' || $rt === 'SALE_COST' || $rt === 'SALE_SVC_COST') { return 'sale:' . (int) $m['ref_id']; } // CHANGED (spec 21): + service cost
     if ($rt === 'TX_INCOME') { return 'tx:' . (int) $m['ref_id']; }
     if ($m['transaction_id'] !== null && $m['transaction_id'] !== '') { return 'tx:' . (int) $m['transaction_id']; }
     if ($rt === 'loan') { return 'loan:' . (int) $m['ref_id']; }
@@ -124,7 +124,7 @@ function fr_reconcile(mysqli $conn): array
         if ($m['fund_code'] !== 'CAPITAL') { continue; }
         $rt = (string) $m['ref_type'];
         // capital put in (contributions), without the cost of goods returned by paid sales and — FIXED — without fund transfers
-        if (fr_is_contrib($m) && $rt !== 'SALE_COST') {
+        if (fr_is_contrib($m) && $rt !== 'SALE_COST' && $rt !== 'SALE_SVC_COST') { // CHANGED (spec 21): the service cost of a sale is sale money, not capital put in
             if ($rt === 'FUND_TRANSFER') { $bugXfer += $signed; $bugRows['xfer'][] = $m; }
             else { $add($BS, $k, $signed); }
         }
@@ -157,6 +157,27 @@ function fr_reconcile(mysqli $conn): array
         'items' => $items, 'groups' => array_values($groups), 'accounts' => $acc];
 }
 
+/**
+ * NEW (spec 21, 1b): for each sale id, the 20% service cost due (profit rule) and what is already in the RM Capital Fund.
+ * [sale_id => ['due' => float, 'posted' => float, 'missing' => float]] (only sales with services).
+ */
+function fr_service_cost_gap(mysqli $conn, array $saleIds = []): array
+{
+    require_once __DIR__ . '/profit_rules.php';
+    $cost = sales_report_line_cost_sql('s', 'si', 'p');
+    $where = $saleIds ? 's.id IN (' . implode(',', array_map('intval', $saleIds)) . ')' : "s.status = 'Paid'";
+    $out = [];
+    foreach (fr_rows($conn, "SELECT s.id, SUM(CASE WHEN si.item_type = 'Service' THEN $cost ELSE 0 END) due FROM sales s JOIN sale_items si ON si.sale_id = s.id LEFT JOIN products p ON p.id = si.product_id
+        WHERE $where GROUP BY s.id HAVING SUM(CASE WHEN si.item_type = 'Service' THEN 1 ELSE 0 END) > 0") as $r) { $out[(int) $r['id']] = ['due' => round((float) $r['due'], 2), 'posted' => 0.0]; }
+    if ($out) {
+        foreach (fr_rows($conn, "SELECT ref_id, SUM(CASE WHEN direction = 'IN' THEN amount ELSE -amount END) v FROM fund_movements WHERE ref_type = 'SALE_SVC_COST' AND ref_id IN (" . implode(',', array_keys($out)) . ') GROUP BY ref_id') as $r) {
+            if (isset($out[(int) $r['ref_id']])) { $out[(int) $r['ref_id']]['posted'] = round((float) $r['v'], 2); }
+        }
+    }
+    foreach ($out as &$o) { $o['missing'] = round($o['due'] - $o['posted'], 2); } unset($o);
+    return $out;
+}
+
 /** Explains each differing record in plain words, with its date and flags. */
 function fr_describe(mysqli $conn, array &$items, array $mvInfo): void
 {
@@ -168,6 +189,7 @@ function fr_describe(mysqli $conn, array &$items, array $mvInfo): void
     $loans = []; foreach (fr_rows($conn, 'SELECT * FROM loans WHERE id IN (' . $in($ids['loan']) . ')') as $r) { $loans[(int) $r['id']] = $r; }
     $rev = [];
     foreach (fr_rows($conn, 'SELECT record_type, record_id, status, note FROM fr_reviews') as $r) { $rev[$r['record_type'] . ':' . $r['record_id']] = $r; }
+    $svcGap = fr_service_cost_gap($conn, $ids['sale']); // NEW (spec 21): 20% service cost of each sale, due and already in the Capital Fund
     foreach ($items as &$i) {
         [$t, $id] = explode(':', $i['key']); $id = (int) $id;
         $b = $i['bs']; $l = $i['ledger'];
@@ -183,9 +205,15 @@ function fr_describe(mysqli $conn, array &$items, array $mvInfo): void
                 } elseif (!in_array($s['status'], ['Paid', 'Partially Paid', 'Credit'], true)) {
                     $i['cause'] = 'sale_invalid_in_funds';
                     $i['explain'] = 'Sale is ' . $s['status'] . ' (not a valid sale) but its fund entries (' . fr_money($l) . ') were not reversed: the funds hold money the business does not have.';
-                } elseif ($s['status'] === 'Paid' && abs($l) < 0.01) {
+                } elseif ($s['status'] === 'Paid' && abs($l - ($svcGap[$id]['posted'] ?? 0)) < 0.01) { // CHANGED (spec 21): a sale holding only its 20% service cost still never had its profit put in the funds
                     $i['cause'] = 'sale_not_allocated';
                     $i['explain'] = 'Paid sale that never reached any fund (paid before the funds existed, or the allocation failed).';
+                } elseif ($b > $l && $s['status'] === 'Paid' && ($svcGap[$id]['missing'] ?? 0) >= 0.01) {
+                    // NEW (spec 21, 1b): the 20% service cost belongs to the RM Capital Fund and is not there yet
+                    $g = $svcGap[$id];
+                    $i['cause'] = 'sale_svc_unposted'; $i['kind'] = 'error';
+                    $i['explain'] = 'The ' . round((1 - SALES_SERVICE_PROFIT_RATE) * 100) . '% service cost of this sale (' . fr_money($g['due']) . ') belongs to the RM Capital Fund but ' . ($g['posted'] > 0.004 ? 'only ' . fr_money($g['posted']) . ' was posted' : 'was never posted') . '. Post it from Integration fixes › Service cost of past sales.'
+                        . (abs(($b - $l) - $g['missing']) >= 0.01 ? ' The other ' . fr_money(($b - $l) - $g['missing']) . ' is rounding or a part outside the profit rule.' : '');
                 } elseif ($b > $l) {
                     $i['cause'] = 'sale_part_outside'; $i['kind'] = 'structural';
                     $i['explain'] = 'Only the profit and the cost of goods reach the funds; ' . fr_money($b - $l) . ' of the money received (estimated service cost or rounding) is counted as cash but sits in no fund.';
@@ -237,7 +265,7 @@ function fr_describe(mysqli $conn, array &$items, array $mvInfo): void
                 if ($i['date'] < FR_LEGACY_TX_BEFORE) { $i['flags'][] = 'before Aug 2026'; }
             }
         }
-        $labels = ['sale_partial' => 'Part-payments on invoices not fully paid (timing)', 'sale_part_outside' => 'Sale money outside the funds (estimated service cost)', 'sale_not_allocated' => 'Paid sales never put in a fund',
+        $labels = ['sale_partial' => 'Part-payments on invoices not fully paid (timing)', 'sale_svc_unposted' => 'Service cost (20%) of paid sales not yet in the RM Capital Fund', 'sale_part_outside' => 'Sale money outside the funds (rounding or outside the profit rule)', 'sale_not_allocated' => 'Paid sales never put in a fund',
             'sale_invalid_in_funds' => 'Cancelled / invalid sales still in the funds', 'sale_funds_exceed' => 'Funds received more than the sale collected', 'income_no_fund' => 'Income with no fund entry', 'expense_no_fund' => 'Expenses with no fund entry',
             'loan_outside_funds' => 'Loans received outside the funds', 'loan_fund_only' => 'Loan money in the fund without its transaction', 'fund_entry_not_counted' => 'Fund entries of transactions not counted (pending, rejected, deleted…)',
             'amount_mismatch' => 'Transaction and fund amounts differ', 'inflow_other_fund' => 'Capital put into a fund other than the Capital Fund', 'fund_only_entry' => 'Fund entries without a source record', 'orphan_entries' => 'Fund entries of records that no longer exist', 'other' => 'Other'];

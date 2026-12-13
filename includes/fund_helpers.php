@@ -254,6 +254,8 @@ function allocate_sale_profit(mysqli $conn, int $saleId, ?int $userId): void {
 
     // NEW: the paid sale turned its stock back into money: that cost returns to the Capital Fund.
     capital_recover_sale_cost($conn, $saleId, $userId);
+    // NEW (spec 21, 1b): the 20% service cost (cost of services, not profit) goes to the RM Capital Fund too.
+    capital_record_service_cost($conn, $saleId, $userId);
 
     // Already allocated? Do nothing.
     $chk = mysqli_prepare($conn, "SELECT id FROM fund_movements
@@ -322,6 +324,9 @@ function reverse_sale_profit(mysqli $conn, int $saleId, ?int $userId): int {
     // NEW: the cost of goods returned to the Capital Fund goes back out too (the money is refunded).
     $n = fund_reverse_movements($conn, "m.ref_type = 'SALE_COST' AND m.ref_id = ?", 'i', [$saleId],
         $userId, 'Sale #' . $saleId . ' cancelled: cost of goods no longer recovered');
+    // NEW (spec 21, 1b): so does the 20% service cost.
+    $n += fund_reverse_movements($conn, "m.ref_type = 'SALE_SVC_COST' AND m.ref_id = ?", 'i', [$saleId],
+        $userId, 'Sale #' . $saleId . ' cancelled: service cost no longer received');
     return $n + fund_reverse_movements($conn,
         "m.ref_type = 'SALE' AND m.ref_id = ? AND m.movement_type = 'ALLOCATION'", 'i', [$saleId],
         $userId, 'Sale #' . $saleId . ' cancelled');
@@ -351,6 +356,67 @@ function capital_recover_sale_cost(mysqli $conn, int $saleId, ?int $userId): flo
     if (abs($diff) < 0.01) { return 0.0; }
     fund_record_movement($conn, (int) $fund['id'], 'CAPITAL_INFLOW', $diff > 0 ? 'IN' : 'OUT', abs($diff), date('Y-m'), null, $userId,
         'Sale #' . $saleId . ' paid: cost of goods sold returned to the RM Capital Fund', 'Cost of goods recovered', 'SALE_COST', $saleId);
+    return $diff;
+}
+
+/* =====================================================================
+ * NEW (spec 21, 1b): SERVICE COST (COGS) OF SERVICE SALES → RM CAPITAL FUND
+ * The profit rule (profit_rules.php) counts SALES_SERVICE_PROFIT_RATE (80%) of a service's net amount as profit and
+ * the other 20% as the cost of delivering the service (cost of sales, not profit). The 80% is shared by the four funds
+ * (allocate_sale_profit); until now the 20% reached no fund at all: it was counted as cash by the Balance Sheet but
+ * sat in no fund. It now goes to the RM Capital Fund when the sale is paid, with its own trail:
+ *   fund_movements: CAPITAL_INFLOW IN, ref_type 'SALE_SVC_COST', ref_id = sale id, source "Service cost (20%) of sales".
+ * Reversed when the sale is cancelled (reverse_sale_profit). Never counted as capital put in or as profit.
+ * ===================================================================== */
+
+/** The 20% service cost of one sale: the cost share of its SERVICE lines (same rule as the profit reports). */
+function sale_service_cost(mysqli $conn, int $saleId): float {
+    if (!function_exists('sales_report_line_cost_sql')) {
+        require_once __DIR__ . '/profit_rules.php';
+    }
+    $lineCost = sales_report_line_cost_sql('sales', 'sale_items', 'products');
+    $s = mysqli_prepare($conn, "SELECT COALESCE(SUM(CASE WHEN sale_items.item_type = 'Service' THEN $lineCost ELSE 0 END), 0) AS cost
+        FROM sale_items JOIN sales ON sale_items.sale_id = sales.id LEFT JOIN products ON sale_items.product_id = products.id
+        WHERE sales.id = ?");
+    mysqli_stmt_bind_param($s, 'i', $saleId);
+    mysqli_stmt_execute($s);
+    return round((float) mysqli_fetch_assoc(mysqli_stmt_get_result($s))['cost'], 2);
+}
+
+/** What is already in the RM Capital Fund for this sale's service cost (net of reversals). */
+function sale_service_cost_posted(mysqli $conn, int $saleId): float {
+    $s = mysqli_prepare($conn, "SELECT COALESCE(SUM(CASE WHEN direction = 'IN' THEN amount ELSE -amount END), 0) AS v
+        FROM fund_movements WHERE ref_type = 'SALE_SVC_COST' AND ref_id = ?");
+    mysqli_stmt_bind_param($s, 'i', $saleId);
+    mysqli_stmt_execute($s);
+    return round((float) mysqli_fetch_assoc(mysqli_stmt_get_result($s))['v'], 2);
+}
+
+/**
+ * Posts the 20% service cost of a PAID sale to the RM Capital Fund. Posts only the difference with what is already
+ * there, so calling it again changes nothing. $onDate (YYYY-MM-DD) dates the entry (used when catching up past sales:
+ * the entry is dated on the sale day, so Financial Accounts treat it like the sale's own money). MUST run inside the
+ * caller's transaction. Returns the amount posted (0 when nothing was due).
+ */
+function capital_record_service_cost(mysqli $conn, int $saleId, ?int $userId, ?string $onDate = null): float {
+    $fund = fund_by_code($conn, 'CAPITAL');
+    if (!$fund) { return 0.0; }
+    $st = mysqli_prepare($conn, 'SELECT status FROM sales WHERE id = ?');
+    mysqli_stmt_bind_param($st, 'i', $saleId);
+    mysqli_stmt_execute($st);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
+    if (!$row || $row['status'] !== 'Paid') { return 0.0; }
+    $diff = round(sale_service_cost($conn, $saleId) - sale_service_cost_posted($conn, $saleId), 2);
+    if (abs($diff) < 0.01) { return 0.0; }
+    $period = $onDate ? substr($onDate, 0, 7) : date('Y-m');
+    fund_record_movement($conn, (int) $fund['id'], 'CAPITAL_INFLOW', $diff > 0 ? 'IN' : 'OUT', abs($diff), $period, null, $userId,
+        'Sale #' . $saleId . ' paid: ' . round((1 - SALES_SERVICE_PROFIT_RATE) * 100) . '% service cost (cost of services) to the RM Capital Fund', 'Service cost (20%) of sales', 'SALE_SVC_COST', $saleId);
+    if ($onDate) {
+        $id = (int) mysqli_insert_id($conn); $at = $onDate . ' 12:00:00';
+        $u = mysqli_prepare($conn, 'UPDATE fund_movements SET created_at = ? WHERE id = ?');
+        mysqli_stmt_bind_param($u, 'si', $at, $id);
+        mysqli_stmt_execute($u);
+    }
     return $diff;
 }
 

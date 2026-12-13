@@ -183,7 +183,7 @@ function tc_drop_cfpost(mysqli $conn, int $postId, string $why, string $reason, 
     if (!$x) { return []; }
     $lines = [];
     foreach (['transaction_id', 'transaction2_id'] as $k) { if ($x[$k]) { $l = tc_drop_tx($conn, (int) $x[$k], $why, $reason, $uid); if ($l !== '') { $lines[] = $l; } } }
-    $refTypes = $x['kind'] === 'CL_PAYMENT' ? "'CL_PRINCIPAL', 'CL_INTEREST'" : "'CL_DISBURSE'";
+    $refTypes = $x['kind'] === 'CL_PAYMENT' ? "'CL_PRINCIPAL', 'CL_INTEREST', 'CL_LATEFEE'" : "'CL_DISBURSE'";
     $n = fund_reverse_movements($conn, "m.ref_type IN ($refTypes) AND m.ref_id = ?", 'i', [(int) $x['ref_id']], $uid, 'Test data cleanup: ' . $reason);
     if ($n) { $lines[] = $n . ' remaining fund entr' . ($n === 1 ? 'y' : 'ies') . ' of ' . $x['kind'] . ' #' . $x['ref_id'] . ' reversed'; }
     $snap = json_encode(['posting' => $x], JSON_UNESCAPED_UNICODE); $rt = 'cf_posting'; $ref = $x['kind'] . '-' . $x['ref_id']; $aff = implode("\n", $lines) ?: 'Posting removed';

@@ -110,18 +110,25 @@ function cf_record(mysqli $conn, string $kind, int $refId, float $amount, string
  */
 function cf_cl_splits(mysqli $conn, int $appId): array
 {
-    $rows = mysqli_fetch_all(mysqli_query($conn, "SELECT no, principal, interest, fee, amount_due FROM cl_schedule WHERE application_id = $appId ORDER BY no"), MYSQLI_ASSOC);
+    // CHANGED (spec 21, 1c): a third part, the LATE FEE of an instalment, collected last within it (after interest / fees
+    // and principal), so the split of repayments made before a fee was charged never changes.
+    $hasLate = (bool) @mysqli_query($conn, 'SELECT late_fee FROM cl_schedule LIMIT 0');
+    $rows = mysqli_fetch_all(mysqli_query($conn, 'SELECT no, principal, interest, fee, amount_due' . ($hasLate ? ', late_fee' : ', 0 AS late_fee') . " FROM cl_schedule WHERE application_id = $appId ORDER BY no"), MYSQLI_ASSOC);
     $paid = array_fill(0, count($rows), 0.0); $out = [];
+    $clamp = function ($v, $max) { return max(0.0, min($v, $max)); };
     foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, amount FROM cl_payments WHERE application_id = $appId AND status = 'Verified' ORDER BY COALESCE(verified_at, created_at), id"), MYSQLI_ASSOC) as $p) {
-        $left = (float) $p['amount']; $pr = 0.0; $in = 0.0;
+        $left = (float) $p['amount']; $pr = 0.0; $in = 0.0; $lf = 0.0;
         foreach ($rows as $i => $r) {
             if ($left <= 0.004) { break; }
             $room = (float) $r['amount_due'] - $paid[$i]; if ($room <= 0.004) { continue; }
-            $take = min($left, $room); $charges = (float) $r['interest'] + (float) $r['fee'];
-            $chargesLeft = max(0, $charges - $paid[$i]); $toCharges = min($take, $chargesLeft);
-            $in += $toCharges; $pr += $take - $toCharges; $paid[$i] += $take; $left -= $take;
+            $take = min($left, $room); $before = $paid[$i]; $after = $before + $take;
+            $C = (float) $r['interest'] + (float) $r['fee']; $P = (float) $r['principal']; $L = (float) $r['late_fee'];
+            $in += $clamp($after, $C) - $clamp($before, $C);
+            $pr += $clamp($after - $C, $P) - $clamp($before - $C, $P);
+            $lf += $clamp($after - $C - $P, $L) - $clamp($before - $C - $P, $L);
+            $paid[$i] = $after; $left -= $take;
         }
-        $out[(int) $p['id']] = ['principal' => round($pr, 2), 'interest' => round($in + max(0, $left), 2)]; // anything beyond the schedule: income
+        $out[(int) $p['id']] = ['principal' => round($pr, 2), 'interest' => round($in + max(0, $left), 2), 'late_fee' => round($lf, 2)]; // anything beyond the schedule: income
     }
     return $out;
 }
@@ -160,7 +167,16 @@ function cf_cl_repayment(mysqli $conn, int $appId, int $paymentId, ?int $uid, st
             cf_move($conn, (int) $row['fund']['id'], 'ALLOCATION', $row['amount'] >= 0 ? 'IN' : 'OUT', abs($row['amount']), $date, $t2, $uid, 'Customer loan interest ' . $ref . ' (allocation)', 'CL_INTEREST', $paymentId);
         }
     }
-    cf_record($conn, 'CL_PAYMENT', $paymentId, $split['principal'] + $split['interest'], $date, $uid, ['principal' => $split['principal'], 'interest' => $split['interest'], 'tx' => $t1, 'tx2' => $t2, 'backfill' => $backfill]);
+    // NEW (spec 21, 1c): the late fee part is income of its own ("Customer Loan Late Fees"), shared like interest
+    $t3 = null; $late = (float) ($split['late_fee'] ?? 0);
+    if ($late > 0) {
+        $t3 = cf_tx($conn, 'Income', 'Customer Loan Late Fees', $late, $date, 'Late payment charges on customer loan ' . $ref, $uid, null, false);
+        foreach (build_allocation(funds_all($conn), $late) as $row) {
+            if (abs($row['amount']) < 0.005) { continue; }
+            cf_move($conn, (int) $row['fund']['id'], 'ALLOCATION', $row['amount'] >= 0 ? 'IN' : 'OUT', abs($row['amount']), $date, $t3, $uid, 'Customer loan late fee ' . $ref . ' (allocation)', 'CL_LATEFEE', $paymentId);
+        }
+    }
+    cf_record($conn, 'CL_PAYMENT', $paymentId, $split['principal'] + $split['interest'] + $late, $date, $uid, ['principal' => $split['principal'], 'interest' => $split['interest'], 'late_fee' => $late, 'tx' => $t1, 'tx2' => $t2, 'tx3' => $t3, 'backfill' => $backfill]);
     return $split;
 }
 

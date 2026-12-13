@@ -65,6 +65,57 @@ function cl_ensure(mysqli $conn): void
         mysqli_stmt_bind_param($s, 's', $c); mysqli_stmt_execute($s);
         if ((int) mysqli_fetch_row(mysqli_stmt_get_result($s))[0] === 0) { $q("ALTER TABLE customers ADD COLUMN $c $t NULL"); }
     }
+    // NEW (spec 21, 1c): late payment charges on overdue instalments, with their own trail
+    foreach (['late_fee' => 'DECIMAL(14,2) NOT NULL DEFAULT 0', 'late_fee_on' => 'DATE NULL'] as $c => $t) {
+        $s = mysqli_prepare($conn, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'cl_schedule' AND column_name = ?");
+        mysqli_stmt_bind_param($s, 's', $c); mysqli_stmt_execute($s);
+        if ((int) mysqli_fetch_row(mysqli_stmt_get_result($s))[0] === 0) { $q("ALTER TABLE cl_schedule ADD COLUMN $c $t"); }
+    }
+    $q("CREATE TABLE IF NOT EXISTS cl_late_fees (id INT(11) NOT NULL AUTO_INCREMENT, application_id INT(11) NOT NULL, schedule_no INT(11) NOT NULL, due_date DATE NOT NULL,
+        overdue_amount DECIMAL(14,2) NOT NULL, pct DECIMAL(6,3) NOT NULL, amount DECIMAL(14,2) NOT NULL, charged_on DATE NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id), UNIQUE KEY one (application_id, schedule_no), KEY application_id (application_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+/**
+ * NEW (spec 21, 1c): LATE PAYMENT CHARGES ON CUSTOMER LOANS.
+ * The agreement says an instalment not paid by its due date bears a late fee (setting "late_fee_pct"). It was never
+ * charged. Now, once per instalment, the day after its due date: fee = late_fee_pct % of what was still unpaid then.
+ * The fee is added to that instalment (cl_schedule.late_fee, amount_due) and logged in cl_late_fees and the loan audit;
+ * the customer is told in the portal. Within an instalment the fee is collected LAST (after interest, fees and
+ * principal), so repayments already posted keep their split. When paid, it is income "Customer Loan Late Fees",
+ * reported as "Late payment charges — customer loans", apart from interest and principal (capital_flows.php).
+ * Safe to call any number of times. Returns how many fees were charged now.
+ */
+function cl_charge_late_fees(mysqli $conn, ?int $customerId = null): int
+{
+    cl_ensure($conn);
+    $pct = (float) cl_setting($conn, 'late_fee_pct');
+    if ($pct <= 0) { return 0; }
+    $w = $customerId ? ' AND a.customer_id = ' . (int) $customerId : '';
+    $today = date('Y-m-d'); $n = 0;
+    foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT s.*, a.customer_id FROM cl_schedule s JOIN cl_applications a ON a.id = s.application_id
+        WHERE a.status IN ('Active', 'Overdue', 'Disbursed') AND s.due_date < '$today' AND s.paid < s.amount_due - 0.004 AND s.late_fee = 0 AND s.late_fee_on IS NULL$w"), MYSQLI_ASSOC) as $r) {
+        $unpaid = round((float) $r['amount_due'] - (float) $r['paid'], 2);
+        $fee = round($unpaid * $pct / 100, 2);
+        if ($fee < 0.01) { continue; }
+        $id = (int) $r['id'];
+        mysqli_begin_transaction($conn);
+        try {
+            $u = mysqli_prepare($conn, "UPDATE cl_schedule SET late_fee = ?, amount_due = amount_due + ?, late_fee_on = ? WHERE id = ? AND late_fee = 0 AND late_fee_on IS NULL");
+            mysqli_stmt_bind_param($u, 'ddsi', $fee, $fee, $today, $id); mysqli_stmt_execute($u);
+            if (mysqli_stmt_affected_rows($u) !== 1) { mysqli_rollback($conn); continue; } // charged by another request meanwhile
+            $app = (int) $r['application_id']; $no = (int) $r['no']; $due = (string) $r['due_date'];
+            $l = mysqli_prepare($conn, 'INSERT INTO cl_late_fees (application_id, schedule_no, due_date, overdue_amount, pct, amount, charged_on) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            mysqli_stmt_bind_param($l, 'iisddds', $app, $no, $due, $unpaid, $pct, $fee, $today); mysqli_stmt_execute($l);
+            $why = 'Late fee RWF ' . number_format($fee, 2) . ' (' . rtrim(rtrim(number_format($pct, 3), '0'), '.') . '% of RWF ' . number_format($unpaid, 2) . ' overdue on instalment ' . $no . ', due ' . $due . ')';
+            $cid = (int) $r['customer_id'];
+            $a = mysqli_prepare($conn, "INSERT INTO cl_audit (application_id, customer_id, action, reason) VALUES (?, ?, 'Late fee charged', ?)");
+            mysqli_stmt_bind_param($a, 'iis', $app, $cid, $why); mysqli_stmt_execute($a);
+            mysqli_commit($conn); $n++;
+            try { portal_notify_customer($conn, $cid, 'Late fee added to your loan', $why . '. Please pay the instalment to avoid further charges.', 'loan.php?id=' . $app); } catch (Throwable $e) { error_log('cl late fee notice: ' . $e->getMessage()); }
+        } catch (Throwable $e) { mysqli_rollback($conn); error_log('cl_charge_late_fees: ' . $e->getMessage()); }
+    }
+    return $n;
 }
 
 function cl_setting(mysqli $conn, string $name): string
@@ -182,6 +233,7 @@ function cl_apply_payment(mysqli $conn, int $appId, float $amount): void
 /** Marks loans with an instalment past its due date as Overdue (and back to Active once caught up). */
 function cl_refresh_overdue(mysqli $conn, ?int $customerId = null): void
 {
+    cl_charge_late_fees($conn, $customerId); // NEW (spec 21, 1c)
     $w = $customerId ? ' AND a.customer_id = ' . $customerId : '';
     foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT a.id, a.status, a.customer_id,
         (SELECT COUNT(*) FROM cl_schedule s WHERE s.application_id = a.id AND s.paid < s.amount_due - 0.004 AND s.due_date < CURDATE()) late,

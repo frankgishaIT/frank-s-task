@@ -46,7 +46,7 @@ $openMv = function (string $where) use ($conn) {
 try {
     switch ($do) {
         case 'reverse':
-            $where = ['movement' => 'm.id = ' . $id, 'sale' => "m.ref_type IN ('SALE', 'SALE_COST') AND m.ref_id = $id", 'loan' => "BINARY m.ref_type = 'loan' AND m.ref_id = $id",
+            $where = ['movement' => 'm.id = ' . $id, 'sale' => "m.ref_type IN ('SALE', 'SALE_COST', 'SALE_SVC_COST') AND m.ref_id = $id", 'loan' => "BINARY m.ref_type = 'loan' AND m.ref_id = $id",
                 'transaction' => "(m.transaction_id = $id OR (m.ref_type IN ('TX_INCOME', 'LOAN_TX') AND m.ref_id = $id))", 'xfer' => "m.ref_type = 'FUND_TRANSFER' AND m.ref_id = $id"][$type] ?? null;
             if (!$where) { throw new RuntimeException('Unknown record.'); }
             if ($type === 'sale') { $s = fr_rows($conn, 'SELECT status FROM sales WHERE id = ' . $id)[0] ?? null; if ($s && in_array($s['status'], ['Paid', 'Partially Paid', 'Credit'], true)) { throw new RuntimeException('This sale is valid (' . $s['status'] . '): its fund entries are not reversed here.'); } }
@@ -139,7 +139,7 @@ try {
                 require_once __DIR__ . '/../../includes/profit_rules.php';
                 $s = fr_rows($conn, 'SELECT * FROM sales WHERE id = ' . $id)[0] ?? null;
                 if (!$s || $s['status'] !== 'Paid') { throw new RuntimeException('Only a fully paid sale is put into the funds.'); }
-                if ($openMv("m.ref_type IN ('SALE', 'SALE_COST') AND m.ref_id = $id AND m.movement_type IN ('ALLOCATION', 'CAPITAL_INFLOW')")) { throw new RuntimeException('This sale already has fund entries.'); }
+                if ($openMv("m.ref_type IN ('SALE', 'SALE_COST') AND m.ref_id = $id AND m.movement_type IN ('ALLOCATION', 'CAPITAL_INFLOW')")) /* (spec 21) the 20% service cost alone does not count: the profit can still be posted */ { throw new RuntimeException('This sale already has fund entries.'); }
                 allocate_sale_profit($conn, $id, $uid ?: null);
                 $ref = 'Sale #' . $id; $orig = ['status' => 'Paid', 'amount_paid' => (float) $s['amount_paid'], 'fund_entries' => 0];
             } elseif ($type === 'transaction') {

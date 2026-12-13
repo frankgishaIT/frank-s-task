@@ -171,8 +171,8 @@ function fin_other_income(mysqli $conn, ?string $start, ?string $end): array
     $rows = fin_rows($conn, "SELECT COALESCE(NULLIF(t.category, ''), 'Other') AS cat, SUM(t.amount) AS amount
         FROM transactions t LEFT JOIN sales s ON s.transaction_id = t.id
         WHERE t.transaction_type = 'Income' AND t.status = 'approved' AND t.is_automatic = 0 AND s.id IS NULL
-          AND t.category <> 'Loan Received'" . $r . "
-        GROUP BY cat", $t, $p); // CHANGED: loans received are borrowed money, not income
+          AND t.category NOT IN ('Loan Received', 'Customer Loan Late Fees')" . $r . "
+        GROUP BY cat", $t, $p); // CHANGED: loans received are borrowed money, not income; (spec 21) loan late fees have their own line
     $out = [];
     foreach ($rows as $row) { $out['Other income — ' . $row['cat']] = round((float) $row['amount'], 2); }
     return $out;
@@ -186,6 +186,32 @@ function fin_overdue_charges(mysqli $conn, ?string $start, ?string $end): float
     $charged = fin_value($conn, "SELECT COALESCE(SUM(amount), 0) FROM credit_ledger WHERE entry_type = 'CHARGE'" . $r1, $t1, $p1);
     $waived = fin_value($conn, "SELECT COALESCE(SUM(amount), 0) FROM credit_ledger WHERE entry_type = 'WAIVER'" . $r2, $t2, $p2);
     return round($charged - $waived, 2);
+}
+
+/** NEW (spec 21, 1c): late payment charges on customer loans (RM Credit Hub), as received (income "Customer Loan Late Fees"). */
+function fin_loan_late_fees(mysqli $conn, ?string $start, ?string $end): float
+{
+    [$r, $t, $p] = fin_range('transaction_date', $start, $end);
+    return fin_value($conn, "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE transaction_type = 'Income' AND status = 'approved' AND category = 'Customer Loan Late Fees'" . $r, $t, $p);
+}
+
+/**
+ * NEW (spec 21, 1a): operating expenses the system posts by itself: RM Tasker payments and bonuses, bank charges found
+ * on statements and transfer fees (all posted with category "Service"). They left the funds and the accounts but were
+ * missing from the Income Statement and Expense Analysis, which read only manual expenses. By expense category.
+ * (Other automatic expenses are already counted elsewhere or are not expenses: payroll, rewards, loan charges and
+ * interest, stock purchases, asset purchases, customer loans given, loan principal.)
+ */
+function fin_auto_operating_expenses(mysqli $conn, ?string $start, ?string $end): array
+{
+    [$r, $t, $p] = fin_range('t.transaction_date', $start, $end);
+    $rows = fin_rows($conn, "SELECT COALESCE(NULLIF(t.expense_category, ''), 'Other automatic expenses') AS cat, SUM(t.amount) AS amount
+        FROM transactions t
+        WHERE t.transaction_type = 'Expense' AND t.status = 'approved' AND t.is_automatic = 1 AND t.category = 'Service'" . $r . "
+        GROUP BY cat ORDER BY amount DESC", $t, $p);
+    $out = [];
+    foreach ($rows as $row) { $out[$row['cat']] = round((float) $row['amount'], 2); }
+    return $out;
 }
 
 /** Gains and losses on assets sold / stolen / damaged / disposed (Remove Asset page). */
@@ -290,11 +316,16 @@ function fin_pnl(mysqli $conn, ?string $start, ?string $end): array
 
     $otherIncome = $other;
     $charges = fin_overdue_charges($conn, $start, $end);
-    if (abs($charges) > 0.009) { $otherIncome['Overdue credit charges'] = $charges; }
+    // CHANGED (spec 21, 1c): named as late payment charges, kept apart from sales revenue, loan interest and principal
+    if (abs($charges) > 0.009) { $otherIncome['Late payment charges — sales invoices'] = $charges; }
+    $loanLate = fin_loan_late_fees($conn, $start, $end);
+    if (abs($loanLate) > 0.009) { $otherIncome['Late payment charges — customer loans'] = $loanLate; }
     if ($assets['gains'] > 0) { $otherIncome['Gain on assets sold'] = $assets['gains']; }
     $otherTotal = round(array_sum($otherIncome), 2);
 
     $opex = ['Salaries & wages (payroll)' => $payroll['total']] + $manual;
+    // NEW (spec 21, 1a): RM Tasker payments and the other operating expenses posted automatically
+    foreach (fin_auto_operating_expenses($conn, $start, $end) as $k => $v) { $opex[$k] = round(($opex[$k] ?? 0) + $v, 2); }
     $opex['Customer loyalty rewards'] = fin_rewards_paid($conn, $start, $end);
     $opex['Depreciation and amortization of assets'] = fin_depreciation($conn, $start, $end);
     $opex['Impairment and revaluation losses'] = fin_valuation_losses($conn, $start, $end);
@@ -376,7 +407,7 @@ function fin_position(mysqli $conn, string $asOf): array
     // the sale's cash is already counted above, so it is left out here.
     // FIXED (root cause B): transfers between funds (FUND_TRANSFER) move money already counted: not capital put in or taken out.
     $capitalIn = fin_value($conn, "SELECT COALESCE(SUM($signed), 0) $capitalBase AND $cat = 'contrib'
-        AND (m.ref_type IS NULL OR m.ref_type NOT IN ('SALE_COST', 'FUND_TRANSFER'))", 's', [$asOf]);
+        AND (m.ref_type IS NULL OR m.ref_type NOT IN ('SALE_COST', 'SALE_SVC_COST', 'FUND_TRANSFER'))", 's', [$asOf]); // CHANGED (spec 21): the 20% service cost of sales is sale money already counted, not capital
     $loanIn = fin_value($conn, "SELECT COALESCE(SUM($signed), 0) $capitalBase AND $cat = 'contrib'
         AND (BINARY m.ref_type IN ('loan', 'LOAN_TX') OR m.source_type = 'Business Loan')", 's', [$asOf]);
     $refundIn = fin_value($conn, "SELECT COALESCE(SUM($signed), 0) $capitalBase AND $cat = 'contrib' AND m.ref_type = 'ASSET_REFUND'", 's', [$asOf]);

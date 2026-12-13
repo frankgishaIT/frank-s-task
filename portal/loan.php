@@ -86,6 +86,7 @@ portal_alerts();
     <table class="table table-sm small"><tr><td>Approved amount</td><td class="text-end fw-bold"><?= cl_money($a['approved_amount']); ?></td></tr>
         <tr><td>Interest (<?= (float) $a['monthly_rate']; ?>% per month, <?= $a['interest_method'] === 'reducing' ? 'reducing balance' : 'flat'; ?>)</td><td class="text-end"><?= cl_money($tot['interest']); ?></td></tr>
         <?php if ($tot['fee'] > 0) { ?><tr><td>Fees</td><td class="text-end"><?= cl_money($tot['fee']); ?></td></tr><?php } ?>
+        <?php $lateTot = array_sum(array_map(function ($r) { return (float) ($r['late_fee'] ?? 0); }, $sched)); if ($lateTot > 0) { ?><tr class="text-danger"><td>Late fees charged</td><td class="text-end"><?= cl_money($lateTot); ?></td></tr><?php } // NEW (spec 21) ?>
         <tr class="fw-bold"><td>Total to repay</td><td class="text-end"><?= cl_money($tot['total']); ?></td></tr>
         <tr><td>Instalments</td><td class="text-end"><?= count($sched); ?> · <?= portal_e(strtolower((string) $a['frequency'])); ?> · first on <?= $sched ? date('d M Y', strtotime($sched[0]['due_date'])) : '—'; ?></td></tr>
         <?php if ((float) cl_setting($conn, 'late_fee_pct') > 0) { ?><tr><td>Late payment fee</td><td class="text-end"><?= (float) cl_setting($conn, 'late_fee_pct'); ?>% of the late amount</td></tr><?php } ?></table>
@@ -104,7 +105,7 @@ portal_alerts();
     <tr><th>#</th><th>Due date</th><th class="text-end">Principal</th><th class="text-end">Interest</th><th class="text-end">Fees</th><th class="text-end">Amount due</th><th class="text-end">Paid</th><th>Status</th></tr>
     <?php foreach ($sched as $r) { $late = (float) $r['paid'] < (float) $r['amount_due'] - 0.004 && $r['due_date'] < date('Y-m-d'); ?>
     <tr<?= $late ? ' class="table-danger"' : ''; ?>><td><?= (int) $r['no']; ?></td><td><?= date('d M Y', strtotime($r['due_date'])); ?></td><td class="text-end"><?= number_format((float) $r['principal']); ?></td><td class="text-end"><?= number_format((float) $r['interest']); ?></td>
-        <td class="text-end"><?= number_format((float) $r['fee']); ?></td><td class="text-end fw-semibold"><?= number_format((float) $r['amount_due']); ?></td><td class="text-end"><?= number_format((float) $r['paid']); ?></td><td><?= $late ? 'Overdue' : portal_e($r['status']); ?></td></tr>
+        <td class="text-end"><?= number_format((float) $r['fee']); ?><?php if ((float) ($r['late_fee'] ?? 0) > 0) { ?><div class="text-danger" style="font-size:11px">+ late fee <?= number_format((float) $r['late_fee']); ?></div><?php } ?></td><td class="text-end fw-semibold"><?= number_format((float) $r['amount_due']); ?></td><td class="text-end"><?= number_format((float) $r['paid']); ?></td><td><?= $late ? 'Overdue' : portal_e($r['status']); ?></td></tr>
     <?php } ?>
     <tr class="fw-bold"><td colspan="5">Total · outstanding <?= cl_money($tot['total'] - $tot['paid']); ?></td><td class="text-end"><?= number_format($tot['total']); ?></td><td class="text-end"><?= number_format($tot['paid']); ?></td><td></td></tr>
 </table></div>

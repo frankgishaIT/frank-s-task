@@ -101,6 +101,7 @@ $loanLateCharged = fr_has_table($conn, 'cl_late_fees') ? (float) (fr_rows($conn,
 $loanLateReceived = (float) (fr_rows($conn, "SELECT COALESCE(SUM(amount), 0) v FROM transactions WHERE transaction_type = 'Income' AND status = 'approved' AND category = 'Customer Loan Late Fees'")[0]['v'] ?? 0);
 $loanPct = fr_has_table($conn, 'cl_settings') ? (string) (fr_rows($conn, "SELECT value FROM cl_settings WHERE name = 'late_fee_pct'")[0]['value'] ?? '0') : '0';
 $pct = round((1 - SALES_SERVICE_PROFIT_RATE) * 100);
+$audit = fr_money_audit($conn); $auditBad = array_filter($audit, function ($r) { return !$r['ok']; });
 
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
@@ -161,6 +162,15 @@ $form = function (string $do, string $label, string $note, array $hidden = []) u
     <?php } ?>
 </div></div>
 <?php } ?>
+
+<div class="card border-0 shadow-sm mb-3"><div class="card-body">
+    <h5 class="mb-1">Every transaction and where it is reported</h5>
+    <p class="small text-muted mb-2">All approved money in and out, by kind, and the report line that counts it. Money that is not income or an expense (loans, stock, equipment, capital) is shown on the Balance Sheet instead. <?= $auditBad ? '<b class="text-danger">' . count($auditBad) . ' group(s) are not in any report: review them.</b>' : '<b class="text-success">Every transaction is counted in a report.</b>'; ?> "In a fund" and "In an account" show the trail of each one (accounts: from the tracking start).</p>
+    <div class="table-responsive"><table class="table table-sm small fr-tbl align-middle mb-0"><thead><tr><th>Kind</th><th>Category</th><th class="text-end">Entries</th><th class="text-end">Amount</th><th>Reported in</th><th class="text-end">In a fund</th><th class="text-end">In an account</th></tr></thead><tbody>
+    <?php foreach ($audit as $r) { ?><tr<?= $r['ok'] ? '' : ' class="table-danger"'; ?>><td><?= $r['kind'] === 'Income' ? 'Money in' : 'Money out'; ?></td><td><?= fr_e($r['category']); ?></td><td class="text-end"><?= $r['n']; ?></td><td class="text-end text-nowrap"><?= number_format($r['amount'], 2); ?></td><td><?= fr_e($r['where']); ?></td>
+        <td class="text-end<?= $r['fund_n'] < $r['n'] ? ' text-danger' : ''; ?>"><?= $r['fund_n'] . ' / ' . $r['n']; ?></td><td class="text-end<?= $r['acc_n'] < $r['acc_due'] ? ' text-danger' : ''; ?>"><?= $r['acc_due'] ? $r['acc_n'] . ' / ' . $r['acc_due'] : '—'; ?></td></tr><?php } ?>
+    </tbody></table></div>
+</div></div>
 
 <div class="row g-3 mb-4">
 <div class="col-lg-6"><div class="card border-0 shadow-sm h-100"><div class="card-body">

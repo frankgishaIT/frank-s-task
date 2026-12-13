@@ -33,6 +33,10 @@ if (($_GET['export'] ?? '') === 'csv') {
     if ($A['exists']) { $adjN = fr_rows($conn, "SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN direction = 'IN' THEN amount ELSE -amount END), 0) v FROM fa_adjustments WHERE status = 'Posted'")[0];
         fputcsv($o, ['Manual account adjustments (posted)', '', $adjN['v'], '', $adjN['n'] . ' adjustments', 'Review in Integration fixes; reverse those that only made up for missing money', 'Financial Accounts, Balance Sheet cash', 'Review']); }
     fputcsv($o, []);
+    fputcsv($o, ['Every transaction and where it is reported']);   // NEW (spec 21, Task 5)
+    fputcsv($o, ['Kind', 'Category', 'Entries', 'Amount', 'Reported in', 'In a fund', 'In an account (from tracking start)', 'Status']);
+    foreach (fr_money_audit($conn) as $r) { fputcsv($o, [$r['kind'], $r['category'], $r['n'], $r['amount'], $r['where'], $r['fund_n'] . ' / ' . $r['n'], $r['acc_due'] ? $r['acc_n'] . ' / ' . $r['acc_due'] : '', $r['ok'] ? 'Reported' : 'Not in any report']); }
+    fputcsv($o, []);
     fputcsv($o, ['Record', 'Date', 'What', 'Counted by the Balance Sheet', 'In the funds', 'Difference', 'Root cause', 'Explanation', 'Type', 'Flags', 'Review', 'Note']);
     foreach ($R['items'] as $i) { fputcsv($o, [$i['ref'], $i['date'], $i['what'], $i['bs'], $i['ledger'], $i['diff'], $i['cause_label'], $i['explain'], $i['kind'], implode(', ', $i['flags']), $i['review'], $i['review_note']]); }
     fputcsv($o, []);

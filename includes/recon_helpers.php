@@ -158,6 +158,57 @@ function fr_reconcile(mysqli $conn): array
 }
 
 /**
+ * NEW (spec 21, Task 1a / Task 5): EVERY APPROVED TRANSACTION AND WHERE IT IS REPORTED.
+ * Groups the approved income and expense transactions by kind and category and says which report line counts them
+ * (Income Statement, Expense Analysis, Balance Sheet) — or "not in any report" (a problem to review). Also checks the
+ * trail: each one has its fund entry, and, from the account tracking start, its Financial Account.
+ * Returns rows: kind, category, n, amount, where, ok (false = not reported), in_fund, fund_n, acc_n, acc_due.
+ */
+function fr_money_audit(mysqli $conn): array
+{
+    $hasFa = fr_has_table($conn, 'fa_movement_accounts');
+    $track = null;
+    if ($hasFa) { require_once __DIR__ . '/fin_accounts.php'; $track = fa_tracking_start($conn); }
+    $rows = fr_rows($conn, "SELECT t.transaction_type kind, COALESCE(NULLIF(t.category, ''), '—') cat, COALESCE(NULLIF(t.expense_category, ''), '') ecat, t.is_automatic auto,
+            (CASE WHEN s.id IS NULL THEN 0 ELSE 1 END) sale, COUNT(*) n, SUM(t.amount) amount,
+            SUM(CASE WHEN EXISTS (SELECT 1 FROM fund_movements m WHERE m.transaction_id = t.id OR (s.id IS NOT NULL AND m.ref_type IN ('SALE', 'SALE_COST', 'SALE_SVC_COST') AND m.ref_id = s.id)) THEN 1 ELSE 0 END) fund_n,   /* a sale payment reaches the funds through its sale */
+            SUM(CASE WHEN " . ($track ? "t.transaction_date >= '" . mysqli_real_escape_string($conn, $track) . "'" : '0') . " THEN 1 ELSE 0 END) acc_due,
+            SUM(CASE WHEN " . ($hasFa && $track ? "t.transaction_date >= '" . mysqli_real_escape_string($conn, $track) . "' AND EXISTS (SELECT 1 FROM fund_movements m JOIN fa_movement_accounts x ON x.movement_id = m.id WHERE m.transaction_id = t.id OR (s.id IS NOT NULL AND m.ref_type IN ('SALE', 'SALE_COST', 'SALE_SVC_COST') AND m.ref_id = s.id))" : '0') . " THEN 1 ELSE 0 END) acc_n
+        FROM transactions t LEFT JOIN sales s ON s.transaction_id = t.id
+        WHERE t.status = 'approved' AND t.transaction_type IN ('Income', 'Expense')
+        GROUP BY t.transaction_type, cat, ecat, t.is_automatic, sale ORDER BY t.transaction_type DESC, amount DESC");
+    $out = [];
+    foreach ($rows as $r) {
+        $c = $r['cat']; $e = $r['ecat']; $auto = (int) $r['auto'] === 1; $ok = true;
+        if ($r['kind'] === 'Income') {
+            if ((int) $r['sale']) { $w = 'Income Statement › Revenue (the sale itself)'; }
+            elseif ($c === 'Loan Received') { $w = 'Balance Sheet › Loans (money borrowed, not income)'; }
+            elseif ($c === 'Customer Loan Late Fees') { $w = 'Income Statement › Late payment charges — customer loans'; }
+            elseif ($c === 'Loan Principal Recovered') { $w = 'Balance Sheet › Customer loans receivable (principal back, not income)'; }
+            elseif ($c === 'Overdue Charges') { $w = 'Income Statement › Late payment charges — sales invoices (counted from the credit ledger)'; }
+            elseif (in_array($c, ['Capital', 'Capital Contribution', 'Investor Capital', 'Investment'], true)) { $w = 'Balance Sheet › Equity (capital put in)'; }
+            elseif (!$auto) { $w = 'Income Statement › Other income — ' . $c; }
+            else { $w = 'Not in any report — review'; $ok = false; }
+        } else {
+            if (!$auto) { $w = 'Income Statement and Expense Analysis › Operating expenses — ' . ($e ?: 'Uncategorised expenses'); }
+            elseif ($c === 'Service') { $w = 'Income Statement and Expense Analysis › Operating expenses — ' . ($e ?: 'Service') . ' (posted automatically)'; }
+            elseif ($c === 'Loyalty Reward') { $w = 'Income Statement › Customer loyalty rewards'; }
+            elseif ($c === 'Loan Charges') { $w = 'Income Statement › Finance costs (loan fees and charges)'; }
+            elseif ($c === 'Payroll') { $w = 'Income Statement › Salaries & wages (from the payslips; this is the payment)'; }
+            elseif ($c === 'Purchase (Re-stock)') { $w = 'Balance Sheet › Inventory; cost of sales when sold'; }
+            elseif ($c === 'Customer Loan Disbursed') { $w = 'Balance Sheet › Customer loans receivable (money lent, not an expense)'; }
+            elseif ($c === 'Loan Repayment') { $w = 'Balance Sheet › Loans (principal); interest in Finance costs'; }
+            elseif (in_array($c, ['Asset Purchase', 'Capital Fund purchase'], true)) { $w = 'Balance Sheet › Property & equipment; depreciation in the Income Statement'; }
+            else { $w = 'Not in any report — review'; $ok = false; }
+        }
+        $out[] = ['kind' => $r['kind'], 'category' => $c . ($e !== '' && $e !== $c ? ' › ' . $e : '') . ((int) $r['sale'] ? ' (sale payments)' : '') . ($auto ? ' · automatic' : ''),
+            'n' => (int) $r['n'], 'amount' => round((float) $r['amount'], 2), 'where' => $w, 'ok' => $ok,
+            'fund_n' => (int) $r['fund_n'], 'acc_n' => (int) $r['acc_n'], 'acc_due' => (int) $r['acc_due']];
+    }
+    return $out;
+}
+
+/**
  * NEW (spec 21, 1b): for each sale id, the 20% service cost due (profit rule) and what is already in the RM Capital Fund.
  * [sale_id => ['due' => float, 'posted' => float, 'missing' => float]] (only sales with services).
  */

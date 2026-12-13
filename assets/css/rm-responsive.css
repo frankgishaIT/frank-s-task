@@ -102,3 +102,7 @@ html, body { max-width: 100%; }
 .btn-outline-warning { --bs-btn-color: #E8590C; --bs-btn-border-color: #E8590C; --bs-btn-hover-bg: #E8590C; --bs-btn-hover-border-color: #E8590C; --bs-btn-hover-color: #fff; --bs-btn-active-bg: #E8590C; --bs-btn-active-color: #fff; color: #E8590C; border-color: #E8590C; }
 .table-warning { --bs-table-bg: #FFF0E6; --bs-table-color: #3B1A05; }
 .text-bg-warning { color: #fff !important; background-color: #E8590C !important; }
+.ek-page .ek-lbl { font-size: 11.5px; color: #6B7280; align-self: center; margin-right: 2px; font-weight: 400; }
+.ek-page { font-weight: 400; vertical-align: middle; }
+.rm-btn-warning { background: #FFF0E6 !important; color: #8A3305 !important; }
+.rm-btn-warning:hover { background: #FBC9A8 !important; color: #6B2804 !important; }

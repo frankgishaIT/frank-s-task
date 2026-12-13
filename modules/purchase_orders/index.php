@@ -36,7 +36,7 @@ $lowStockCount = count(po_low_stock_products($conn));
         <a href="../products/index.php" class="text-decoration-none small text-muted"><i class="bi bi-arrow-left"></i> Back to RM Offerings</a>
         <h2 class="mt-1">Purchase Orders</h2>
     </div>
-    <a href="create.php" class="rm-btn rm-btn-primary">+ New Purchase Order</a>
+    <div class="d-flex flex-wrap gap-1"><a href="analytics.php" class="rm-btn rm-btn-outline">Analytics</a><a href="purchase_orders_reports.php" class="rm-btn rm-btn-outline">Reports</a><a href="create.php" class="rm-btn rm-btn-primary">+ New Purchase Order</a></div><?php /* CHANGED (spec 21 Task 3): links to Analytics and Reports */ ?>
 </div>
 
 <?php if ($lowStockCount > 0) { ?>

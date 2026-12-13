@@ -30,7 +30,7 @@ $payrolls = mysqli_query($conn, 'SELECT payroll.*, users.names AS employee_name,
     <h2>Payroll Management</h2>
     <!-- NEW: Reports, next to Generate Payroll -->
     <div class="d-flex gap-2">
-        <a href="reports.php" class="btn btn-outline-primary">Reports</a>
+        <a href="analytics.php" class="btn btn-outline-primary">Analytics</a> <a href="reports.php" class="btn btn-outline-primary">Reports</a>
         <a href="create.php" class="btn btn-primary">+ Generate Payroll</a>
     </div>
 </div>

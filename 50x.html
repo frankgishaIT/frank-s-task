@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  NEW FILE: 50x.html (project root) — shown by the web server when the system itself has a problem (errors 500, 502,
+  503, 504: PHP stopped, an update in progress, the server overloaded). Plain HTML on purpose: it must work even when
+  PHP and the database do not. Switched on in nginx:  error_page 500 502 503 504 /50x.html;
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Temporarily unavailable · RISE MOTIVE</title>
+<style>
+    :root { --rm-blue: #1E2FE0; --rm-deep: #0B1A8C; --rm-ink: #1E2333; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; font-family: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body { background: #F6F8FC; color: var(--rm-ink); min-height: 100vh; display: flex; flex-direction: column; }
+    .e-head { position: relative; background: linear-gradient(100deg, var(--rm-deep) 0%, var(--rm-blue) 55%, #3D5BFF 100%); color: #fff; text-align: center; padding: 22px 16px 64px; overflow: hidden; }
+    .e-head::after { content: ""; position: absolute; left: -10%; right: -10%; bottom: -40px; height: 64px; background: #F6F8FC; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+    .e-head img { width: 72px; height: 72px; object-fit: contain; filter: grayscale(1) contrast(4); mix-blend-mode: screen; }
+    .e-head .n { font-weight: 800; letter-spacing: .06em; font-size: 1.3rem; margin-top: 6px; }
+    main { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: 0 16px 36px; }
+    .e-box { width: 100%; max-width: 560px; background: #fff; border-radius: 18px; box-shadow: 0 2px 12px rgba(16,24,64,.07); padding: 30px 28px; text-align: center; }
+    .e-ico { width: 72px; height: 72px; margin: 0 auto 6px; border-radius: 50%; background: #E8EDFD; display: flex; align-items: center; justify-content: center; }
+    h1 { font-size: 1.6rem; font-weight: 800; color: var(--rm-deep); margin: 8px 0 6px; }
+    p { color: #5A6275; margin: 0 0 8px; line-height: 1.5; }
+    .e-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
+    .e-btns a, .e-btns button { display: inline-flex; align-items: center; gap: 8px; border: 0; cursor: pointer; padding: 10px 22px; border-radius: 12px; font: inherit; font-weight: 700; text-decoration: none; }
+    .e-try { background: var(--rm-blue); color: #fff; }
+    .e-try:hover, .e-try:focus { background: var(--rm-deep); }
+    .e-home { background: #F1F3FA; color: var(--rm-deep); }
+    .e-home:hover, .e-home:focus { background: #E3E7F7; }
+    .e-help { margin-top: 18px; font-size: .9rem; color: #6B7286; }
+    .e-help a { color: var(--rm-blue); font-weight: 700; text-decoration: none; }
+    footer { background: linear-gradient(90deg, var(--rm-deep), var(--rm-blue)); color: #fff; text-align: center; font-weight: 800; padding: 16px; }
+    @media (max-width: 575.98px) { .e-box { padding: 24px 18px; } h1 { font-size: 1.3rem; } footer { font-size: .85rem; } }
+</style></head><body>
+<header class="e-head">
+    <img src="/assets/images/logo.jpg" alt="RISE MOTIVE" onerror="this.style.display='none'">
+    <div class="n">RISE MOTIVE</div>
+</header>
+<main>
+    <div class="e-box">
+        <div class="e-ico" aria-hidden="true"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1E2FE0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>
+        <h1>We'll be right back</h1>
+        <p>MY MOTIVE is temporarily unavailable, usually for a minute or two while it is being updated. Nothing you saved is lost.</p>
+        <p>Please try again shortly.</p>
+        <div class="e-btns">
+            <button type="button" class="e-try" onclick="location.reload()">Try again</button>
+            <a class="e-home" href="/welcome.php">Welcome page</a>
+        </div>
+        <div class="e-help">Still not working after a few minutes? Call RISE MOTIVE on <a href="tel:+250795344768">0795 344 768</a>.</div>
+    </div>
+</main>
+<footer>RISE MOTIVE · Rise Beyond Limits</footer>
+</body></html>

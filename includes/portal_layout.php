@@ -126,7 +126,7 @@ function portal_header(string $title, ?array $customer = null): void
         .table { font-size: .8rem; } .table > :not(caption) > * > * { padding: .45rem .35rem; } .table .ps-4 { padding-left: .6rem !important; } .table .btn-sm { padding: .15rem .55rem; font-size: .75rem; }
     }
     .offcanvas .p-side { width: auto; padding-bottom: 0; }
-</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=5"></head><body>
+</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=6"></head><body>
 <?php // NEW: festive season look (lights, snow, greeting on the portal home page) between the dates set by an Admin
 require_once __DIR__ . '/festive.php';
 echo fs_render(($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null, 'portal', (string) ($customer['name'] ?? ''),

@@ -18,7 +18,7 @@ $trends = $id ? [] : mi_category_trends($conn, 6);
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 mi_tabs($conn, 'monitor.php', $id ? $opps[0]['name'] . ' — results' : 'Implementation & results');
-if ($id) { mi_opp_nav($conn, $opps[0], 'decision.php'); }
+if ($id) { mi_opp_nav($conn, $opps[0], 'monitor.php'); }
 $m = function ($x) { return $x === null ? '—' : mi_money($x); };
 $vc = ['Selling faster than expected' => 'success', 'On track' => 'primary', 'Selling slower than expected' => 'danger', 'Too early to judge' => 'secondary', 'No estimate to compare' => 'secondary'];
 ?>

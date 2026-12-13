@@ -443,7 +443,7 @@ function mi_recommendation(mysqli $conn, array $o): array
 function mi_rec_badge(string $rec): string
 {
     $c = MI_PRODUCT_RECS[$rec] ?? MI_SERVICE_RECS[$rec] ?? 'secondary';
-    $st = ['success' => '#0FA968;color:#fff', 'primary' => '#1E2FE0;color:#fff', 'info' => '#E6F0FF;color:#1E2FE0;border:1px solid #C9D6FF', 'warning' => '#FFF4D6;color:#6B4E00;border:1px solid #F2DFA6',
+    $st = ['success' => '#0FA968;color:#fff', 'primary' => '#1E2FE0;color:#fff', 'info' => '#E6F0FF;color:#1E2FE0;border:1px solid #C9D6FF', 'warning' => '#FFF0E6;color:#8A3305;border:1px solid #FBC9A8',
            'secondary' => '#EEF0F5;color:#5B6275;border:1px solid #DDE1EA', 'danger' => '#FDECEC;color:#9B1C1C;border:1px solid #F5C2C2', 'dark' => '#1E2333;color:#fff'][$c];
     return '<span class="badge" style="background:' . $st . '">' . htmlspecialchars($rec, ENT_QUOTES, 'UTF-8') . '</span>';
 }

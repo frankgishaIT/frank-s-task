@@ -84,6 +84,23 @@ $pq = 'period=' . urlencode($per[2]) . ($per[2] === 'custom' ? '&from=' . $per[0
         <?php foreach ($topS as $r) { ?><tr><td class="ps-3"><a href="opportunity.php?id=<?= (int) $r['id']; ?>" class="fw-semibold text-decoration-none"><?= mi_e($r['name']); ?></a> <span class="small text-muted"><?= mi_e($r['sit'][1]); ?></span></td><td class="text-end"><?= (int) $r['st']['customers']; ?> customer(s)</td><td class="text-end"><?= (int) $r['st']['requests']; ?> request(s)</td><td><?= mi_level_badge($r['lvl']); ?></td></tr><?php } ?>
         <?php if (!$topS) { ?><tr><td class="text-center text-muted py-4">No service request in this period.</td></tr><?php } ?>
     </table></div></div></div>
+    <div class="row g-3 mi-side3">  <!-- CHANGED (spec 21 Task 2): these three cards sat at the bottom of a long right column on PC, leaving the left half empty; now side by side under the tables -->
+    <div class="col-md-4">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body small"><div class="fw-semibold mb-1">Demand levels</div>
+        <?php foreach (MI_DEMAND_LEVELS as $l => $c) { ?><div class="d-flex justify-content-between py-1"><a href="opportunities.php?level=<?= urlencode($l); ?>&amp;<?= mi_e($pq); ?>" class="text-decoration-none"><?= mi_level_badge($l); ?></a><strong><?= (int) ($lvls[$l] ?? 0); ?></strong></div><?php } ?></div></div>
+    </div>
+    <div class="col-md-4">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body small"><div class="fw-semibold mb-1">What happened to the customers</div>
+        <?php arsort($outcomes); foreach ($outcomes as $x => $n) { ?><div class="d-flex justify-content-between border-bottom py-1"><span><?= mi_e($x); ?></span><strong><?= (int) $n; ?></strong></div><?php } ?>
+        <?php if (!$outcomes) { ?><div class="text-muted">—</div><?php } ?>
+        <?php if ($sources) { arsort($sources); ?><div class="fw-semibold mt-2 mb-1">How requests came</div><?php foreach ($sources as $x => $n) { ?><div class="d-flex justify-content-between"><span><?= mi_e($x); ?></span><strong><?= (int) $n; ?></strong></div><?php } } ?></div></div>
+    </div>
+    <div class="col-md-4">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body small"><div class="d-flex justify-content-between"><span class="fw-semibold">New discoveries</span><a href="opportunities.php?origin=research&amp;period=all">All</a></div>
+        <?php foreach ($disc as $d) { ?><div class="border-bottom py-1"><a href="opportunity.php?id=<?= (int) $d['id']; ?>" class="fw-semibold text-decoration-none"><?= mi_e($d['name']); ?></a><div class="text-muted"><?= mi_e($d['discovery_source']); ?> · <?= mi_e($d['names']); ?> · <?= date('d M', strtotime($d['created_at'])); ?></div></div><?php } ?>
+        <?php if (!$disc) { ?><div class="text-muted">None in this period.</div><?php } ?></div></div>
+    </div>
+    </div>
 </div>
 <div class="col-xl-4">
     <?php if ($fin) { ?><div class="card border-0 shadow-sm mb-3"><div class="card-body small"><div class="fw-semibold mb-1">Financial overview</div>
@@ -103,14 +120,5 @@ $pq = 'period=' . urlencode($per[2]) . ($per[2] === 'custom' ? '&from=' . $per[0
         <div class="d-flex justify-content-between py-1"><span>Employees needing training</span><strong><?= count($biz['train']); ?></strong></div>
         <?php if ($biz['gapTypes']) { ?><div class="text-muted"><?= mi_e(implode(' · ', array_map(function ($t) { return MI_GAP_TYPES[$t] ?? $t; }, array_keys($biz['gapTypes'])))); ?></div><?php } ?>
     </div></div><?php } ?>
-    <div class="card border-0 shadow-sm mb-3"><div class="card-body small"><div class="fw-semibold mb-1">Demand levels</div>
-        <?php foreach (MI_DEMAND_LEVELS as $l => $c) { ?><div class="d-flex justify-content-between py-1"><a href="opportunities.php?level=<?= urlencode($l); ?>&amp;<?= mi_e($pq); ?>" class="text-decoration-none"><?= mi_level_badge($l); ?></a><strong><?= (int) ($lvls[$l] ?? 0); ?></strong></div><?php } ?></div></div>
-    <div class="card border-0 shadow-sm mb-3"><div class="card-body small"><div class="fw-semibold mb-1">What happened to the customers</div>
-        <?php arsort($outcomes); foreach ($outcomes as $x => $n) { ?><div class="d-flex justify-content-between border-bottom py-1"><span><?= mi_e($x); ?></span><strong><?= (int) $n; ?></strong></div><?php } ?>
-        <?php if (!$outcomes) { ?><div class="text-muted">—</div><?php } ?>
-        <?php if ($sources) { arsort($sources); ?><div class="fw-semibold mt-2 mb-1">How requests came</div><?php foreach ($sources as $x => $n) { ?><div class="d-flex justify-content-between"><span><?= mi_e($x); ?></span><strong><?= (int) $n; ?></strong></div><?php } } ?></div></div>
-    <div class="card border-0 shadow-sm mb-3"><div class="card-body small"><div class="d-flex justify-content-between"><span class="fw-semibold">New discoveries</span><a href="opportunities.php?origin=research&amp;period=all">All</a></div>
-        <?php foreach ($disc as $d) { ?><div class="border-bottom py-1"><a href="opportunity.php?id=<?= (int) $d['id']; ?>" class="fw-semibold text-decoration-none"><?= mi_e($d['name']); ?></a><div class="text-muted"><?= mi_e($d['discovery_source']); ?> · <?= mi_e($d['names']); ?> · <?= date('d M', strtotime($d['created_at'])); ?></div></div><?php } ?>
-        <?php if (!$disc) { ?><div class="text-muted">None in this period.</div><?php } ?></div></div>
 </div></div>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

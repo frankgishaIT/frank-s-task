@@ -68,13 +68,13 @@ function mi_tabs(mysqli $conn, string $active, string $title, string $right = ''
     $tabs = [['index.php', 'Dashboard', 'view'], ['request.php', 'Record a request', 'request'], ['requests.php', 'Requests', 'view'], ['opportunities.php', 'Demand analysis', 'view'],
              ['recommendations.php', 'Recommendations', 'research'], ['monitor.php', 'Implementation & results', 'research'], ['gaps.php', 'Capability gaps', 'research'],
              ['discover.php', 'New product discovery', 'request'], ['reports.php', 'Reports', 'reports'], ['skills.php', 'Employee skills', 'research'], ['settings.php', 'Settings', 'settings']];
-    echo '<style>.mi-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.mi-tabs::-webkit-scrollbar{display:none}.mi-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+    echo '<style>.mi-tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px}@media (max-width:767.98px){.mi-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.mi-tabs::-webkit-scrollbar{height:3px}.mi-tabs::-webkit-scrollbar-thumb{background:#C9CEDB;border-radius:3px}}.mi-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
         .mi-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}.mi-k .lbl{font-size:12px;color:#6B7280}.mi-k .val{font-weight:700;font-size:1.3rem;color:#0B1A8C}.mi-k .sub{font-size:11.5px;color:#8A90A2}
         .mi-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}.mi-tbl td,.mi-tbl th{font-size:13px;vertical-align:middle}</style>';
     echo '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2"><div><h3 class="mb-0">' . mi_e($title) . '</h3><div class="small text-muted">RM Market Insights · Discover demand. Make smarter stock decisions.</div></div>' . $right . '</div>';
     echo '<div class="mi-tabs">';
     foreach ($tabs as [$f, $l, $p]) { if (mic($conn, $p)) { echo '<a href="' . $f . '" class="' . ($f === $active ? 'on' : '') . '">' . $l . '</a>'; } }
-    echo '</div>';
+    echo '</div><script>(function(){var t=document.querySelector(".mi-tabs a.on");if(t&&t.parentElement.scrollWidth>t.parentElement.clientWidth){t.parentElement.scrollLeft=t.offsetLeft-16;}})();</script>'; // CHANGED (spec 21 Task 2): on PC all tabs show (they wrap); before, the last tabs (Reports, Employee skills, Settings) were cut off behind a hidden scrollbar. On phones the row scrolls, with a visible bar, to the open tab.
     foreach (['success' => 'success', 'error' => 'danger'] as $k => $c) { if (!empty($_GET[$k])) { echo '<div class="alert alert-' . $c . ' py-2 small">' . mi_e($_GET[$k]) . '</div>'; } }
 }
 
@@ -87,7 +87,7 @@ function mi_level_badge(string $l): string
 
 function mi_status_badge(string $s): string
 {
-    $c = ['New' => '#EEF3FF;color:#0B1A8C', 'Under Review' => '#FFF4D6;color:#6B4E00', 'More Information Required' => '#FFF4D6;color:#6B4E00', 'Recommended' => '#E7F7EF;color:#0A6B43',
+    $c = ['New' => '#EEF3FF;color:#0B1A8C', 'Under Review' => '#FFF0E6;color:#8A3305', 'More Information Required' => '#FFF0E6;color:#8A3305', 'Recommended' => '#E7F7EF;color:#0A6B43',
           'Approved' => '#0FA968;color:#fff', 'Rejected' => '#FDECEC;color:#9B1C1C', 'Deferred' => '#F1F2F6;color:#5B6275', 'In Implementation' => '#E6F0FF;color:#1E2FE0',
           'Launched/Active' => '#1E2FE0;color:#fff', 'Completed' => '#E9ECF3;color:#1E2333'][$s] ?? '#F1F2F6;color:#5B6275';
     return '<span class="mi-pill" style="background:' . $c . '">' . mi_e($s) . '</span>';
@@ -100,6 +100,7 @@ function mi_opp_nav(mysqli $conn, array $o, string $active): void
     $n = [['opportunity.php', 'Demand', 'view']];
     if ($o['kind'] === 'product') { $n[] = ['quotes.php', 'Suppliers', 'research']; } else { $n[] = ['capability.php', 'Capability', 'research']; }
     $n[] = ['feasibility.php', 'Feasibility & recommendation', 'research']; $n[] = ['decision.php', 'Decision', 'research'];
+    if (in_array($o['status'] ?? '', ['In Implementation', 'Launched/Active', 'Completed'], true) || $active === 'monitor.php') { $n[] = ['monitor.php', 'Results', 'research']; } // NEW (spec 21 Task 2): the results page had no button of its own (Decision lit up there)
     echo '<div class="d-flex flex-wrap gap-1 mb-3">';
     foreach ($n as [$f, $l, $p]) {
         if ($f !== 'opportunity.php' && !mic($conn, $p) && !($f === 'decision.php' && mic($conn, 'approve')) && !($f === 'feasibility.php' && mic($conn, 'finance'))) { continue; }

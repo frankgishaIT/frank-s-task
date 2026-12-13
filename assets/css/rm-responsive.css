@@ -89,3 +89,16 @@ html, body { max-width: 100%; }
 .ek-chart:hover .ek-chart-tools, .ek-chart-tools:focus-within { opacity: 1; }
 @media (hover: none) { .ek-chart-tools { opacity: .9; } }
 @media print { .ek-bar, .ek-chart-tools, .ek-swipe, .ek-page { display: none !important; } }
+
+/* NEW (spec 21): no yellow in MY MOTIVE. Bootstrap's "warning" colour (yellow) becomes a calm orange everywhere:
+   badges, alerts, buttons, text and borders. Meaning is unchanged (attention / pending). */
+:root { --bs-warning: #E8590C; --bs-warning-rgb: 232, 89, 12; --bs-warning-text-emphasis: #8A3305; --bs-warning-bg-subtle: #FFF0E6; --bs-warning-border-subtle: #FBC9A8; }
+.bg-warning { background-color: #E8590C !important; color: #fff !important; }
+.bg-warning.text-dark, .badge.bg-warning.text-dark { color: #fff !important; }
+.text-warning { color: #E8590C !important; }
+.border-warning { border-color: #E8590C !important; }
+.alert-warning { --bs-alert-color: #8A3305; --bs-alert-bg: #FFF0E6; --bs-alert-border-color: #FBC9A8; --bs-alert-link-color: #8A3305; color: #8A3305; background-color: #FFF0E6; border-color: #FBC9A8; }
+.btn-warning { --bs-btn-color: #fff; --bs-btn-bg: #E8590C; --bs-btn-border-color: #E8590C; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #C94C0A; --bs-btn-hover-border-color: #C94C0A; --bs-btn-active-bg: #B04208; --bs-btn-active-color: #fff; color: #fff; background-color: #E8590C; border-color: #E8590C; }
+.btn-outline-warning { --bs-btn-color: #E8590C; --bs-btn-border-color: #E8590C; --bs-btn-hover-bg: #E8590C; --bs-btn-hover-border-color: #E8590C; --bs-btn-hover-color: #fff; --bs-btn-active-bg: #E8590C; --bs-btn-active-color: #fff; color: #E8590C; border-color: #E8590C; }
+.table-warning { --bs-table-bg: #FFF0E6; --bs-table-color: #3B1A05; }
+.text-bg-warning { color: #fff !important; background-color: #E8590C !important; }

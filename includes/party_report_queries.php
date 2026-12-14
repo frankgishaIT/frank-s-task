@@ -8,6 +8,7 @@
  *   - transactions.party_id          the business party of a manual income or expense
  *   - purchase_orders.supplier_party_id   the supplier of a purchase-order payment (the payment is the
  *                                        transaction linked to the PO in the fund ledger)
+ *   - dl_payments.party_id           (spec 22) the RM Tasker of a Tasker payment
  * Every transaction is read ONCE (its own party, otherwise the PO's supplier), so nothing is counted twice.
  * Rejected and deleted transactions are left out.
  *   Payables:    approved expense = Paid;   pending expense = Pending approval (outstanding)
@@ -69,7 +70,12 @@ function party_report_build(mysqli $conn, string $type, array $req): array
         $filters[] = ['Status', $status];
     }
 
-    // One row per transaction: its own party, otherwise (payments of purchase orders) the PO's supplier.
+    // One row per transaction: its own party, otherwise (payments of purchase orders) the PO's supplier,
+    // otherwise (CHANGED, spec 22) the RM Tasker paid by a Tasker payment.
+    static $hasDl = null;
+    if ($hasDl === null) { try { $hasDl = (bool) @mysqli_query($conn, 'SELECT party_id FROM dl_payments LIMIT 1'); } catch (Throwable $e) { $hasDl = false; } }
+    $dlJoin = $hasDl ? "LEFT JOIN (SELECT transaction_id, MIN(party_id) AS party_id FROM dl_payments WHERE transaction_id IS NOT NULL AND status <> 'Void' GROUP BY transaction_id) dlp ON dlp.transaction_id = t.id" : '';
+    $dlCol = $hasDl ? ', dlp.party_id' : '';
     $rows = sales_report_fetch($conn, "SELECT t.id, t.transaction_date, t.amount, t.status, t.category, t.expense_category, t.description,
             bp.id AS party_id, bp.type AS party_type, COALESCE(NULLIF(bp.business_name, ''), bp.name) AS party, pol.po_id
         FROM transactions t
@@ -77,7 +83,8 @@ function party_report_build(mysqli $conn, string $type, array $req): array
                    WHERE ref_type = 'PO' AND movement_type = 'EXPENSE' AND transaction_id IS NOT NULL GROUP BY transaction_id) pol
                ON pol.transaction_id = t.id
         LEFT JOIN purchase_orders po ON po.id = pol.po_id
-        JOIN business_parties bp ON bp.id = COALESCE(t.party_id, po.supplier_party_id)
+        " . $dlJoin . "
+        JOIN business_parties bp ON bp.id = COALESCE(t.party_id, po.supplier_party_id" . $dlCol . ")
         WHERE " . implode(' AND ', $where) . "
         ORDER BY t.transaction_date, t.id", $bt, $params);
 

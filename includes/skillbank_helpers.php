@@ -18,7 +18,7 @@ require_once __DIR__ . '/access_control.php';
 const SB_SCHEMA = '1';
 const SB_LEVELS = [1 => 'Basic', 2 => 'Intermediate', 3 => 'Advanced', 4 => 'Expert'];
 const SB_STATUSES = [
-    'Declared' => '#F1F2F6;color:#5B6275', 'Under Assessment' => '#FFF4D6;color:#6B4E00', 'Verified' => '#E7F7EF;color:#0A6B43',
+    'Declared' => '#F1F2F6;color:#5B6275', 'Under Assessment' => '#FFF0E6;color:#8A3305', 'Verified' => '#E7F7EF;color:#0A6B43',
     'Partially Verified' => '#E6F0FF;color:#1E2FE0', 'Workplace Proven' => '#0A6B43;color:#fff', 'Needs Reassessment' => '#FFE8CC;color:#8A4B00',
     'Expired' => '#FDECEC;color:#9B1C1C', 'Not Verified' => '#FDECEC;color:#9B1C1C',
 ];

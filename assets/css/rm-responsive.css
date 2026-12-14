@@ -137,3 +137,10 @@ html, body { max-width: 100%; }
     /* on PC the buttons stay on one line; the title's own description wraps instead */
     .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :last-child:not(:has(h1, h2)) { flex-wrap: nowrap; flex-shrink: 0; }
 }
+
+/* (spec 22, follow-up) key-figure rows: on wide screens a row of many tiles (class col-xl / col-xxl) wraps to a
+   second line instead of squeezing every tile, so amounts such as "RWF 2,404,043" stay on one line. */
+@media (min-width: 1200px) {
+    .row > .col-xl, .row > .col-xxl { flex: 1 0 190px; width: auto; max-width: 100%; }
+    .row > .col-xl .card-body .fw-bold, .row > .col-xxl .card-body .fw-bold { overflow-wrap: normal; word-break: normal; }
+}

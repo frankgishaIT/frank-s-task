@@ -50,7 +50,7 @@ function ap_previous(string $from, string $to): array
 /** "+12% vs previous period" */
 function ap_change(float $now, float $before): string
 {
-    if (abs($before) < 0.005) { return $now > 0 ? 'new in this period' : 'no change'; }
+    if (abs($before) < 0.005) { return $now > 0 ? 'none in the previous period' : 'same as the previous period'; }
     $c = round(($now - $before) / abs($before) * 100, 1);
     return ($c > 0 ? '+' : '') . $c . '% vs previous period';
 }
@@ -81,15 +81,16 @@ function ap_select(string $name, string $label, array $options, string $value, s
     return $h . '</select></div>';
 }
 
-/** $tiles: [[label, value, note], …] */
+/** $tiles: [[label, value, note, link?], …] */
 function ap_tiles(array $tiles): void
 {
     echo '<div class="row g-2 mb-3 ek-figs">';
     foreach ($tiles as $t) {
-        echo '<div class="col-6 col-md-4 col-xl-3 col-xxl"><div class="card border-0 shadow-sm h-100 stat-card"><div class="card-body py-2 px-3"><div class="small text-muted stat-label">' . ap_e($t[0]) . '</div><div class="fw-bold stat-value" style="font-size:1.05rem">' . ap_e($t[1]) . '</div>'
-            . (!empty($t[2]) ? '<div class="text-muted" style="font-size:11px">' . ap_e($t[2]) . '</div>' : '') . '</div></div></div>';
+        $href = $t[3] ?? '';   // (spec 22) a tile can open the records behind its figure
+        echo '<div class="col-6 col-md-4 col-xl-3 col-xxl">' . ($href ? '<a href="' . ap_e($href) . '" class="text-decoration-none text-reset ap-tile-link" title="Open the records behind this figure">' : '') . '<div class="card border-0 shadow-sm h-100 stat-card"><div class="card-body py-2 px-3"><div class="small text-muted stat-label">' . ap_e($t[0]) . '</div><div class="fw-bold stat-value" style="font-size:1.05rem">' . ap_e($t[1]) . '</div>'
+            . (!empty($t[2]) ? '<div class="text-muted" style="font-size:11px">' . ap_e($t[2]) . '</div>' : '') . '</div></div>' . ($href ? '</a>' : '') . '</div>';
     }
-    echo '</div>';
+    echo '</div><style>.ap-tile-link .card{transition:box-shadow .15s}.ap-tile-link:hover .card{box-shadow:0 4px 14px rgba(30,47,224,.14)!important}</style>';
 }
 
 /** $t: ['title' => …, 'columns' => […], 'rows' => [[…]], 'note' => '', 'foot' => […] ] */
@@ -100,7 +101,7 @@ function ap_table(array $t): void
     echo '<div class="table-responsive"><table class="table table-sm small mb-0"><thead><tr>';
     foreach ($t['columns'] as $i => $c) { echo '<th class="text-nowrap' . (!empty($t['num'][$i]) ? ' text-end' : '') . '">' . ap_e($c) . '</th>'; }
     echo '</tr></thead><tbody>';
-    foreach ($t['rows'] as $r) { echo '<tr>'; foreach (array_values($r) as $i => $c) { echo '<td' . (!empty($t['num'][$i]) ? ' class="text-end text-nowrap"' : '') . '>' . ap_e($c) . '</td>'; } echo '</tr>'; }
+    foreach ($t['rows'] as $r) { echo '<tr>'; foreach (array_values($r) as $i => $c) { echo '<td' . (!empty($t['num'][$i]) ? ' class="text-end text-nowrap"' : '') . '>' . (is_array($c) ? '<a href="' . ap_e($c[1]) . '">' . ap_e($c[0]) . '</a>' : ap_e($c)) . '</td>'; } echo '</tr>'; }   // (spec 22) a cell [text, link] opens the record
     echo '</tbody>';
     if (!empty($t['foot'])) { echo '<tfoot><tr class="fw-bold">'; foreach (array_values($t['foot']) as $i => $c) { echo '<td' . (!empty($t['num'][$i]) ? ' class="text-end text-nowrap"' : '') . '>' . ap_e($c) . '</td>'; } echo '</tr></tfoot>'; }
     echo '</table></div>' . (!empty($t['note']) ? '<div class="small text-muted mt-1">' . ap_e($t['note']) . '</div>' : '') . '</div></div>';

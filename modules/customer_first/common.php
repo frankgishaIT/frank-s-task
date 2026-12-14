@@ -35,7 +35,7 @@ function cf_tabs(mysqli $conn, string $active, string $title, string $right = ''
 {
     $u = (int) cf_uid();
     $mine = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM cf_escalations WHERE to_user = $u AND status IN ('Open', 'More information')"))[0];
-    $tabs = [['new.php', 'New customer request', 'record'], ['cases.php', 'Requests', 'record'], ['cases.php?view=escalated', 'Escalated to me' . ($mine ? ' (' . $mine . ')' : ''), 'record'], ['index.php', 'Monitoring', 'manage']];
+    $tabs = [['new.php', 'New customer request', 'record'], ['cases.php', 'Requests', 'record'], ['cases.php?view=escalated', 'Escalated to me' . ($mine ? ' (' . $mine . ')' : ''), 'record'], ['index.php', 'Monitoring', 'manage'], ['analytics.php', 'Analytics', 'manage']]; // NEW (spec 22): Analytics
     echo '<style>.cf-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.cf-tabs::-webkit-scrollbar{display:none}.cf-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
         .cf-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}.cf-k .lbl{font-size:12px;color:#6B7280}.cf-k .val{font-weight:700;font-size:1.25rem;color:#0B1A8C}.cf-k .sub{font-size:11.5px;color:#8A90A2}.cf-tbl td,.cf-tbl th{font-size:13px;vertical-align:middle}</style>';
     echo '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2"><div><h3 class="mb-0">' . cf_e($title) . '</h3><div class="small text-muted">RM Customer First · don\'t lose a customer without exploring every possible solution</div></div>' . $right . '</div>';

@@ -101,6 +101,7 @@ JS
 .ce-light .ce-btn{border-color:#D8DCE6;background:#fff;color:#1E2333}
 .ce-snap, .ce-snap *{animation:none !important;transition:none !important}
 .ce-snap .be-confetti{display:none !important}
+.ce-snap [class*="pill"], .ce-snap [class*="chip"], .ce-snap .badge, .ce-snap [class*="-tag"], .ce-snap .text-nowrap{white-space:nowrap !important;overflow:visible !important} /* (spec 22) in the picture, short labels never break onto two lines */
 @media print{.ce-tools{display:none !important}}
 </style>';
 }

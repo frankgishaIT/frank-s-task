@@ -81,15 +81,29 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
 </div></div>
 <?php } ?>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small mb-1">Total Current Assets Value</div>
-            <div class="fs-4 fw-bold" style="color:var(--accent-blue);">RWF <?= money($totalCurrentValue); ?></div>
-            <!-- CHANGED: the total now includes Under Maintenance assets (they are still owned), the same as the RM Capital Fund. -->
-            <div class="text-muted" style="font-size:11px;">Sum of current values, Active and Under Maintenance assets</div>
-        </div></div>
-    </div>
+<?php /* CHANGED (spec 22): one compact row of key figures instead of a single large card */
+$amSum = ['n' => 0, 'active' => 0, 'maint' => 0, 'cost' => 0.0, 'dep' => 0.0];
+foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT status, COUNT(*) n, COALESCE(SUM(acquisition_value), 0) cost, COALESCE(SUM(current_value), 0) cur FROM assets WHERE deleted_at IS NULL AND status IN ('Active', 'Under Maintenance') GROUP BY status"), MYSQLI_ASSOC) as $r) {
+    $amSum['n'] += (int) $r['n']; $amSum[$r['status'] === 'Active' ? 'active' : 'maint'] += (int) $r['n']; $amSum['cost'] += (float) $r['cost']; $amSum['dep'] += (float) $r['cost'] - (float) $r['cur'];
+} ?>
+<div class="row row-cols-2 row-cols-lg-4 g-2 mb-4">
+    <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="text-muted small text-truncate" title="Sum of current values, Active and Under Maintenance assets">Total current value</div>
+        <div class="fw-bold text-nowrap" style="font-size:1.1rem;color:var(--accent-blue);">RWF <?= money($totalCurrentValue); ?></div>
+        <div class="text-muted text-truncate" style="font-size:11px;">Active and under maintenance</div>
+    </div></div></div>
+    <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="text-muted small">Assets in use</div><div class="fw-bold" style="font-size:1.1rem"><?= number_format($amSum['n']); ?></div>
+        <div class="text-muted text-truncate" style="font-size:11px;"><?= $amSum['active']; ?> active · <?= $amSum['maint']; ?> under maintenance</div>
+    </div></div></div>
+    <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="text-muted small">Purchase value</div><div class="fw-bold text-nowrap" style="font-size:1.1rem">RWF <?= money($amSum['cost']); ?></div>
+        <div class="text-muted text-truncate" style="font-size:11px;">what the assets in use cost</div>
+    </div></div></div>
+    <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="text-muted small">Depreciation to date</div><div class="fw-bold text-nowrap" style="font-size:1.1rem">RWF <?= money(max(0, $amSum['dep'])); ?></div>
+        <div class="text-muted text-truncate" style="font-size:11px;"><?= $amSum['cost'] > 0 ? round(max(0, $amSum['dep']) / $amSum['cost'] * 100, 1) . '% of the purchase value' : '—'; ?></div>
+    </div></div></div>
 </div>
 
 <!-- CHANGED: same card and table style as the other lists. -->

@@ -106,3 +106,34 @@ html, body { max-width: 100%; }
 .ek-page { font-weight: 400; vertical-align: middle; }
 .rm-btn-warning { background: #FFF0E6 !important; color: #8A3305 !important; }
 .rm-btn-warning:hover { background: #FBC9A8 !important; color: #6B2804 !important; }
+
+/* ---- (spec 22) page export menu: one compact "Export" button with the page's own buttons ---- */
+.ek-dd { position: relative; display: inline-flex; vertical-align: middle; }
+.ek-dd-inline { font-size: 1rem; font-weight: 400; }
+.ek-dd-btn { white-space: nowrap; }
+.ek-dd-btn .ek-dd-caret { font-size: .7em; margin-left: 2px; }
+.ek-dd-menu { display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 1050; min-width: 170px; padding: 4px; background: #fff; border: 1px solid #E4E7EF; border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 30, 60, .12); }
+.ek-dd.open .ek-dd-menu { display: block; }
+.ek-dd-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; background: none; border-radius: 7px; font-size: 13px; color: #1E2333; text-align: left; cursor: pointer; }
+.ek-dd-item:hover, .ek-dd-item:focus { background: #F2F5F9; color: #1E2FE0; outline: none; }
+.ek-dd-inline .ek-dd-menu { left: 0; right: auto; }
+
+/* ---- (spec 22) page headers: title left, every button of the page on one tidy row on the right ----
+   The same size for all header buttons (outline, primary, dropdowns), centred on the title line. */
+@media (min-width: 768px) {
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) { flex-wrap: nowrap; align-items: center; column-gap: 16px; }
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :last-child:not(:has(h1, h2)) { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; flex: 0 1 auto; }
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :last-child:not(:has(h1, h2)) :is(.btn, .rm-btn):not(.dropdown-item) { font-size: .84rem; padding: .34rem .75rem; line-height: 1.35; border-radius: 8px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; font-weight: 500; }
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :last-child:not(:has(h1, h2)) :is(.btn, .rm-btn) i { margin-right: 0 !important; }
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :is(h1, h2) { margin-bottom: 0; }
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :first-child { flex: 1 1 auto; }
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :first-child .small { max-width: 60ch; }
+}
+@media (min-width: 768px) {
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :last-child:not(:has(h1, h2)) .rm-btn-secondary { background: #fff !important; border: 1px solid #C9CEDB; color: #3A4256 !important; }
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :last-child:not(:has(h1, h2)) .rm-btn-secondary:hover { border-color: #1E2FE0; color: #1E2FE0 !important; }
+}
+@media (min-width: 1200px) {
+    /* on PC the buttons stay on one line; the title's own description wraps instead */
+    .content .d-flex.justify-content-between:has(> h1, > h2, > div > h1, > div > h2) > :last-child:not(:has(h1, h2)) { flex-wrap: nowrap; flex-shrink: 0; }
+}

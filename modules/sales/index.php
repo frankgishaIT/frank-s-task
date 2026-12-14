@@ -88,6 +88,10 @@ function sale_pending_reason_badges($row) {
 <div class="alert alert-success alert-dismissible fade show" role="alert">
     <?= htmlspecialchars($_GET['success'], ENT_QUOTES, 'UTF-8'); ?>
     <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php } ?>
+<?php if (isset($_GET['info'])) { /* NEW (spec 22) */ ?>
+<div class="alert alert-info alert-dismissible fade show" role="alert">
+    <?= htmlspecialchars($_GET['info'], ENT_QUOTES, 'UTF-8'); ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php } ?>
 <?php if (isset($_GET['error'])) { ?>
 <div class="alert alert-danger alert-dismissible fade show" role="alert">
     <?= htmlspecialchars($_GET['error'], ENT_QUOTES, 'UTF-8'); ?>
@@ -250,43 +254,31 @@ function sale_pending_reason_badges($row) {
                     <?php } ?>
                 </td>
                 <td><?= sale_status_badge($sale['status']); ?></td>
-                <td class="text-nowrap">
-                    <a href="invoice.php?id=<?= (int) $sale['id']; ?>" target="_blank" class="btn btn-outline-primary btn-sm">Invoice</a>
-                    <?php foreach ($dlBySale[(int) $sale['id']] ?? [] as $dlR) { /* NEW (Delegations) */ ?>
-                        <a href="../delegations/view.php?id=<?= (int) $dlR['id']; ?>" class="btn btn-outline-secondary btn-sm" title="<?= htmlspecialchars($dlR['status'], ENT_QUOTES, 'UTF-8'); ?>"><i class="bi bi-people"></i> DL<?= str_pad((string) (int) $dlR['id'], 6, '0', STR_PAD_LEFT); ?></a>
-                    <?php } ?>
-                    <?php if (!empty($dlNeed[(int) $sale['id']]) && $sale['status'] !== 'Cancelled' && access_can('delegations.create', $conn)) { ?>
-                        <a href="../delegations/new.php?sale=<?= (int) $sale['id']; ?>" class="btn btn-warning btn-sm" title="Give the external service to an RM Tasker"><i class="bi bi-people"></i> Delegate</a>
-                    <?php } ?>
-                    <?php if (!empty($dlHasSvc[(int) $sale['id']])) { // NEW: delivery status of the services (internal or by an RM Tasker) ?>
-                        <a href="delivery.php?sale=<?= (int) $sale['id']; ?>" class="btn btn-outline-secondary btn-sm" title="Who delivers the service, and its status"><i class="bi bi-truck"></i> Delivery</a>
-                    <?php } ?>
-
-                    <?php if ($owes) { ?>
-                        <a href="pay_credit.php?id=<?= (int) $sale['id']; ?>" class="btn btn-outline-success btn-sm">Pay</a>
-                    <?php } ?>
-                    <?php if ($canSendSms && !empty($sale['payment_deadline'])) { ?>
-                        <!-- NEW: the invoice's credit ledger (principal, payments, overdue charges, waivers) -->
-                        <a href="ledger.php?id=<?= (int) $sale['id']; ?>" class="btn btn-outline-secondary btn-sm" title="Credit ledger">Ledger</a>
-                    <?php } ?>
-
-                    <?php if ($owes && $canSendSms && !empty($sale['customer_id'])) { ?>
-                        <!-- NEW: credit reminder SMS to this customer (opens Send SMS, ready to check and send). -->
-                        <a href="../sms/sms_compose.php?group=customer&id=<?= (int) $sale['customer_id']; ?>&template=credit" class="btn btn-outline-primary btn-sm" title="Send an SMS reminder to this customer"><i class="bi bi-chat-dots"></i> SMS</a>
-                    <?php } ?>
-
-                    <?php if (in_array($sale['status'], ['Credit', 'Partially Paid', 'Paid'], true)) { ?>
-                        <?php if (in_array($role, ['Admin', 'Manager'], true)) { ?>
-                            <?php if (!empty($sale['cancel_requested_by'])) { ?>
-                                <a href="review_cancel_request.php?id=<?= (int) $sale['id']; ?>" class="btn btn-warning btn-sm">Review Request</a>
-                            <?php } else { ?>
-                                <a href="cancel.php?id=<?= (int) $sale['id']; ?>" class="btn btn-outline-danger btn-sm">Cancel</a>
-                            <?php } ?>
-                        <?php } elseif (!empty($sale['cancel_requested_by'])) { ?>
-                            <span class="badge bg-secondary">Cancel Requested</span>
-                        <?php } else { ?>
-                            <a href="request_cancel.php?id=<?= (int) $sale['id']; ?>" class="btn btn-outline-danger btn-sm">Request Cancel</a>
-                        <?php } ?>
+                <td class="text-nowrap sl-actions"><?php /* CHANGED (spec 22): Invoice, Pay and SMS stay in view; every other action is in the ⋮ menu */
+                    $sid = (int) $sale['id']; $more = [];
+                    foreach ($dlBySale[$sid] ?? [] as $dlR) { $more[] = ['../delegations/view.php?id=' . (int) $dlR['id'], 'bi-people', 'Delegation DL' . str_pad((string) (int) $dlR['id'], 6, '0', STR_PAD_LEFT) . ' (' . $dlR['status'] . ')', '']; }
+                    if (!empty($dlNeed[$sid]) && $sale['status'] !== 'Cancelled' && access_can('delegations.create', $conn)) { $more[] = ['../delegations/new.php?sale=' . $sid, 'bi-person-plus', 'Delegate to an RM Tasker', 'text-primary fw-semibold']; }
+                    if (!empty($dlHasSvc[$sid])) { $more[] = ['delivery.php?sale=' . $sid, 'bi-truck', 'Delivery of the services', '']; }
+                    if ($canSendSms && !empty($sale['payment_deadline'])) { $more[] = ['ledger.php?id=' . $sid, 'bi-journal-text', 'Credit ledger', '']; }
+                    $cancelNote = '';
+                    if (in_array($sale['status'], ['Credit', 'Partially Paid', 'Paid'], true)) {
+                        if (in_array($role, ['Admin', 'Manager'], true)) {
+                            if (!empty($sale['cancel_requested_by'])) { $more[] = ['review_cancel_request.php?id=' . $sid, 'bi-exclamation-circle', 'Review cancel request', 'text-danger fw-semibold']; $cancelNote = 'Cancel requested'; }
+                            else { $more[] = ['cancel.php?id=' . $sid, 'bi-x-circle', 'Cancel sale', 'text-danger']; }
+                        } elseif (!empty($sale['cancel_requested_by'])) { $cancelNote = 'Cancel requested'; }
+                        else { $more[] = ['request_cancel.php?id=' . $sid, 'bi-x-circle', 'Request cancel', 'text-danger']; }
+                    } ?>
+                    <a href="invoice.php?id=<?= $sid; ?>" target="_blank" class="btn btn-outline-primary btn-sm">Invoice</a>
+                    <?php if ($owes) { ?><a href="pay_credit.php?id=<?= $sid; ?>" class="btn btn-outline-success btn-sm">Pay</a><?php } ?>
+                    <?php if ($owes && $canSendSms && !empty($sale['customer_id'])) { ?><a href="../sms/sms_compose.php?group=customer&id=<?= (int) $sale['customer_id']; ?>&template=credit" class="btn btn-outline-primary btn-sm" title="Send an SMS reminder to this customer"><i class="bi bi-chat-dots"></i> SMS</a><?php } ?>
+                    <?php if ($more || $cancelNote) { $needs = !empty($dlNeed[$sid]) && $sale['status'] !== 'Cancelled' || $cancelNote !== ''; ?>
+                    <div class="dropdown d-inline-block">
+                        <button type="button" class="btn btn-sm btn-light border sl-more<?= $needs ? ' sl-more-flag' : ''; ?>" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More actions" aria-label="More actions for sale RM<?= str_pad((string) $sid, 6, '0', STR_PAD_LEFT); ?>"><span aria-hidden="true" style="font-weight:700;letter-spacing:0">⋮</span></button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size:.85rem">
+                            <?php if ($cancelNote) { ?><li><span class="dropdown-item-text text-muted small"><i class="bi bi-hourglass-split"></i> <?= htmlspecialchars($cancelNote, ENT_QUOTES, 'UTF-8'); ?></span></li><?php } ?>
+                            <?php foreach ($more as [$href, $icon, $label, $cls]) { ?><li><a class="dropdown-item <?= $cls; ?>" href="<?= htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>"><i class="bi <?= $icon; ?> me-2"></i><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></a></li><?php } ?>
+                        </ul>
+                    </div>
                     <?php } ?>
                 </td>
             </tr>
@@ -300,4 +292,5 @@ function sale_pending_reason_badges($row) {
     </div>
 </div>
 
+<style>.sl-actions .btn{margin:1px 0}.sl-more{padding:.15rem .45rem;line-height:1.2}.sl-more-flag{position:relative}.sl-more-flag::after{content:'';position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:#E8590C}</style>
 <?php include '../../includes/footer.php'; ?>

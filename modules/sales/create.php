@@ -6,6 +6,7 @@ require '../../includes/product_unit_helpers.php';
 require_once '../../includes/sms_messages.php'; // NEW: customer SMS (MY MOTIVE SMS, messages 2 and 3)
 require_once '../../includes/digital_payment_helpers.php'; // NEW: Digital Payment (MTN MoMo through XentriPay)
 require_role(['Admin', 'Manager', 'Employee']);
+header('Cache-Control: no-store, no-cache, must-revalidate'); // NEW (spec 22): Back never shows an old filled form from the cache
 require_once '../../includes/price_approval.php'; // NEW (Customer First 3.5): the existing below-set-price approval, completed
 pa_ensure($conn); pa_reason_ensure($conn); require_once '../../includes/sale_charges.php'; sc_ensure($conn); // NEW (Task 11 / 1.3): optional charges and VAT // NEW (Task 12): discount reason codes
 
@@ -36,7 +37,21 @@ if ($pfConvertId) {
 $itemProductIds = array_map(function ($p) { return $p['id']; }, array_filter($catalogList, function ($p) { return $p['item_type'] === 'Item'; }));
 $unitsMap = product_units_map($conn, $itemProductIds);
 
+/* NEW (spec 22): one sale per form. Each New Sale form carries its own token; once a sale (or proforma) is saved
+   with it, the same form cannot save again — a second click, a refresh or the browser's Back then Save opens the sale
+   already recorded instead of recording it twice. */
+if (!isset($_SESSION['sale_form_done']) || !is_array($_SESSION['sale_form_done'])) { $_SESSION['sale_form_done'] = []; }
+$saleTokenDone = function (string $url) {
+    $t = (string) ($_POST['sale_token'] ?? '');
+    if ($t !== '') { $_SESSION['sale_form_done'][$t] = $url; if (count($_SESSION['sale_form_done']) > 40) { $_SESSION['sale_form_done'] = array_slice($_SESSION['sale_form_done'], -40, null, true); } }
+};
 if (isset($_POST['save'])) {
+    $postedToken = (string) ($_POST['sale_token'] ?? '');
+    if ($postedToken !== '' && isset($_SESSION['sale_form_done'][$postedToken])) {
+        $done = (string) $_SESSION['sale_form_done'][$postedToken];
+        header('Location: ' . $done . (strpos($done, '?') === false ? '?' : '&') . 'info=' . urlencode('This sale was already recorded. Nothing was recorded twice.'));
+        exit;
+    }
     $customerId = filter_input(INPUT_POST, 'customer_id', FILTER_VALIDATE_INT) ?: null;
     $saleDate = $_POST['sale_date'] ?? date('Y-m-d');
     $paymentMethod = $_POST['payment_method'] ?? '';
@@ -166,6 +181,7 @@ if (isset($_POST['save'])) {
                 $pfId = pf_create($conn, $customerId, $customerId ? '' : $pfName, $customerId ? '' : $pfPhone, $saleDate, $pfValid, $subtotal, $discountAmount, $lineItems, $pfNotes, $brBranch, (int) current_user_id());
                 mysqli_commit($conn);
                 $sent = !empty($_POST['proforma_sms']) ? pf_sms($conn, $pfId, (int) current_user_id()) : false;
+                $saleTokenDone('proformas.php?id=' . $pfId);
                 header('Location: proformas.php?id=' . $pfId . '&success=' . urlencode('Proforma ' . pf_ref($pfId) . ' saved. It is not a sale: nothing was added to cash, income, receivables or stock.' . ($sent ? ' SMS sent to the customer.' : '')));
                 exit;
             } catch (Throwable $e) {
@@ -325,9 +341,11 @@ if (isset($_POST['save'])) {
 
                 // NEW (Delegations): a line that only an RM Tasker can provide goes straight to choosing the Tasker.
                 if (in_array('External Only', array_map(function ($li) use ($dlFulfil) { return $dlFulfil[(int) $li['product_id']] ?? 'Internal'; }, $lineItems), true)) {
+                    $saleTokenDone('invoice.php?id=' . $saleId);
                     header('Location: ../delegations/new.php?sale=' . $saleId . '&success=' . urlencode($successMessage . ' Now choose the RM Tasker for the external service.'));
                     exit;
                 }
+                $saleTokenDone('invoice.php?id=' . $saleId);
                 header('Location: invoice.php?id=' . $saleId . '&success=' . urlencode($successMessage));
                 exit;
             }
@@ -396,6 +414,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
 <div class="card border-0 shadow-sm">
     <div class="card-body p-4">
         <form method="POST" id="saleForm">
+            <input type="hidden" name="sale_token" value="<?= htmlspecialchars(bin2hex(random_bytes(16)), ENT_QUOTES, 'UTF-8'); ?>"><?php /* NEW (spec 22): one sale per form */ ?>
             <input type="hidden" name="digital_payment_id" id="digitalPaymentId" value=""><!-- NEW: set when the customer has paid by Digital Payment -->
             <?php if ($pfConvert) { ?>
             <input type="hidden" name="from_proforma" value="<?= (int) $pfConvert['id']; ?>">
@@ -986,4 +1005,18 @@ document.getElementById('addRow').click();
 })();
 </script>
 
+<script>
+/* NEW (spec 22): after a sale is saved its invoice opens. Coming back to this form with the browser's Back button
+   leads to the Sales list instead of a filled form that could be saved a second time. */
+(function () {
+    var KEY = 'rm_sale_form_sent', nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+    function back() { try { return sessionStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
+    function toList() { try { sessionStorage.removeItem(KEY); } catch (e) {} location.replace('index.php?info=' + encodeURIComponent('The sale was recorded: it is in the list below.')); }
+    if (nav.type === 'back_forward' && back()) { toList(); return; }
+    try { sessionStorage.removeItem(KEY); } catch (e) {}
+    window.addEventListener('pageshow', function (e) { if (e.persisted && back()) { toList(); } });
+    var f = document.getElementById('saleForm');
+    if (f) { f.addEventListener('submit', function () { try { sessionStorage.setItem(KEY, '1'); } catch (e) {} }); }
+})();
+</script>
 <?php include '../../includes/footer.php'; ?>

@@ -48,13 +48,13 @@ br_tabs($conn, 'index.php');
 </form>
 <script>(function(){var p=document.getElementById('bdP');function f(){document.querySelectorAll('.bd-c').forEach(function(e){e.style.display=p.value==='custom'?'':'none';});}p.addEventListener('change',f);f();})();</script>
 
-<div class="row g-2 mb-3">
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-2 mb-3"><?php /* CHANGED (spec 22): 5 tiles a row on PC (10 in one row cut words and amounts) */ ?>
     <?php foreach ([['Total branches', count($shown), 'bi-diagram-3', 'primary'], ['Active', $status['Active'], 'bi-check-circle', 'success'], ['Suspended', $status['Suspended'], 'bi-pause-circle', 'warning'],
         ['Closed', $status['Closed'], 'bi-x-circle', 'secondary'], ['Employees', number_format($tot['employees']), 'bi-people', 'primary'], ['Departments', number_format($tot['departments']), 'bi-building', 'primary'],
         ['Revenue', $money($tot['revenue']), 'bi-graph-up-arrow', 'success'], ['Expenses', $money($tot['expenses']), 'bi-receipt', 'danger'],
         ['Stock value', $money($tot['stock_value']), 'bi-box-seam', 'primary'], ['Pending requests', $pendingTransfers, 'bi-hourglass-split', $pendingTransfers ? 'warning' : 'secondary']] as [$l, $v, $i, $c]) { ?>
-        <div class="col-6 col-md-4 col-xl"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2">
-            <div class="small text-muted"><i class="bi <?= $i; ?> text-<?= $c; ?>"></i> <?= br_e($l); ?></div><div class="fw-bold"><?= br_e((string) $v); ?></div>
+        <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2 px-3">
+            <div class="small text-muted text-truncate"><i class="bi <?= $i; ?> text-<?= $c; ?>"></i> <?= br_e($l); ?></div><div class="fw-bold text-nowrap" style="font-size:1.02rem"><?= br_e((string) $v); ?></div>
         </div></div></div>
     <?php } ?>
 </div>

@@ -430,22 +430,44 @@ function ek_assets(): string
     var old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:10px;height:10px"></span> …';
     setTimeout(function () { try { fn(); } catch (e) { alert('The export could not be made: ' + e.message); } btn.disabled = false; btn.innerHTML = old; }, 30);
   }
+  /* CHANGED (spec 22): one compact "Export" button (menu: Report PDF, PNG, JPG) placed with the page's own buttons,
+     instead of three buttons inside the title — the title stays short, so the page's buttons no longer wrap onto a
+     second line. A page with no buttons gets it just after its title. */
   function summaryButton() {
     if (document.querySelector('.ek-page') || document.body.dataset.noReportExport !== undefined) { return; }
     var hasTable = Array.prototype.some.call(document.querySelectorAll('.content table'), function (t) { return reportTable(t) && t.rows.length >= 2; });
     if (!charts().length && !figures().length && !hasTable) { return; }
     var h = document.querySelector('.content h1, .content h2, .content h3, .content h4');
     if (!h || inChrome(h)) { return; }
-    var span = document.createElement('span'); span.className = 'ek-page d-inline-flex gap-1 ms-2 align-middle';
-    span.innerHTML = '<span class="ek-lbl"><i class="bi bi-download"></i> Report</span>';
-    [['pdf', 'PDF', 'bi-file-earmark-pdf', reportPdf], ['png', 'PNG', 'bi-card-image', function () { reportImage('png'); }], ['jpg', 'JPG', '', function () { reportImage('jpg'); }]].forEach(function (k) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'ek-btn';
-      b.title = 'Download this page as a ' + k[1] + ' report: key figures, charts and tables, with the filters and the date';
-      b.innerHTML = (k[2] ? '<i class="bi ' + k[2] + '"></i> ' : '') + k[1];
-      b.addEventListener('click', function () { busy(b, k[3]); });
-      span.appendChild(b);
+    var wrap = document.createElement('div'); wrap.className = 'ek-page ek-dd';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn btn-sm btn-outline-secondary ek-dd-btn';
+    btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false');
+    btn.title = 'Download this page as a report: key figures, charts and tables, with the filters and the date';
+    btn.innerHTML = '<i class="bi bi-download"></i> Export <i class="bi bi-chevron-down ek-dd-caret"></i>';
+    var menu = document.createElement('div'); menu.className = 'ek-dd-menu'; menu.setAttribute('role', 'menu');
+    [['PDF report', 'bi-file-earmark-pdf', reportPdf], ['PNG picture', 'bi-file-earmark-image', function () { reportImage('png'); }], ['JPG picture', 'bi-image', function () { reportImage('jpg'); }]].forEach(function (k) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ek-dd-item'; b.setAttribute('role', 'menuitem');
+      b.innerHTML = '<i class="bi ' + k[1] + '"></i> ' + k[0];
+      b.addEventListener('click', function () { close(); busy(btn, k[2]); });
+      menu.appendChild(b);
     });
-    h.appendChild(span);
+    function close() { wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); var o = !wrap.classList.contains('open'); wrap.classList.toggle('open', o); btn.setAttribute('aria-expanded', o ? 'true' : 'false'); });
+    document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) { close(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); } });
+    wrap.appendChild(btn); wrap.appendChild(menu);
+    // where: the button group beside the title (same row), else right after the title
+    var row = h.parentElement, holder = h;
+    if (row && !/\bd-flex\b/.test(row.className) && row.parentElement && /\bd-flex\b/.test(row.parentElement.className)) { holder = row; row = row.parentElement; }
+    var group = null;
+    if (row && /\bd-flex\b/.test(row.className)) {
+      Array.prototype.forEach.call(row.children, function (c) { if (!group && c !== holder && !c.contains(h) && c.querySelector('.btn, .rm-btn, a.btn, .dropdown')) { group = c; } });
+      if (!group && Array.prototype.some.call(row.children, function (c) { return c !== holder && /\b(btn|rm-btn)\b/.test(c.className || ''); })) { group = row; }
+    }
+    if (group === row && row) { row.insertBefore(wrap, Array.prototype.filter.call(row.children, function (c) { return c !== holder && /\b(btn|rm-btn|dropdown)\b/.test(c.className || ''); })[0] || null); }
+    else if (group) { if (!/\bd-flex\b/.test(group.className)) { group.classList.add('d-inline-flex', 'align-items-center', 'gap-2'); } group.insertBefore(wrap, group.firstChild); }
+    else if (row && /\bd-flex\b/.test(row.className)) { holder.insertAdjacentElement('afterend', wrap); wrap.classList.add('ms-2'); }
+    else { wrap.classList.add('ms-2', 'ek-dd-inline'); h.appendChild(wrap); }
   }
 
   function run() {

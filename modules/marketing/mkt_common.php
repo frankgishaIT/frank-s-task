@@ -13,15 +13,36 @@ $isAdmin = current_user_role() === 'Admin';
 $e = function ($v) { return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8'); };
 $rwf = function ($v) { return 'RWF ' . number_format((float) $v, 0); };
 function mkt_tabs(string $active): void {
-    // The submodules that exist so far (the others are added stage by stage).
-    $t = ['index.php' => 'Overview', 'plans.php' => 'Plans & Strategy', 'campaigns.php' => 'Campaigns', 'leads.php' => 'Leads & Customers',
-          'activities.php' => 'Activities', 'materials.php' => 'Creative Studio', 'team.php' => 'Team performance', 'commissions.php' => 'Commissions & wallet', 'pools.php' => 'Reward pools'];
-    if (access_can('marketing.reports')) { $t['reports.php'] = 'Reports'; }
-    $t['ai.php'] = 'MY MOTIVE AI';
-    if (access_can('marketing.manage')) { $t['rules.php'] = 'Commission rules'; $t['settings.php'] = 'Settings'; }
-    if (access_can('marketing.reports') || access_can('marketing.approve') || access_can('marketing.manage')) { $t['audit.php'] = 'Audit trail'; }
-    echo '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2"><h2 class="mb-0">Marketing &amp; Growth</h2></div><ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto">';
-    foreach ($t as $f => $l) { echo '<li class="nav-item"><a class="nav-link text-nowrap' . ($active === $f ? ' active' : '') . '" href="' . $f . '">' . $l . '</a></li>'; }
+    /* CHANGED (spec 22): grouped navigation, so every feature is visible without scrolling to the right.
+       Main work areas stay as tabs; Team & rewards and Admin (Settings, Audit trail) open small menus;
+       Reports and MY MOTIVE AI stay one click away. Nothing was removed. */
+    $main = ['index.php' => ['Overview', 'bi-speedometer2'], 'plans.php' => ['Plans & Strategy', 'bi-signpost-split'], 'campaigns.php' => ['Campaigns', 'bi-megaphone'],
+             'leads.php' => ['Leads & Customers', 'bi-people'], 'activities.php' => ['Activities', 'bi-calendar-check'], 'materials.php' => ['Creative Studio', 'bi-palette']];
+    $groups = ['Team & rewards' => ['bi-trophy', ['team.php' => 'Team performance', 'commissions.php' => 'Commissions & wallet', 'pools.php' => 'Reward pools']]];
+    if (access_can('marketing.manage')) { $groups['Team & rewards'][1]['rules.php'] = 'Commission rules'; }
+    $end = [];
+    if (access_can('marketing.reports')) { $end['reports.php'] = ['Reports', 'bi-file-earmark-bar-graph']; }
+    $end['ai.php'] = ['MY MOTIVE AI', 'bi-stars'];
+    $admin = [];
+    if (access_can('marketing.manage')) { $admin['settings.php'] = 'Settings'; }
+    if (access_can('marketing.reports') || access_can('marketing.approve') || access_can('marketing.manage')) { $admin['audit.php'] = 'Audit trail'; }
+    if ($admin) { $groups['Admin'] = ['bi-gear', $admin]; }
+    $e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
+    $link = function ($f, $l, $i) use ($active, $e) { return '<li class="nav-item"><a class="nav-link text-nowrap' . ($active === $f ? ' active' : '') . '" href="' . $f . '"' . ($active === $f ? ' aria-current="page"' : '') . '>' . $e($l) . '</a></li>'; };
+    $group = function ($name, $i, $items) use ($active, $e) {
+        $on = isset($items[$active]);
+        $h = '<li class="nav-item dropdown"><a class="nav-link dropdown-toggle text-nowrap' . ($on ? ' active' : '') . '" href="#" role="button" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false">' . ($i === 'bi-gear' ? '<i class="bi bi-gear me-1"></i>' : '') . $e($on ? $name . ': ' . $items[$active] : $name) . '</a><ul class="dropdown-menu shadow-sm">';
+        foreach ($items as $f => $l) { $h .= '<li><a class="dropdown-item' . ($active === $f ? ' active' : '') . '" href="' . $f . '">' . $e($l) . '</a></li>'; }
+        return $h . '</ul></li>';
+    };
+    echo '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2"><h2 class="mb-0">Marketing &amp; Growth</h2></div>';
+    echo '<style>.content .mkt-nav{flex-wrap:wrap !important;overflow:visible !important;row-gap:2px}.mkt-nav .nav-link{padding:.4rem .5rem;font-size:.85rem}.mkt-nav .nav-link i{font-size:.85em;opacity:.8}
+        @media (max-width:767.98px){.mkt-nav .nav-link{padding:.35rem .5rem;font-size:.8rem}}</style>';
+    echo '<ul class="nav nav-tabs mb-3 mkt-nav">';
+    foreach ($main as $f => [$l, $i]) { echo $link($f, $l, $i); }
+    echo $group('Team & rewards', $groups['Team & rewards'][0], $groups['Team & rewards'][1]);
+    foreach ($end as $f => [$l, $i]) { echo $link($f, $l, $i); }
+    if (isset($groups['Admin'])) { echo $group('Admin', $groups['Admin'][0], $groups['Admin'][1]); }
     echo '</ul>';
     foreach (['success' => 'success', 'error' => 'danger'] as $k => $c) { if (!empty($_GET[$k])) { echo '<div class="alert alert-' . $c . '">' . htmlspecialchars($_GET[$k], ENT_QUOTES, 'UTF-8') . '</div>'; } }
 }

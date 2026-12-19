@@ -70,30 +70,26 @@ $logo = is_file(__DIR__ . '/assets/images/logo.png') ? 'assets/images/logo.png' 
 <main>
     <div class="w-q">Welcome! Who are you?</div>
     <div class="w-sub">Choose how you would like to sign in.</div>
-    <div class="row g-3 g-md-4 w-100 w-cards">
-        <div class="col-md-6 col-lg-4"><a class="w-choice" href="<?= htmlspecialchars($staffUrl, ENT_QUOTES, 'UTF-8'); ?>">
-            <span class="w-ico" style="background:linear-gradient(135deg,#0B1A8C,#1E2FE0);"><i class="bi bi-person-badge-fill"></i></span>
-            <h2>I am a staff member</h2>
-            <p>Sign in to MY MOTIVE, the RISE MOTIVE staff workspace.</p>
-            <span class="w-go" style="background:#1E2FE0;">Staff sign in <i class="bi bi-arrow-right"></i></span>
-        </a></div>
-        <div class="col-md-6 col-lg-4"><a class="w-choice" href="<?= htmlspecialchars($customerUrl, ENT_QUOTES, 'UTF-8'); ?>">
-            <span class="w-ico" style="background:linear-gradient(135deg,#087A4B,#0FA968);"><i class="bi bi-person-heart"></i></span>
-            <h2>I am a customer</h2>
-            <p>Open the RM Customer Portal: your invoices, EBM receipts, loyalty rewards, RM Loans and RM Invest.</p>
-            <span class="w-go" style="background:#0FA968;">Customer sign in <i class="bi bi-arrow-right"></i></span>
-        </a></div>
-        <!-- NEW (spec 20, Task 5): the RM Learning Centre, open to everyone (no sign-in) -->
-        <div class="col-12 col-lg-4"><a class="w-lc" href="<?= $h($learnUrl); ?>">
-            <span class="w-ico"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i></span>
-            <div class="flex-grow-1">
-                <div class="w-lc-tag">Open to everyone</div>
-                <h2>RM Learning Centre</h2>
-                <p>Practical courses and internships by RISE MOTIVE to build skills for work and business.</p>
-                <ul><li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Courses and intakes</li><li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Apply online, no account needed</li><li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Follow your application</li></ul>
-            </div>
-            <span class="w-go">Explore courses <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
-        </a></div>
+   <div class="row g-3 g-md-4 w-100 w-cards">
+    <div class="col-md-6 col-lg-4"><a class="w-choice" href="<?= $h($staffUrl); ?>">
+        <span class="w-ico" style="background:linear-gradient(135deg,#0B1A8C,#1E2FE0);"><i class="bi bi-person-badge-fill"></i></span>
+        <h2>I am a staff member</h2>
+        <p>Sign in to MY MOTIVE,<br>the RISE MOTIVE staff workspace.</p>
+        <span class="w-go" style="background:#1E2FE0;">Staff sign in <i class="bi bi-arrow-right"></i></span>
+    </a></div>
+    <div class="col-md-6 col-lg-4"><a class="w-choice" href="<?= $h($customerUrl); ?>">
+        <span class="w-ico" style="background:linear-gradient(135deg,#087A4B,#0FA968);"><i class="bi bi-person-heart"></i></span>
+        <h2>I am a customer</h2>
+        <p>Open the RM Customer Portal:<br>view invoices, rewards and more.</p>
+        <span class="w-go" style="background:#0FA968;">Customer sign in <i class="bi bi-arrow-right"></i></span>
+    </a></div>
+    <div class="col-md-6 offset-md-3 col-lg-4 offset-lg-0"><a class="w-choice w-choice-lc" href="<?= $h($learnUrl); ?>">
+        <span class="w-ico" style="background:linear-gradient(135deg,#3B1FA8,#6E4BEA);"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i></span>
+        <h2>RM Learning Centre</h2>
+        <p>Access courses and<br>earn skills.</p>
+        <span class="w-go" style="background:#5B3FD6;">Explore courses <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+    </a></div>
+</div>
         <div class="col-12"><div class="w-lc-links"><span class="text-muted">RM Learning Centre:</span><a href="<?= $h($learnUrl . 'courses.php'); ?>">All courses</a><a href="<?= $h($learnUrl . 'internships.php'); ?>">Internships</a><a href="<?= $h($learnUrl . 'track.php'); ?>">Follow my application</a></div></div>
     </div>
 </main>

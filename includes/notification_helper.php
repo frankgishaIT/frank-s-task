@@ -35,7 +35,7 @@ function notifyUser($conn, $userId, $title, $message)
     mysqli_stmt_bind_param($stmt, 'iss', $userId, $title, $message);
     mysqli_stmt_execute($stmt);
 
-    $userStatement = mysqli_prepare($conn, 'SELECT names, email FROM users WHERE id = ?');
+    $userStatement = mysqli_prepare($conn, 'SELECT names, email, role FROM users WHERE id = ?');
     mysqli_stmt_bind_param($userStatement, 'i', $userId);
     mysqli_stmt_execute($userStatement);
     $recipient = mysqli_fetch_assoc(mysqli_stmt_get_result($userStatement));
@@ -48,8 +48,11 @@ function notifyUser($conn, $userId, $title, $message)
         . '<p>' . nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8')) . '</p>';
 
     // A failed email should never break the page/action that triggered it.
+    // CHANGED (spec 23, Task 4E): sent through Email Management (template "Staff notification copy": on/off, wording, copies, timing).
     try {
-        send_email($recipient['email'], $recipient['names'], $title, $bodyHtml);
+        require_once __DIR__ . '/email_center.php';
+        em_notify($conn, 'STAFF_NOTIFICATION', $recipient['email'], $recipient['names'], ['name' => $recipient['names'], 'title' => $title, 'message' => $message],
+            ['to' => in_array($recipient['role'] ?? '', ['Admin', 'Manager'], true) ? 'admin' : 'employee', 'ref_type' => 'user', 'ref_id' => (int) $userId]);
     } catch (Throwable $e) {
         error_log('notifyUser email failed: ' . $e->getMessage());
     }
@@ -130,7 +133,8 @@ function notify_customer_purchase(
 
     // A failed email should never break the sale that triggered it.
     try {
-        send_email($customer['email'], $customer['name'], 'Your purchase receipt', $bodyHtml);
+        require_once __DIR__ . '/email_center.php'; // CHANGED (spec 23, Task 4E): through Email Management
+        em_send_built($conn, 'PURCHASE_RECEIPT', (string) $customer['email'], (string) $customer['name'], 'Your purchase receipt', $bodyHtml, ['to' => 'customer']);
     } catch (Throwable $e) {
         error_log('notify_customer_purchase email failed: ' . $e->getMessage());
     }

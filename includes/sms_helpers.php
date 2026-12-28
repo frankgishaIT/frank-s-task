@@ -161,6 +161,8 @@ function sms_send(mysqli $conn, ?string $to, string $text, string $event, ?strin
     }
 
     [$status, $body, $error] = sms_transport($phone, $text);
-    sms_log($conn, $phone, $text, $event, $refType, $refId, $status, $body, $error, $userId);
+    // NEW (spec 23): sign-in and password reset codes are never kept readable in the SMS log
+    $logText = in_array($event, ['LOGIN_OTP_SMS', 'PASSWORD_RESET_SMS'], true) ? preg_replace('/\b\d{4,8}\b/', '••••••', $text) : $text;
+    sms_log($conn, $phone, $logText, $event, $refType, $refId, $status, $body, $error, $userId);
     return $status === 'sent';
 }

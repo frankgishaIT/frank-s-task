@@ -239,7 +239,7 @@ function dl_notify_tasker(mysqli $conn, array $d, string $kind, string $message 
                 $subj = 'Update on ' . $ref . ': ' . ($d['product_name'] ?? '');
                 $body = '<p>Dear ' . $e($first) . ',</p><p>' . nl2br($e($message)) . '</p><p>Details: <a href="' . $e($vars['task_link']) . '">' . $e($vars['task_link']) . '</a></p><p>RISE MOTIVE</p>';
             }
-            if (function_exists('send_email')) { $mail = send_email($t['email'], $t['display'], $subj, $body); }
+            require_once __DIR__ . '/email_center.php'; $mail = em_send_built($conn, 'TASKER_EMAIL', (string) $t['email'], (string) $t['display'], $subj, $body, ['to' => 'tasker']); // CHANGED (spec 23): through Email Management
         } catch (Throwable $e) { error_log('dl email: ' . $e->getMessage()); }
     }
     dl_event($conn, (int) $d['id'], $kind === 'assigned' ? 'notified' : 'tasker_informed', ($kind === 'assigned' ? 'Assignment notification' : 'Update: ' . $message) . ' · SMS ' . ($sms ? 'sent' : 'not sent') . ' · e-mail ' . (empty($t['email']) ? 'no address' : ($mail ? 'sent' : 'not sent')) . ' (delivery only: not an acceptance)', 'system', 0, null, $kind === 'assigned' ? 0 : 1);
@@ -329,7 +329,7 @@ function dl_send_access(mysqli $conn, int $pid): array
         $sms = sms_notify($conn, 'DL_ACCESS', $t['phone'], ['tasker_name' => trim(explode(' ', (string) $t['name'])[0]), 'tasker_id' => $t['code'], 'link' => $link], ['to' => 'tasker', 'ref_type' => 'tasker', 'ref_id' => $pid, 'user' => $u]);
     } catch (Throwable $e) { error_log('dl access sms: ' . $e->getMessage()); }
     if (!empty($t['email']) && is_file(__DIR__ . '/mailer.php')) {
-        try { require_once __DIR__ . '/mailer.php'; $mail = send_email($t['email'], $t['display'], 'Your RM Tasker access to the RISE MOTIVE portal', '<p>Dear ' . dl_e($t['name']) . ',</p><p>Your RM Tasker ID is <b>' . dl_e($t['code']) . '</b>. Set your password within 72 hours: <a href="' . dl_e($link) . '">' . dl_e($link) . '</a></p><p>You will see only your own assignments and payments.</p><p>RISE MOTIVE</p>'); } catch (Throwable $e) { error_log('dl access mail: ' . $e->getMessage()); }
+        try { require_once __DIR__ . '/email_center.php'; /* CHANGED (spec 23): through Email Management */ $mail = em_send_built($conn, 'TASKER_EMAIL', (string) $t['email'], (string) $t['display'], 'Your RM Tasker access to the RISE MOTIVE portal', '<p>Dear ' . dl_e($t['name']) . ',</p><p>Your RM Tasker ID is <b>' . dl_e($t['code']) . '</b>. Set your password within 72 hours: <a href="' . dl_e($link) . '">' . dl_e($link) . '</a></p><p>You will see only your own assignments and payments.</p><p>RISE MOTIVE</p>', ['to' => 'tasker']); } catch (Throwable $e) { error_log('dl access mail: ' . $e->getMessage()); }
     }
     dl_audit($conn, 'tasker', $pid, 'portal_access_sent', $t['code'] . ': portal access link sent (SMS ' . ($sms ? 'sent' : 'not sent') . ', e-mail ' . ($mail ? 'sent' : 'not sent') . ')', null, 'staff', $pid);
     return ['sms' => $sms, 'email' => $mail, 'link' => $link];

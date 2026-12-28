@@ -2,6 +2,8 @@
 define('RM_OS_ALLOW_GUEST', true);
 require 'config/db.php';   // db.php already loads rate_limit.php and blocks banned IPs
 require_once __DIR__ . '/includes/rate_limit.php';
+// NEW (spec 23, Task 4): code after the password, blocking after repeated wrong passwords, "Forgot password?"
+require_once __DIR__ . '/includes/login_security.php';
 
 const RM_LOGIN_IDLE_LIMIT = 1800; // same rule as includes/auth.php (30 minutes)
 require_once __DIR__ . '/includes/session_boot.php';
@@ -23,6 +25,28 @@ if (!empty($_SESSION['user_id'])) {
     header('Location: modules/dashboard/index.php');
     exit;
 }
+ls_ensure($conn);
+
+/** NEW (spec 23): opens the staff session (after the password and, when on, the code). */
+function rm_staff_signin(mysqli $conn, array $user): void
+{
+    ls_pending_clear();
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $user['id'];
+    $_SESSION['user_name'] = $user['names'];
+    $_SESSION['user_role'] = $user['role'];
+    $_SESSION['last_activity'] = time();
+    ls_event($conn, 'staff', (int) $user['id'], 'signed_in', '');
+    header('Location: modules/dashboard/index.php');
+    exit;
+}
+/** NEW (spec 23): the phone of a staff member, whatever the column is called. */
+function rm_staff_phone(array $u): string { foreach (['phone', 'phone_number', 'telephone', 'mobile', 'contact'] as $k) { if (!empty($u[$k])) { return (string) $u[$k]; } } return ''; }
+function rm_staff_by_id(mysqli $conn, int $id): ?array { $s = mysqli_prepare($conn, 'SELECT * FROM users WHERE id = ? AND is_active = 1'); mysqli_stmt_bind_param($s, 'i', $id); mysqli_stmt_execute($s); return mysqli_fetch_assoc(mysqli_stmt_get_result($s)) ?: null; }
+if (empty($_SESSION['ls_csrf'])) { $_SESSION['ls_csrf'] = bin2hex(random_bytes(16)); }
+$lsCsrfOk = isset($_POST['ls_csrf']) && hash_equals($_SESSION['ls_csrf'], (string) $_POST['ls_csrf']);
+$step = in_array($_GET['step'] ?? '', ['verify', 'forgot', 'reset'], true) ? $_GET['step'] : '';
+$notice = isset($_GET['done']) ? 'Your password was changed. Sign in with your new password.' : '';
 
 if (isset($_POST['login'])) {
     // only text is accepted (email[]=x would crash trim())
@@ -44,20 +68,26 @@ if (isset($_POST['login'])) {
         $error = 'Too many failed attempts. Please try again in ' . max(1, (int) ceil($wait / 60)) . ' minute(s).';
         $expired = false;
     } else {
-        $statement = mysqli_prepare($conn, 'SELECT id, names, email, password_hash, role FROM users WHERE email = ? AND is_active = 1');
+        $statement = mysqli_prepare($conn, 'SELECT * FROM users WHERE email = ? AND is_active = 1'); // CHANGED (spec 23): + phone for the SMS fallback
         mysqli_stmt_bind_param($statement, 's', $email);
         mysqli_stmt_execute($statement);
         $user = mysqli_fetch_assoc(mysqli_stmt_get_result($statement));
 
-        if ($user && password_verify($password, $user['password_hash'])) {
+        if ($user && ls_is_locked($conn, 'staff', (int) $user['id'])) { // NEW (spec 23): blocked until an Administrator restores it
+            ls_event($conn, 'staff', (int) $user['id'], 'blocked_attempt', 'Sign-in tried on a blocked account');
+            $error = 'This account is blocked after repeated wrong passwords. Ask an Administrator to restore it.';
+            $expired = false;
+        } elseif ($user && password_verify($password, $user['password_hash'])) {
             rl_clear($keyPerson);
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $user['id'];
-            $_SESSION['user_name'] = $user['names'];
-            $_SESSION['user_role'] = $user['role'];
-            $_SESSION['last_activity'] = time();
-            header('Location: modules/dashboard/index.php');
-            exit;
+            ls_success($conn, 'staff', (int) $user['id']);
+            if (ls_setting($conn, 'otp_staff') === '1') { // NEW (spec 23): second step — the code sent by email
+                session_regenerate_id(true);
+                ls_pending_start('staff', 'login', ['id' => (int) $user['id'], 'names' => $user['names'], 'email' => $user['email'], 'phone' => rm_staff_phone($user)]);
+                ls_send($conn, 'email');
+                header('Location: login.php?step=verify');
+                exit;
+            }
+            rm_staff_signin($conn, $user);
         }
 
         // Wrong login: count it. A lockout is a "strike"; two strikes in 24 hours block the IP for 24 hours.
@@ -70,9 +100,83 @@ if (isset($_POST['login'])) {
             }
         }
 
-        $error = 'Invalid email or password.';
+        if (!isset($error)) {
+            $error = 'Invalid email or password.';
+            if ($user) { // NEW (spec 23): wrong passwords in a row block the account
+                $lf = ls_fail($conn, 'staff', (int) $user['id'], $user);
+                if ($lf['locked']) { $error = 'Too many wrong passwords: this account is now blocked. An Administrator has been told and must restore it.'; }
+                elseif ($lf['left'] === 1) { $error = 'Invalid email or password. One more wrong password will block this account.'; }
+            }
+        }
         $expired = false;
     }
+}
+
+/* NEW (spec 23, Task 4A/4D): the code step of the sign-in */
+$pend = ls_pending('staff', 'login');
+if ($step === 'verify' && !$pend) { $step = ''; $expired = false; if ($_SERVER['REQUEST_METHOD'] === 'POST') { $error = 'The sign-in took too long. Please sign in again.'; } }
+if ($pend && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ls_do']) && $step === 'verify') {
+    $do = (string) $_POST['ls_do'];
+    if (!$lsCsrfOk) { $error = 'The page had expired. Please try again.'; }
+    elseif ($do === 'cancel') { ls_pending_clear(); header('Location: login.php'); exit; }
+    elseif ($do === 'resend' || $do === 'sms') { [$okSend, $why] = ls_send($conn, $do === 'sms' ? 'sms' : 'email'); $info = $okSend ? 'A new code was sent.' : $why; }
+    elseif ($do === 'verify') {
+        $res = ls_code_check($conn, 'staff', (int) $pend['id'], 'login', (string) ($_POST['code'] ?? ''));
+        if ($res === 'ok') { $u = rm_staff_by_id($conn, (int) $pend['id']); if ($u && !ls_is_locked($conn, 'staff', (int) $u['id'])) { rm_staff_signin($conn, $u); } ls_pending_clear(); $step = ''; $error = 'This account can no longer sign in. Contact an Administrator.'; }
+        else {
+            ls_event($conn, 'staff', (int) $pend['id'], 'wrong_code', $res);
+            $error = ['wrong' => 'This code is not right. Check the latest email and try again.', 'expired' => 'This code has expired. Ask for a new code.', 'locked' => 'Too many wrong codes. Ask for a new code.', 'none' => 'Ask for a new code.'][$res] ?? 'Try again.';
+        }
+    }
+    $pend = ls_pending('staff', 'login');
+}
+
+/* NEW (spec 23, Task 4B): "Forgot password?" — a code to the registered email, then a new password */
+if ($step === 'forgot' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ls_do'])) {
+    $em = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+    $ip = rl_client_ip();
+    if (!$lsCsrfOk) { $error = 'The page had expired. Please try again.'; }
+    elseif (!filter_var($em, FILTER_VALIDATE_EMAIL)) { $error = 'Give the email address of your MY MOTIVE account.'; }
+    elseif (rl_retry_after('reset|' . $ip, 5, 3600) > 0 || rl_retry_after('reset|' . strtolower($em), 3, 3600) > 0) { $error = 'Too many reset requests. Please try again later or ask an Administrator.'; }
+    else {
+        rl_fail('reset|' . $ip, 3600); rl_fail('reset|' . strtolower($em), 3600);
+        $s = mysqli_prepare($conn, 'SELECT * FROM users WHERE email = ? AND is_active = 1'); mysqli_stmt_bind_param($s, 's', $em); mysqli_stmt_execute($s); $ru = mysqli_fetch_assoc(mysqli_stmt_get_result($s));
+        if ($ru && !ls_is_locked($conn, 'staff', (int) $ru['id'])) {
+            ls_pending_start('staff', 'reset', ['id' => (int) $ru['id'], 'names' => $ru['names'], 'email' => $ru['email'], 'phone' => rm_staff_phone($ru)]);
+            ls_event($conn, 'staff', (int) $ru['id'], 'reset_requested', '');
+            ls_send($conn, 'email');
+        } else {
+            // same answer whether the email exists or not (nobody can find out who has an account); a fake pending step
+            ls_pending_start('staff', 'reset', ['id' => 0, 'names' => '', 'email' => $em, 'phone' => '']);
+            if ($ru) { ls_event($conn, 'staff', (int) $ru['id'], 'reset_refused', 'Account blocked'); }
+        }
+        header('Location: login.php?step=reset'); exit;
+    }
+}
+$rpend = ls_pending('staff', 'reset');
+if ($step === 'reset' && !$rpend) { $step = 'forgot'; if ($_SERVER['REQUEST_METHOD'] === 'POST') { $error = 'The reset took too long. Please start again.'; } }
+if ($step === 'reset' && $rpend && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ls_do'])) {
+    $do = (string) $_POST['ls_do'];
+    if (!$lsCsrfOk) { $error = 'The page had expired. Please try again.'; }
+    elseif ($do === 'cancel') { ls_pending_clear(); header('Location: login.php'); exit; }
+    elseif ($do === 'resend' || $do === 'sms') { if ((int) $rpend['id'] > 0) { [$okSend, $why] = ls_send($conn, $do === 'sms' ? 'sms' : 'email'); $info = $okSend ? 'A new code was sent.' : $why; } else { $_SESSION['ls_pending']['emails']++; $_SESSION['ls_pending']['last'] = time(); $info = 'A new code was sent.'; } }
+    elseif ($do === 'reset') {
+        $pw = (string) ($_POST['new_password'] ?? ''); $pw2 = (string) ($_POST['new_password2'] ?? '');
+        $prob = ls_password_problem($pw, $pw2, (string) $rpend['email']); // checked first: a weak password does not use up the code
+        $res = $prob ? 'skip' : ((int) $rpend['id'] > 0 ? ls_code_check($conn, 'staff', (int) $rpend['id'], 'reset', (string) ($_POST['code'] ?? '')) : 'wrong');
+        if ($prob) { $error = $prob; }
+        elseif ($res !== 'ok') { $error = ['wrong' => 'This code is not right. Check the latest email and try again.', 'expired' => 'This code has expired. Ask for a new code.', 'locked' => 'Too many wrong codes. Ask for a new code.', 'none' => 'Ask for a new code.'][$res] ?? 'Try again.'; if ((int) $rpend['id'] > 0) { ls_event($conn, 'staff', (int) $rpend['id'], 'wrong_code', 'reset: ' . $res); } }
+        else {
+            $hash = password_hash($pw, PASSWORD_DEFAULT); $rid = (int) $rpend['id'];
+            $s = mysqli_prepare($conn, 'UPDATE users SET password_hash = ? WHERE id = ?'); mysqli_stmt_bind_param($s, 'si', $hash, $rid); mysqli_stmt_execute($s);
+            ls_success($conn, 'staff', $rid);
+            ls_event($conn, 'staff', $rid, 'password_reset', 'New password chosen with an email / SMS code');
+            em_notify($conn, 'PASSWORD_CHANGED', (string) $rpend['email'], (string) $rpend['names'], ['name' => ls_first($rpend['names']), 'when' => date('d M Y H:i')], ['to' => 'employee', 'ref_type' => 'user', 'ref_id' => $rid]);
+            ls_pending_clear();
+            header('Location: login.php?done=1'); exit;
+        }
+    }
+    $rpend = ls_pending('staff', 'reset');
 }
 $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
 ?>
@@ -136,7 +240,14 @@ $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); 
         .kicker { font-size: 13px; font-weight: 700; letter-spacing: .16em; color: var(--blue); text-transform: uppercase; margin-bottom: 4px; }
         h1 { font-size: 36px; line-height: 1.15; font-weight: 800; color: var(--deep); letter-spacing: -.02em; margin: 0 0 22px; }
         .alert { display: flex; gap: 10px; align-items: center; border-radius: 10px; padding: 12px 14px; font-size: 14px; font-weight: 500; margin-bottom: 22px; line-height: 1.4; }
-        .alert.info { background: #FEF6D6; border: 1px solid #F1D98A; color: #4A3A00; }
+        .alert.info { background: #FFF0E6; border: 1px solid #FBC9A8; color: #8A3305; } /* CHANGED: no yellow */
+        .alert.ok { background: #E7F6EE; border: 1px solid #A8DFC2; color: #0A5C38; }
+        .sub { font-size: 14px; color: var(--muted); margin: -12px 0 18px; line-height: 1.45; }
+        .field input.code { letter-spacing: .5em; font-size: 22px; font-weight: 700; text-align: center; padding: 0 12px; }
+        .links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 14px; }
+        .linkbtn { background: none; border: 0; padding: 0; color: var(--blue); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; }
+        .linkbtn:hover { text-decoration: underline; } .linkbtn.muted { color: var(--muted); font-weight: 500; }
+        .smsbox { margin-top: 16px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; color: var(--ink); }
         .alert.error { background: #FDECEC; border: 1px solid #F3B9B9; color: #9B1C1C; }
         .alert svg { width: 20px; height: 20px; flex-shrink: 0; }
         label { display: block; font-size: 14px; font-weight: 600; color: var(--deep); margin: 0 0 8px; }
@@ -229,15 +340,57 @@ $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); 
         <div class="box">
             <img class="logo" src="assets/images/rise.jpg?v=<?= (int) @filemtime(__DIR__ . '/assets/images/rise.jpg'); ?>" alt="RISE MOTIVE">
             <div class="kicker">RM Staff Portal</div>
-            <h1>Staff sign in</h1>
+            <h1><?= $step === 'verify' ? 'Check your email' : ($step === 'forgot' ? 'Forgot password' : ($step === 'reset' ? 'Choose a new password' : 'Staff sign in')); ?></h1>
 
             <?php if ($expired && !isset($error)) { ?>
             <div class="alert info" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Session expired. Please sign in again.</span></div>
             <?php } ?>
+            <?php if ($notice && !isset($error)) { ?><div class="alert ok" role="status"><span><?= $h($notice); ?></span></div><?php } ?>
+            <?php if (!empty($info) && !isset($error)) { ?><div class="alert ok" role="status"><span><?= $h($info); ?></span></div><?php } ?>
             <?php if (isset($error)) { ?>
             <div class="alert error" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span><?= $h($error); ?></span></div>
             <?php } ?>
 
+            <?php if ($step === 'verify' && $pend) { $lsTok = $_SESSION['ls_csrf']; /* NEW (spec 23): the code step */ ?>
+            <p class="sub"><?= $pend['channel'] === 'sms' ? 'We sent a 6-digit code by SMS to ' : 'We sent a 6-digit code to '; ?><b><?= $h($pend['dest'] ?: ls_mask_email($pend['email'])); ?></b>. Enter it to finish signing in.</p>
+            <form method="POST" action="login.php?step=verify" autocomplete="off">
+                <input type="hidden" name="ls_csrf" value="<?= $h($lsTok); ?>">
+                <label for="code">Verification code</label>
+                <div class="field"><input class="code" id="code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" placeholder="••••••" required autofocus></div>
+                <button type="submit" name="ls_do" value="verify" class="btn">Verify and sign in</button>
+            </form>
+            <form method="POST" action="login.php?step=verify" class="links"><input type="hidden" name="ls_csrf" value="<?= $h($lsTok); ?>">
+                <button class="linkbtn" name="ls_do" value="resend" formnovalidate>Send a new code by email</button>
+                <button class="linkbtn muted" name="ls_do" value="cancel" formnovalidate>Cancel</button>
+                <?php if (ls_sms_allowed($conn, $pend)) { ?><div class="smsbox w-100" style="width:100%">Still no email? <button class="linkbtn" name="ls_do" value="sms" formnovalidate>I did not receive it — send the code by SMS to <?= $h(ls_mask_phone($pend['phone'])); ?></button></div>
+                <?php } elseif ($pend['emails'] >= 1) { ?><div class="sub" style="margin:4px 0 0;width:100%">Check your spam folder. After <?= (int) ls_setting($conn, 'sms_after'); ?> emails you can ask for the code by SMS.</div><?php } ?>
+            </form>
+            <?php } elseif ($step === 'forgot') { ?>
+            <p class="sub">Give the email of your MY MOTIVE account. We will send you a code to choose a new password.</p>
+            <form method="POST" action="login.php?step=forgot"><input type="hidden" name="ls_csrf" value="<?= $h($_SESSION['ls_csrf']); ?>">
+                <label for="email">Email</label>
+                <div class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                    <input type="email" id="email" name="email" placeholder="name@risemotive.com" value="<?= $h($_POST['email'] ?? ''); ?>" autocomplete="username" required autofocus></div>
+                <button type="submit" name="ls_do" value="forgot" class="btn">Send the code</button>
+            </form>
+            <div class="links"><a class="linkbtn muted" href="login.php">Back to sign in</a></div>
+            <?php } elseif ($step === 'reset' && $rpend) { $lsTok = $_SESSION['ls_csrf']; ?>
+            <p class="sub">If <b><?= $h(ls_mask_email($rpend['email'])); ?></b> belongs to an active account, a 6-digit code was sent to it<?= $rpend['channel'] === 'sms' ? ' (and by SMS)' : ''; ?>. A blocked account must first be restored by an Administrator.</p>
+            <form method="POST" action="login.php?step=reset" autocomplete="off"><input type="hidden" name="ls_csrf" value="<?= $h($lsTok); ?>">
+                <label for="code">Code</label>
+                <div class="field"><input class="code" id="code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" placeholder="••••••" required autofocus></div>
+                <label for="np">New password</label>
+                <div class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><input type="password" id="np" name="new_password" minlength="8" autocomplete="new-password" placeholder="8+ characters, with a number" required></div>
+                <label for="np2">New password again</label>
+                <div class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><input type="password" id="np2" name="new_password2" minlength="8" autocomplete="new-password" required></div>
+                <button type="submit" name="ls_do" value="reset" class="btn">Save the new password</button>
+            </form>
+            <form method="POST" action="login.php?step=reset" class="links"><input type="hidden" name="ls_csrf" value="<?= $h($lsTok); ?>">
+                <button class="linkbtn" name="ls_do" value="resend" formnovalidate>Send a new code</button>
+                <button class="linkbtn muted" name="ls_do" value="cancel" formnovalidate>Cancel</button>
+                <?php if ((int) $rpend['id'] > 0 && ls_sms_allowed($conn, $rpend)) { ?><div class="smsbox" style="width:100%">Still no email? <button class="linkbtn" name="ls_do" value="sms" formnovalidate>I did not receive it — send the code by SMS to <?= $h(ls_mask_phone($rpend['phone'])); ?></button></div><?php } ?>
+            </form>
+            <?php } else { ?>
             <form method="POST" action="login.php" autocomplete="on">
                 <label for="email">Email</label>
                 <div class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
@@ -251,7 +404,8 @@ $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); 
                 <button type="submit" name="login" class="btn">Sign in <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
             </form>
 
-            <div class="help">Forgot password? Ask an Administrator.</div>
+            <div class="help"><a class="linkbtn" href="login.php?step=forgot">Forgot password?</a></div>
+            <?php } ?>
             <hr>
             <a class="cust" href="portal/">Customer? Go to the RM Customer Portal <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>

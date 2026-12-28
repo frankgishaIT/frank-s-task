@@ -533,7 +533,7 @@ function lc_notify_applicant(mysqli $conn, array $app, string $tpl, array $extra
     try {
         if (!empty($app['email']) && is_file(__DIR__ . '/mailer.php') && lc_setting($conn, 'notify_email') === '1') {
             require_once __DIR__ . '/mailer.php';
-            if (function_exists('send_email')) { send_email($app['email'], $app['full_name'], 'RM Learning Centre — application ' . $app['ref'], '<p>' . nl2br(lc_e($text)) . '</p><p>RISE MOTIVE Ltd</p>'); }
+            require_once __DIR__ . '/email_center.php'; em_send_built($conn, 'LC_APPLICATION', (string) $app['email'], (string) $app['full_name'], 'RM Learning Centre — application ' . $app['ref'], '<p>' . nl2br(lc_e($text)) . '</p><p>RISE MOTIVE Ltd</p>', ['to' => 'applicant']); // CHANGED (spec 23): through Email Management
         }
     } catch (Throwable $e) { error_log('lc email: ' . $e->getMessage()); }
     try {

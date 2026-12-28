@@ -1,5 +1,6 @@
 <?php
 // NEW FILE: portal/login.php — customer sign-in (phone or Customer ID + password).
+// CHANGED (spec 23, Task 4A): after the password, a one-time code (portal/login_verify.php) when it is switched on.
 require_once __DIR__ . '/../includes/portal_helpers.php';
 require_once __DIR__ . '/../includes/portal_layout.php';
 $conn = portal_boot();
@@ -17,6 +18,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $c = $isTaskerId ? null : portal_find_customer($conn, $idf);
         $a = $c ? portal_account($conn, (int) $c['id']) : null;
         if ($c && $a && $a['status'] === 'active' && $a['password_hash'] && password_verify((string) ($_POST['password'] ?? ''), $a['password_hash'])) {
+            // NEW (spec 23, Task 4A): a one-time code (by email; by SMS when there is no email) before the portal opens
+            require_once __DIR__ . '/../includes/login_security.php';
+            if (ls_setting($conn, 'otp_customer') === '1') {
+                session_regenerate_id(true);
+                unset($_SESSION['portal_customer_id'], $_SESSION['portal_tasker_id']);
+                ls_pending_start('customer', 'login', ['id' => (int) $c['id'], 'names' => (string) ($c['first_name'] ?? '') ?: (string) $c['name'], 'email' => (string) ($c['email'] ?? ''), 'phone' => (string) ($c['phone'] ?? '')]);
+                ls_send($conn, filter_var((string) ($c['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'email' : 'sms');
+                header('Location: login_verify.php'); exit;
+            }
             session_regenerate_id(true);
             unset($_SESSION['portal_tasker_id']); // NEW: one identity per session
             $_SESSION['portal_customer_id'] = (int) $c['id'];

@@ -46,6 +46,7 @@ function access_catalog(): array
         'notifications'     => ['Notifications', ['view']],
         'messages'          => ['Messages (internal communication)', ['view', 'create']],
         'sms'               => ['SMS', ['view', 'create', 'templates', 'essential', 'test']],
+        'email'             => ['Email Management', ['view', 'templates', 'test']], // NEW (spec 23): automatic emails
         'market'            => ['RM Market Insights', ['view', 'request', 'research', 'finance', 'approve', 'reports', 'settings']],
         'customer_first'    => ['RM Customer First', ['record', 'manage']],
         'staff_cards'       => ['Staff Dashboard Cards (carousel)', ['manage', 'approve', 'settings']], // NEW (Task 4)
@@ -119,6 +120,7 @@ const ACCESS_NEW_DEFAULTS = [
     'library.view' => ['admin', 'manager', 'employee'], 'library.download' => ['admin', 'manager', 'employee'],
     'library.create' => ['admin', 'manager'], 'library.edit' => ['admin', 'manager'], 'library.replace' => ['admin', 'manager'],
     'sms.templates' => ['admin'], 'sms.essential' => ['admin'], 'sms.test' => ['admin'],
+    'email.view' => ['admin'], 'email.templates' => ['admin'], 'email.test' => ['admin'], // NEW (spec 23): Email Management is for Administrators
     // NEW: RM Customer First (every employee records customer requests; managers monitor all of them)
     'customer_first.record' => ['admin', 'manager', 'employee'], 'customer_first.manage' => ['admin', 'manager'],
     // NEW: Staff Dashboard Cards — everyone sees the carousel; these are for managing it.
@@ -390,6 +392,7 @@ function access_page_permission(string $script): ?string
     if ($module === 'portal') { return in_array($f, ['accounts', 'settings'], true) ? 'portal.manage' : (in_array($f, ['documents', 'records'], true) ? 'portal.edit' : 'portal.view'); }
     // NEW (Task 10): SMS Management. Template / log / usage pages need sms.view; each page checks sms.templates, sms.essential, sms.test itself.
     if ($module === 'sms' && in_array($f, ['index', 'template', 'log', 'usage', 'settings'], true)) { return $f === 'settings' ? 'sms.templates' : 'sms.view'; }
+    if ($module === 'email') { return $f === 'email_cron' ? '*' : 'email.view'; } // NEW (spec 23): finer checks (templates, test) inside
     if ($module === 'audit_trail') { return 'audit_trail.view'; } // NEW
     if ($module === 'agreements') { return 'agreements.view'; } // NEW (Phase 5): finer checks inside
     if ($module === 'insights') { return 'insights.view'; } // NEW: status changes check insights.manage inside

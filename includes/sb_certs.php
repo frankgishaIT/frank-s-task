@@ -230,9 +230,10 @@ function sbc_deliver(mysqli $conn, int $id): void
     if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && is_file(__DIR__ . '/mailer.php')) {
         try {
             require_once __DIR__ . '/mailer.php';
-            if (function_exists('send_email')) {
-                $ok = send_email($email, (string) ($r['d']['values']['employee_name'] ?? ''), 'Your certificate from RISE MOTIVE: ' . $r['title'],
-                    '<p>Dear ' . de_e($r['d']['values']['employee_name'] ?? '') . ',</p><p>RISE MOTIVE has issued your <b>' . de_e($r['title']) . '</b> (number ' . de_e($r['number']) . ').</p><p>You can download it in MY MOTIVE → RM SkillBank → Certificates.</p>');
+            require_once __DIR__ . '/email_center.php'; // CHANGED (spec 23): through Email Management
+            if (function_exists('em_send_built')) {
+                $ok = em_send_built($conn, 'CERTIFICATE_ISSUED', $email, (string) ($r['d']['values']['employee_name'] ?? ''), 'Your certificate from RISE MOTIVE: ' . $r['title'],
+                    '<p>Dear ' . de_e($r['d']['values']['employee_name'] ?? '') . ',</p><p>RISE MOTIVE has issued your <b>' . de_e($r['title']) . '</b> (number ' . de_e($r['number']) . ').</p><p>You can download it in MY MOTIVE → RM SkillBank → Certificates.</p>', ['to' => 'employee', 'ref_type' => 'certificate', 'ref_id' => (int) $id]);
                 de_log($conn, $id, null, null, $ok ? 'emailed' : 'email failed', $email);
             }
         } catch (Throwable $e) { error_log('sbc_deliver mail: ' . $e->getMessage()); }

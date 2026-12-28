@@ -643,7 +643,8 @@ function tt_deliver(mysqli $conn, string $kind, int $ref, string $workDate, int 
                 if (empty($recipient['email'])) { $status = 'skipped'; $detail = 'No email address'; }
                 else {
                     $html = '<p>Hi ' . tt_e($recipient['names']) . ',</p><p>' . nl2br(tt_e($message)) . '</p><p style="color:#8A90A3;font-size:12px;">MY MOTIVE · Work Timetable · official time ' . date('d M Y, H:i') . '</p>';
-                    if (!send_email($recipient['email'], $recipient['names'], $title, $html)) { $status = 'failed'; $detail = 'Mail server refused'; }
+                    require_once __DIR__ . '/email_center.php'; // CHANGED (spec 23): through Email Management
+                    if (!em_send_built($conn, 'TIMETABLE_ALERT', (string) $recipient['email'], (string) $recipient['names'], $title, $html, ['to' => 'employee', 'ref_type' => 'tt_' . $kind, 'ref_id' => $ref])) { $status = 'failed'; $detail = 'Not sent (mail server, or switched off in Email Management)'; }
                 }
             } elseif ($channel === 'sms') {
                 require_once __DIR__ . '/sms_center.php'; // CHANGED (Task 10): wording "MY MOTIVE: {message}" and switch in SMS Management (TIMETABLE)

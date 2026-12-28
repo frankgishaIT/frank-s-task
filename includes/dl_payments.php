@@ -180,8 +180,8 @@ function dl_payment_notice(mysqli $conn, array $d, array $p): bool
     if (!empty($t['email']) && is_file(__DIR__ . '/mailer.php')) {
         try {
             require_once __DIR__ . '/mailer.php';
-            send_email($t['email'], $t['display'], 'Payment recorded for ' . $d['ref'], '<p>Dear ' . dl_e($vars['tasker_name']) . ',</p><p>RISE MOTIVE has recorded a payment for Delegation <b>' . dl_e($d['ref']) . '</b>.</p><p>Amount: <b>RWF ' . dl_e($vars['amount'])
-                . '</b><br>Payment date: ' . dl_e($vars['date']) . '<br>Payment reference: ' . dl_e($p['reference']) . '</p><p>Please confirm whether you have received this amount or report a payment issue: <a href="' . dl_e($link) . '">' . dl_e($link) . '</a></p><p>RISE MOTIVE</p>');
+            require_once __DIR__ . '/email_center.php'; /* CHANGED (spec 23): through Email Management */ em_send_built($conn, 'TASKER_EMAIL', (string) $t['email'], (string) $t['display'], 'Payment recorded for ' . $d['ref'], '<p>Dear ' . dl_e($vars['tasker_name']) . ',</p><p>RISE MOTIVE has recorded a payment for Delegation <b>' . dl_e($d['ref']) . '</b>.</p><p>Amount: <b>RWF ' . dl_e($vars['amount'])
+                . '</b><br>Payment date: ' . dl_e($vars['date']) . '<br>Payment reference: ' . dl_e($p['reference']) . '</p><p>Please confirm whether you have received this amount or report a payment issue: <a href="' . dl_e($link) . '">' . dl_e($link) . '</a></p><p>RISE MOTIVE</p>', ['to' => 'tasker']);
         } catch (Throwable $e) { error_log('dl pay mail: ' . $e->getMessage()); }
     }
     return $ok;

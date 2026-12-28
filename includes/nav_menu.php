@@ -97,6 +97,7 @@ function nm_menu(mysqli $conn, string $path): array
         ]],
         ['communication', 'RM Communication', 'bi-chat-dots', [
             ['sms', 'SMS Management', 'bi-chat-square-text', '../sms/index.php', true, $on('/sms/')],
+            ['email', 'Email Management', 'bi-envelope-paper', '../email/index.php', $can('email.view'), $on('/email/')], // NEW (spec 23)
             ['messages', 'Messages', 'bi-chat-dots-fill', '../messages/index.php', true, $on('/messages/')],
             ['notifications', 'Notifications', 'bi-bell-fill', '../notifications/index.php', true, $on('/notifications/')],
         ]],

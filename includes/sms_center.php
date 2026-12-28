@@ -23,11 +23,25 @@ const SMS_CUSTOMER_GROUPS = ['student' => 'Learning Centre students', 'credit' =
 const SMS_STATUSES = ['queued' => 'Queued', 'sent' => 'Sent', 'delivered' => 'Delivered', 'failed' => 'Failed', 'skipped' => 'Not sent (no phone / SMS off)',
     'disabled' => 'Not sent (notification off)', 'filtered' => 'Not sent (targeting)', 'duplicate' => 'Duplicate blocked', 'blocked' => 'Blocked (wrong audience)', 'cancelled' => 'Cancelled'];
 
-/** Placeholders every notification can use. */
+/**
+ * Placeholders every notification can use.
+ * CHANGED (spec 23, Task 3): {momo_code}, {bank_account} and {payment_details} come from Financial Accounts >
+ * Invoice & SMS payment details (the lines marked "in SMS"); the old fixed code is only a fallback.
+ */
 function sms_common_vars(): array
 {
+    static $pd = null;
+    if ($pd === null) {
+        $pd = ['momo_code' => SMS_MOMO_CODE_C, 'bank_account' => '', 'payment_details' => 'MoMo Code ' . SMS_MOMO_CODE_C];
+        $c = $GLOBALS['conn'] ?? null;
+        if ($c instanceof mysqli) {
+            try { require_once __DIR__ . '/payment_display.php'; $v = pd_sms_vars($c); foreach ($v as $k => $x) { if ($x !== '') { $pd[$k] = $x; } } if ($v['momo_code'] === '') { $pd['momo_code'] = ''; } }
+            catch (Throwable $e) { error_log('sms payment vars: ' . $e->getMessage()); }
+        }
+    }
     return ['company' => ['Company name', 'RISE MOTIVE'], 'help_phone' => ['Help line', SMS_HELP_PHONE_C], 'portal_url' => ['Customer Portal address', SMS_PORTAL_URL_C],
-            'momo_code' => ['MTN MoMo pay code', SMS_MOMO_CODE_C], 'website' => ['Website', 'www.risemotive.rw']];
+            'momo_code' => ['MTN MoMo pay code (Financial Accounts)', $pd['momo_code']], 'bank_account' => ['Bank and account number (Financial Accounts)', $pd['bank_account']],
+            'payment_details' => ['All payment details marked for SMS (Financial Accounts)', $pd['payment_details']], 'website' => ['Website', 'www.risemotive.rw']];
 }
 const SMS_HELP_PHONE_C = '0795344768';
 const SMS_MOMO_CODE_C = '070600';
@@ -100,6 +114,13 @@ function sms_catalog(): array
         'PORTAL_OTP' => ['name' => 'Customer Portal sign-in code', 'module' => 'Customer Portal', 'trigger' => 'A customer asks for a sign-in / verification code', 'to' => ['customer'], 'kind' => 'security', 'required' => ['code'],
             'vars' => ['code' => ['One-time code', '482913'], 'minutes' => ['Minutes valid', '10']], 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [], 'legacy' => 'portal_otp',
             'default' => 'RISE MOTIVE: your customer portal code is {code}. It expires in {minutes} minutes. Do not share it with anyone.'],
+        // NEW (spec 23, Task 4D): sign-in codes by SMS — only when the person has asked for 3 email codes and says they did not arrive.
+        'LOGIN_OTP_SMS' => ['name' => 'Sign-in code by SMS (email fallback)', 'module' => 'Security', 'trigger' => 'A staff member or customer received no sign-in code by email after 3 requests and asks for it by SMS', 'to' => ['employee', 'customer'], 'kind' => 'security', 'required' => ['code'],
+            'vars' => ['code' => ['One-time code', '482913'], 'minutes' => ['Minutes valid', '10']], 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
+            'default' => 'RISE MOTIVE: your sign-in code is {code}. It expires in {minutes} minutes. Never share it with anyone.'],
+        'PASSWORD_RESET_SMS' => ['name' => 'Password reset code by SMS (email fallback)', 'module' => 'Security', 'trigger' => 'A staff member received no reset code by email after 3 requests and asks for it by SMS', 'to' => ['employee'], 'kind' => 'security', 'required' => ['code'],
+            'vars' => ['code' => ['One-time code', '482913'], 'minutes' => ['Minutes valid', '15']], 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => [],
+            'default' => 'MY MOTIVE: your password reset code is {code}. It expires in {minutes} minutes. If you did not ask for it, ignore this SMS.'],
         'PORTAL_NOTICE' => ['name' => 'Customer Portal notice', 'module' => 'Customer Portal', 'trigger' => 'A notice is posted to a customer (RMC - Credit Hub, RMC - Investors Hub …)', 'to' => ['customer'], 'kind' => 'info',
             'vars' => $cust + ['title' => ['Notice title', 'Your application was approved']], 'rules' => ['dedupe' => 'none', 'interval' => 0], 'targets' => ['branch', 'customer_group'], 'legacy' => 'portal_notice',
             'default' => 'RISE MOTIVE: {title}. Details in your customer portal.'],

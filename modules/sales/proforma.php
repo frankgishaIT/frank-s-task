@@ -75,11 +75,7 @@ ob_start();
 <div class="info-box"><table class="cols"><tr>
 <td class="col-left">
   <div class="pm-heading">ACCEPTED PAYMENT METHODS <span style="font-weight:400;font-size:9px;">(once the purchase is confirmed)</span></div>
-  <div class="pm-option">Bank Transfer &ndash; EQUITY BANK</div>
-  <div class="pm-detail">Account No: <strong>4020201146022</strong></div>
-  <div class="pm-option">MTN-MoMo Code</div>
-  <div class="pm-detail">MoMo Code: <strong>070600</strong></div>
-  <div class="pm-detail">Account Names: <strong>RISE MOTIVE Ltd</strong></div>
+  <?php /* CHANGED (spec 23, Task 3): chosen in Financial Accounts > Invoice & SMS payment details */ require_once __DIR__ . '/../../includes/payment_display.php'; echo pd_invoice_html($conn); ?>
 </td>
 <td class="col-right">
   <div class="pm-heading">FOR RISE MOTIVE</div>

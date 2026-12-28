@@ -40,6 +40,8 @@ $result = mysqli_query($conn, $query);
             <!-- NEW (Task 2): Employees Dashboard (charts and Best Employee of the Month) -->
             <a href="analytics.php" class="btn btn-outline-primary"><i class="bi bi-bar-chart-line"></i> Employees Dashboard</a>
         <?php } ?>
+        <?php require_once __DIR__ . '/../../includes/login_security.php'; ls_ensure($conn); $lsBlocked = []; try { foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT subject_id FROM auth_lock WHERE who = 'staff' AND locked_at IS NOT NULL")) as $lb) { $lsBlocked[(int) $lb[0]] = true; } } catch (Throwable $e) { } /* NEW (spec 23) */ ?>
+        <a href="security.php" class="btn btn-outline-secondary"><i class="bi bi-shield-lock"></i> Sign-in security<?= $lsBlocked ? ' <span class="badge bg-danger">' . count($lsBlocked) . ' blocked</span>' : ''; ?></a>
         <a href="create.php" class="rm-btn rm-btn-primary">+ Add Employee</a>
     </div>
 </div>
@@ -74,7 +76,9 @@ $result = mysqli_query($conn, $query);
     <td><?= htmlspecialchars(ucfirst($row['role']), ENT_QUOTES, 'UTF-8'); ?></td>
     <td><?= htmlspecialchars($row['department_name'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td>
     <td>
-        <?php if ($row['is_active']) { ?>
+        <?php if (isset($lsBlocked[(int) $row['id']])) { ?>
+            <a href="security.php" class="badge bg-danger text-decoration-none" title="Blocked after repeated wrong passwords: restore it in Sign-in security">Blocked</a>
+        <?php } elseif ($row['is_active']) { ?>
             <span class="badge bg-success">Active</span>
         <?php } else { ?>
             <span class="badge bg-danger">Inactive</span>

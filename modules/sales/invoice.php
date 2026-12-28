@@ -336,13 +336,7 @@ if ($rraInv) { $rraTest = $rraInv['mode'] === 'simulation'; ?>
 <tr>
 <td class="col-left">
   <div class="pm-heading"><strong>ACCEPTED PAYMENT METHODS</strong></div>
-
-  <div class="pm-option">Bank Transfer &ndash; EQUITY BANK</div>
-  <div class="pm-detail"><span class="pm-label">Account No:</span> <strong>4020201146022</strong></div>
-
-  <div class="pm-option">MTN-MoMo Code</div>
-  <div class="pm-detail"><span class="pm-label">MoMo Code:</span> <strong>070600</strong></div>
-  <div class="pm-detail"><span class="pm-label">Account Names:</span> <strong>RISE MOTIVE Ltd</strong></div>
+  <?php /* CHANGED (spec 23, Task 3): chosen in Financial Accounts > Invoice & SMS payment details */ require_once __DIR__ . '/../../includes/payment_display.php'; echo pd_invoice_html($conn); ?>
 </td>
 <td class="col-right">
 <?php if (!$isPending) { ?>

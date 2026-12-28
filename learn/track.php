@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sent = false;
                 try { require_once __DIR__ . '/../includes/sms_center.php'; $sent = sms_notify($conn, 'LC_TRACK_OTP', $app['phone'], ['code' => $code], ['to' => 'applicant', 'ref_type' => 'lc_application', 'ref_id' => $aid]); } catch (Throwable $e) { error_log('lc otp: ' . $e->getMessage()); } // CHANGED (Task 10): security notification in SMS Management
                 if (!$sent && !empty($app['email']) && is_file(__DIR__ . '/../includes/mailer.php')) {
-                    try { require_once __DIR__ . '/../includes/mailer.php'; send_email($app['email'], $app['full_name'], 'Your RM Learning Centre code', '<p>Your code is <strong>' . $code . '</strong> (valid 10 minutes).</p>'); $sent = true; } catch (Throwable $e) { }
+                    try { require_once __DIR__ . '/../includes/email_center.php'; $sent = em_notify($conn, 'LC_TRACK_CODE', (string) $app['email'], (string) $app['full_name'], ['code' => $code, 'name' => $app['full_name']], ['to' => 'applicant']); } catch (Throwable $e) { } /* CHANGED (spec 23): through Email Management */
                 }
                 $_SESSION['lcp_otp'] = ['ref' => $app['ref'], 'id' => $aid];
                 $otpFor = $app['ref'];

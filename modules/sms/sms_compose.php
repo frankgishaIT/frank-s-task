@@ -84,7 +84,7 @@ $groups = [
     'numbers'   => 'Phone numbers I type',
 ];
 $templates = [
-    'credit' => 'Kuri {name}, ubereyemo RISE MOTIVE {balance}FRW. Ishyura nonaha kuri MTN MoMo Code: ' . SMS_MOMO_CODE
+    'credit' => 'Kuri {name}, ubereyemo RISE MOTIVE {balance}FRW. Ishyura nonaha kuri MTN MoMo Code: ' . (function_exists('sms_common_vars') ? (sms_common_vars()['momo_code'][1] ?: SMS_MOMO_CODE) : SMS_MOMO_CODE) /* CHANGED (spec 23): from Financial Accounts */
         . ', wongere Loyalty Points. EBM/Ikibazo: ' . SMS_HELP_PHONE . '. Murakoze!',
     'thanks' => 'Kuri {name}, murakoze guhitamo RISE MOTIVE! Ubufasha: ' . SMS_HELP_PHONE . '.',
     'points' => 'Dear {name}, You have {points} Loyalty Points earned from your purchases with us. Use them for eligible discounts. Keep earning with RISE MOTIVE!',

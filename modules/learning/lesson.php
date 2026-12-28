@@ -8,7 +8,9 @@
 require __DIR__ . '/content_common.php';
 require_once __DIR__ . '/../../includes/rich_content.php';
 require_once __DIR__ . '/../../includes/evidence_store.php';
+require_once __DIR__ . '/../../includes/lc_engine.php'; // NEW (batch 65): activity types
 lcs_require($conn, 'content');
+lc5_ensure($conn);
 if (!empty($_GET['activity'])) { $a = mysqli_fetch_row(mysqli_query($conn, 'SELECT lesson_id FROM lc_activities WHERE id = ' . (int) $_GET['activity'])); if ($a) { header('Location: lesson.php?id=' . (int) $a[0] . '#act' . (int) $_GET['activity']); exit; } }
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 $L = $id ? mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM lc_lessons WHERE id = $id")) : null;
@@ -70,9 +72,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($do === 'edit_activity' && (!$A || !in_array($A['status'], LC2_EDITABLE, true))) { throw new RuntimeException('This activity is ' . ($A['status'] ?? '?') . ': start a new version to change it.'); }
             $title = $t('atitle', 200); if (mb_strlen($title) < 3) { throw new RuntimeException('Give the activity a title.'); }
             $ins = rc_clean((string) ($_POST['instructions'] ?? '')); $marks = max(0, (float) ($_POST['marks'] ?? 10));
-            $sub = array_values(array_intersect(['text', 'file'], (array) ($_POST['submit'] ?? []))) ?: ['text'];
-            $def = json_encode(['submit' => $sub, 'rubric' => $t('rubric', 3000)], JSON_UNESCAPED_UNICODE); $type = 'assignment'; $mid = (int) $L['module_id']; $cid = (int) $L['course_id'];
-            if ($A) { $s = mysqli_prepare($conn, 'UPDATE lc_activities SET title = ?, instructions = ?, definition = ?, marks = ?, updated_at = ? WHERE id = ?'); mysqli_stmt_bind_param($s, 'sssdsi', $title, $ins, $def, $marks, $now, $aid); mysqli_stmt_execute($s); }
+            // CHANGED (batch 65): the activity type decides what is stored (see includes/lc_engine.php)
+            $type = isset(lc5_types()[$_POST['atype'] ?? '']) ? (string) $_POST['atype'] : 'assignment';
+            if ($type === 'assignment') {
+                $sub = array_values(array_intersect(['text', 'file', 'audio', 'video'], (array) ($_POST['submit'] ?? []))) ?: ['text'];
+                $def = json_encode(['submit' => $sub, 'rubric' => $t('rubric', 3000)], JSON_UNESCAPED_UNICODE);
+            } else {
+                $old = $A ? (json_decode((string) $A['definition'], true) ?: []) : [];
+                $img = $type === 'hotspot' ? (evidence_save($conn, $_FILES['aimage'] ?? null, $LC2_ME, LC2_IMG) ?: ($old['image'] ?? '')) : '';
+                $def = json_encode(lc5_parse($type, (string) ($_POST['source'] ?? ''), ['image' => $img, 'pass_pct' => $_POST['pass_pct'] ?? 50, 'attempts' => $_POST['attempts'] ?? 3, 'reveal' => !empty($_POST['reveal']), 'allow_empty' => $type === 'hotspot']), JSON_UNESCAPED_UNICODE);
+            }
+            $mid = (int) $L['module_id']; $cid = (int) $L['course_id'];
+            if ($A) { $s = mysqli_prepare($conn, 'UPDATE lc_activities SET type = ?, title = ?, instructions = ?, definition = ?, marks = ?, updated_at = ? WHERE id = ?'); mysqli_stmt_bind_param($s, 'ssssdsi', $type, $title, $ins, $def, $marks, $now, $aid); mysqli_stmt_execute($s); }
             else { $s = mysqli_prepare($conn, "INSERT INTO lc_activities (course_id, module_id, lesson_id, type, title, instructions, definition, marks, status, author_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?, ?, ?)");
                    mysqli_stmt_bind_param($s, 'iiissssdiss', $cid, $mid, $id, $type, $title, $ins, $def, $marks, $LC2_ME, $now, $now); mysqli_stmt_execute($s); $aid = (int) mysqli_insert_id($conn); lc2_review_log($conn, 'activity', $aid, null, 'Draft', 'Activity created', $LC2_ME, 0); }
             lcs_go($self . '#act' . $aid, 'success', 'Activity saved.');
@@ -81,6 +92,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $L = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM lc_lessons WHERE id = $id"));
 $blocks = mysqli_fetch_all(mysqli_query($conn, "SELECT * FROM lc_lesson_blocks WHERE lesson_id = $id ORDER BY sort, id"), MYSQLI_ASSOC);
+/** NEW (batch 65): the activity form (new or edit) — type, the content in the type's short format, marking settings. */
+$actForm = function (?array $a) use ($id): string {
+    $def = $a ? (json_decode((string) $a['definition'], true) ?: []) : []; $type = $a['type'] ?? 'assignment'; $k = $a ? 'e' . (int) $a['id'] : 'n';
+    $opt = ''; foreach (lc5_types() as $tk => $tv) { $opt .= '<option value="' . lc2_e($tk) . '" data-help="' . lc2_e($tv['help']) . '"' . ($tk === $type ? ' selected' : '') . '>' . lc2_e($tv['label']) . '</option>'; }
+    $sub = $def['submit'] ?? ['text']; $chk = function ($v) use ($sub) { return '<label class="me-2"><input type="checkbox" name="submit[]" value="' . $v . '"' . (in_array($v, $sub, true) ? ' checked' : '') . '> ' . ['text' => 'text answer', 'file' => 'file', 'audio' => 'audio recording', 'video' => 'video recording'][$v] . '</label>'; };
+    $autoTypes = implode(' ', array_keys(array_filter(lc5_types(), function ($x) { return !empty($x['auto']); })));
+    $h = '<form method="post" enctype="multipart/form-data" class="mt-1">' . lcs_csrf_field() . '<input type="hidden" name="do" value="' . ($a ? 'edit_activity' : 'add_activity') . '"><input type="hidden" name="id" value="' . $id . '">' . ($a ? '<input type="hidden" name="activity_id" value="' . (int) $a['id'] . '">' : '');
+    $h .= '<div class="row g-1 mb-1"><div class="col-md-7"><select name="atype" class="form-select form-select-sm" data-lc5-type aria-label="Activity type">' . $opt . '</select></div><div class="col-md-5"><input name="atitle" class="form-control form-control-sm" maxlength="200" value="' . lc2_e($a['title'] ?? '') . '" placeholder="Title, e.g. Adding fractions" required aria-label="Title"></div></div>';
+    $h .= rc_editor('instructions', (string) ($a['instructions'] ?? ''), 80, 0, 'What the learner must do');
+    $h .= '<div class="row g-1 mt-1"><div class="col-3"><label class="form-label mb-0">Marks</label><input type="number" step="0.5" min="0" name="marks" class="form-control form-control-sm" value="' . (float) ($a['marks'] ?? 10) . '"></div>';
+    $h .= '<div class="col-9" data-lc5-for="assignment"><label class="form-label mb-0">The learner sends</label><div>' . $chk('text') . $chk('file') . $chk('audio') . $chk('video') . '</div></div>';
+    $h .= '<div class="col-3" data-lc5-for="' . $autoTypes . '"><label class="form-label mb-0">Pass mark %</label><input type="number" min="0" max="100" name="pass_pct" class="form-control form-control-sm" value="' . (int) ($def['pass_pct'] ?? 50) . '"></div><div class="col-3" data-lc5-for="' . $autoTypes . '"><label class="form-label mb-0">Attempts (0 = no limit)</label><input type="number" min="0" max="20" name="attempts" class="form-control form-control-sm" value="' . (int) ($def['attempts'] ?? 3) . '"></div>';
+    $h .= '<div class="col-3 d-flex align-items-end" data-lc5-for="' . $autoTypes . '"><label><input type="checkbox" name="reveal" value="1"' . (!empty($def['reveal']) ? ' checked' : '') . '> show right answers after the last attempt or a pass</label></div></div>';
+    $h .= '<div data-lc5-for="assignment"><textarea name="rubric" rows="2" class="form-control form-control-sm mt-1" placeholder="Marking guide for the teacher">' . lc2_e($def['rubric'] ?? '') . '</textarea></div>';
+    $h .= '<div data-lc5-for="' . $autoTypes . '" class="mt-1"><div class="small text-muted p-2 rounded mb-1" style="background:#F3F5FF;white-space:pre-wrap" data-lc5-help></div>';
+    $h .= '<div data-lc5-for="hotspot" class="mb-1"><input type="file" name="aimage" accept="image/jpeg,image/png,image/webp,image/gif" class="form-control form-control-sm" aria-label="Picture">' . (!empty($def['image']) ? '<div class="position-relative d-inline-block mt-1" data-lc5-draw="src' . $k . '" style="cursor:crosshair;max-width:100%"><img src="activity_try.php?img=' . (int) $a['id'] . '" alt="Picture of the activity" style="max-width:100%;display:block" draggable="false"></div><div class="text-muted">Draw a box on the picture for each place to find.</div>' : '<div class="text-muted">Upload the picture and save, then draw the boxes on it.</div>') . '</div>';
+    $h .= '<textarea name="source" id="src' . $k . '" rows="8" class="form-control form-control-sm font-monospace" placeholder="Content (see the example above)" aria-label="Content">' . lc2_e($def['source'] ?? '') . '</textarea></div>';
+    return $h . '<button class="btn btn-' . ($a ? 'outline-' : '') . 'primary btn-sm mt-1">' . ($a ? 'Save' : 'Create activity') . '</button></form>';
+};
+
 $objs = mysqli_fetch_all(mysqli_query($conn, "SELECT * FROM lc_objectives WHERE lesson_id = $id ORDER BY sort, id"), MYSQLI_ASSOC);
 $acts = mysqli_fetch_all(mysqli_query($conn, "SELECT * FROM lc_activities WHERE lesson_id = $id ORDER BY id"), MYSQLI_ASSOC);
 $nodes = $course['curriculum_id'] ? lc2_nodes($conn, (int) $course['curriculum_id']) : [];
@@ -139,24 +170,19 @@ lc2_nav($conn, 'content.php');
             <button class="btn btn-primary btn-sm mt-1">Add to the lesson</button></form>
         <?php } ?>
     </div></div>
-    <div class="card border-0 shadow-sm mb-3"><div class="card-body small"><h6 class="mb-1">Practical activities</h6><div class="text-muted mb-2">Each unit needs at least one approved practical activity before it is shown to learners. More activity types (interactive exercises, Word-like and Excel-like tasks, code) come in the next batches.</div>
-        <?php foreach ($acts as $a) { $def = json_decode((string) $a['definition'], true) ?: []; $aEdit = in_array($a['status'], LC2_EDITABLE, true); ?>
-        <div class="border rounded p-2 mb-2" id="act<?= (int) $a['id']; ?>"><div class="d-flex justify-content-between gap-1"><b><?= lc2_e($a['title']); ?></b><?= lc2_badge((string) $a['status']); ?></div>
-            <div class="text-muted"><?= lc2_e(LC2_ACTIVITY_TYPES[$a['type']] ?? $a['type']); ?> · <?= (float) $a['marks']; ?> marks · submitted as <?= lc2_e(implode(' + ', $def['submit'] ?? ['text'])); ?></div>
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body small"><h6 class="mb-1">Practical activities</h6><div class="text-muted mb-2">Each unit needs at least one approved practical activity before it is shown to learners. Automatic types are marked by the system; try each one as a learner before submitting it for review.</div>
+        <?php foreach ($acts as $a) { $def = json_decode((string) $a['definition'], true) ?: []; $aEdit = in_array($a['status'], LC2_EDITABLE, true); $auto = lc5_is_auto((string) $a['type']); ?>
+        <div class="border rounded p-2 mb-2" id="act<?= (int) $a['id']; ?>"><div class="d-flex justify-content-between gap-1"><b><i class="bi bi-<?= lc2_e(lc5_types()[$a['type']]['icon'] ?? 'puzzle'); ?>"></i> <?= lc2_e($a['title']); ?></b><?= lc2_badge((string) $a['status']); ?></div>
+            <div class="text-muted"><?= lc2_e(lc5_label((string) $a['type'])); ?> · <?= (float) $a['marks']; ?> marks · <?= $auto ? lc5_count((string) $a['type'], $def) . ' items, marked automatically · pass ' . (int) ($def['pass_pct'] ?? 50) . '% · ' . ((int) ($def['attempts'] ?? 3) ?: 'unlimited') . ' attempts' : 'submitted as ' . lc2_e(implode(' + ', $def['submit'] ?? ['text'])); ?></div>
             <div class="my-1"><?= rc_render((string) $a['instructions']); ?></div>
             <?php if (!empty($def['rubric'])) { ?><div class="text-muted">Marking guide: <?= nl2br(lc2_e($def['rubric'])); ?></div><?php } ?>
-            <?php if ($aEdit) { ?><details><summary class="text-muted">Edit</summary><form method="post" class="mt-1"><?= lcs_csrf_field(); ?><input type="hidden" name="do" value="edit_activity"><input type="hidden" name="id" value="<?= $id; ?>"><input type="hidden" name="activity_id" value="<?= (int) $a['id']; ?>">
-                <input name="atitle" class="form-control form-control-sm mb-1" value="<?= lc2_e($a['title']); ?>"><?= rc_editor('instructions', (string) $a['instructions'], 100); ?>
-                <div class="row g-1 mt-1"><div class="col-3"><input type="number" step="0.5" min="0" name="marks" class="form-control form-control-sm" value="<?= (float) $a['marks']; ?>"></div><div class="col-9"><label class="me-2"><input type="checkbox" name="submit[]" value="text" <?= in_array('text', $def['submit'] ?? [], true) ? 'checked' : ''; ?>> text answer</label><label><input type="checkbox" name="submit[]" value="file" <?= in_array('file', $def['submit'] ?? [], true) ? 'checked' : ''; ?>> file</label></div></div>
-                <textarea name="rubric" rows="2" class="form-control form-control-sm mt-1" placeholder="Marking guide for the teacher"><?= lc2_e($def['rubric'] ?? ''); ?></textarea><button class="btn btn-outline-primary btn-sm mt-1">Save</button></form></details><?php } ?>
+            <?php if ($auto) { ?><a href="activity_try.php?id=<?= (int) $a['id']; ?>" class="btn btn-outline-primary btn-sm py-0" target="_blank"><i class="bi bi-play"></i> Try it as a learner</a><?php } ?>
+            <?php if ($aEdit) { ?><details><summary class="text-muted">Edit</summary><?= $actForm($a); ?></details><?php } ?>
             <div class="mt-1"><?= lc2_moves_form('activity', (int) $a['id'], (string) $a['status'], $lc2perm, $self); ?></div>
             <details><summary class="text-muted">History</summary><?= lc2_history_html(lc2_history($conn, 'activity', (int) $a['id'])); ?></details>
         </div>
         <?php } ?>
-        <details <?= $acts ? '' : 'open'; ?>><summary class="fw-semibold">+ New practical activity</summary><form method="post" class="mt-1"><?= lcs_csrf_field(); ?><input type="hidden" name="do" value="add_activity"><input type="hidden" name="id" value="<?= $id; ?>">
-            <input name="atitle" class="form-control form-control-sm mb-1" maxlength="200" placeholder="Title, e.g. Prepare a monthly sales summary" required><?= rc_editor('instructions', '', 100, 0, 'What the learner must do, step by step'); ?>
-            <div class="row g-1 mt-1"><div class="col-3"><input type="number" step="0.5" min="0" name="marks" class="form-control form-control-sm" value="10" title="Marks"></div><div class="col-9"><label class="me-2"><input type="checkbox" name="submit[]" value="text" checked> text answer</label><label><input type="checkbox" name="submit[]" value="file"> file</label></div></div>
-            <textarea name="rubric" rows="2" class="form-control form-control-sm mt-1" placeholder="Marking guide for the teacher"></textarea><button class="btn btn-primary btn-sm mt-1">Create activity</button></form></details>
+        <details <?= $acts ? '' : 'open'; ?>><summary class="fw-semibold">+ New practical activity</summary><?= $actForm(null); ?></details><?= lc5_builder_assets(); ?>
     </div></div>
 </div>
 <div class="col-xl-5">

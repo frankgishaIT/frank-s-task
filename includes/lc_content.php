@@ -340,6 +340,7 @@ function lc2_move(mysqli $conn, string $type, int $id, string $to, ?string $note
             if (trim((string) $row['outcomes']) === '' && trim((string) $row['objectives']) === '') { return 'Write the learning outcomes before submitting.'; }
         }
         if ($type === 'activity' && trim(strip_tags((string) $row['instructions'])) === '') { return 'Write the instructions of the activity before submitting.'; }
+        if ($type === 'activity' && function_exists('lc5_is_auto') && lc5_is_auto((string) $row['type']) && !lc5_count((string) $row['type'], json_decode((string) $row['definition'], true) ?: [])) { return 'The activity has no content yet (for a picture: draw the places to find).'; } // NEW (batch 65)
         $ver++;
         $snap = $type === 'lesson' ? lc2_lesson_snapshot($conn, $id) : ($type === 'activity' ? lc2_activity_snapshot($conn, $id) : lc2_course_snapshot($conn, $id));
         $sj = json_encode($snap, JSON_UNESCAPED_UNICODE);

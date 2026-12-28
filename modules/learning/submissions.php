@@ -7,8 +7,11 @@
 require __DIR__ . '/content_common.php';
 require_once __DIR__ . '/../../includes/lc_access.php';
 require_once __DIR__ . '/../../includes/evidence_store.php';
+require_once __DIR__ . '/../../includes/lc_engine.php'; // NEW (batch 65): automatic results, recordings
 lcs_require($conn, 'mark');
 lc3_ensure($conn);
+lc5_ensure($conn);
+if (isset($_GET['media'])) { $a = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT media_ref FROM lc_activity_attempts WHERE id = ' . (int) $_GET['media'])); if (!$a || !$a['media_ref']) { http_response_code(404); exit('Not found'); } evidence_output($conn, $a['media_ref'], 'recording'); exit; }
 $st = in_array($_GET['st'] ?? '', ['submitted', 'marked'], true) ? $_GET['st'] : 'submitted';
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 if (isset($_GET['file'])) {
@@ -46,15 +49,17 @@ lc2_nav($conn, 'submissions.php');
 <div class="col-xl-5"><div class="card border-0 shadow-sm"><div class="card-body small">
     <div class="d-flex gap-1 mb-2"><a href="?st=submitted" class="btn btn-sm <?= $st === 'submitted' ? 'btn-primary' : 'btn-outline-primary'; ?>">Waiting (<?= $waitN; ?>)</a><a href="?st=marked" class="btn btn-sm <?= $st === 'marked' ? 'btn-primary' : 'btn-outline-primary'; ?>">Marked</a></div>
     <div class="list-group list-group-flush"><?php foreach ($rows as $r) { ?><a href="?st=<?= $st; ?>&id=<?= (int) $r['id']; ?>" class="list-group-item list-group-item-action px-1 py-1 <?= (int) $r['id'] === $id ? 'active' : ''; ?>">
-        <div class="d-flex justify-content-between"><b><?= lc2_e($r['cname']); ?></b><span><?= date('d M H:i', strtotime($r['created_at'])); ?></span></div><div><?= lc2_e($r['atitle']); ?> · <?= lc2_e($r['ctitle']); ?><?= $r['status'] === 'marked' ? ' · ' . (float) $r['score'] . '/' . (float) $r['max_score'] : ''; ?></div></a><?php } ?>
+        <div class="d-flex justify-content-between"><b><?= lc2_e($r['cname']); ?></b><span><?= date('d M H:i', strtotime($r['created_at'])); ?></span></div><div><?= lc2_e($r['atitle']); ?> · <?= lc2_e($r['ctitle']); ?><?= $r['status'] === 'marked' ? ' · ' . (float) $r['score'] . '/' . (float) $r['max_score'] . (!empty($r['auto']) ? ' · auto' : '') : ''; ?></div></a><?php } ?>
     <?php if (!$rows) { ?><div class="text-muted">Nothing here.</div><?php } ?></div></div></div></div>
 <div class="col-xl-7"><?php if ($cur) { $ps = json_decode((string) $cur['published_json'], true) ?: []; $def = json_decode((string) ($ps['definition'] ?? ''), true) ?: []; ?>
     <div class="card border-0 shadow-sm"><div class="card-body small">
         <h6 class="mb-0"><?= lc2_e($cur['atitle']); ?></h6><div class="text-muted mb-2"><?= lc2_e($cur['ctitle']); ?> · <?= lc2_e($cur['cname']); ?> RMC<?= str_pad((string) $cur['customer_id'], 6, '0', STR_PAD_LEFT); ?> · submitted <?= date('d M Y H:i', strtotime($cur['created_at'])); ?></div>
         <details class="mb-2"><summary>Instructions</summary><?= rc_render((string) ($ps['instructions'] ?? '')); ?></details>
         <?php if (!empty($def['rubric'])) { ?><div class="p-2 rounded mb-2" style="background:#FFF0E6;color:#8A3305"><b>Marking guide:</b> <span style="white-space:pre-line"><?= lc2_e($def['rubric']); ?></span></div><?php } ?>
-        <div class="border rounded p-2 mb-2"><b>Answer</b><?php if ($cur['answer']) { ?><div style="white-space:pre-line"><?= lc2_e($cur['answer']); ?></div><?php } else { ?><div class="text-muted">No text.</div><?php } ?>
-            <?php if ($cur['file_ref']) { ?><a href="?file=<?= (int) $cur['id']; ?>"><i class="bi bi-paperclip"></i> <?= lc2_e($cur['file_name']); ?></a><?php } ?></div>
+        <div class="border rounded p-2 mb-2"><b>Answer</b><?php if ($cur['answer'] && empty($cur['auto'])) { ?><div style="white-space:pre-line"><?= lc2_e($cur['answer']); ?></div><?php } elseif (empty($cur['auto'])) { ?><div class="text-muted">No text.</div><?php } ?>
+            <?php if ($cur['file_ref']) { ?><a href="?file=<?= (int) $cur['id']; ?>"><i class="bi bi-paperclip"></i> <?= lc2_e($cur['file_name']); ?></a><?php } ?>
+            <?php if (!empty($cur['media_ref'])) { ?><div class="mt-1"><video controls preload="metadata" src="?media=<?= (int) $cur['id']; ?>" style="max-width:100%;max-height:320px"></video><div class="text-muted"><i class="bi bi-mic"></i> <?= lc2_e($cur['media_name']); ?></div></div><?php } ?>
+            <?php if (!empty($cur['result_json']) && ($g = json_decode((string) $cur['result_json'], true))) { ?><div class="mt-1"><span class="badge bg-light text-dark border">marked automatically</span><?= lc5_result_html($g, true); ?></div><?php } ?></div>
         <form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= (int) $cur['id']; ?>">
             <div class="row g-1"><div class="col-4"><label class="form-label mb-0">Score (of <?= (float) $cur['max_score']; ?>)</label><input type="number" name="score" step="0.5" min="0" max="<?= (float) $cur['max_score']; ?>" class="form-control form-control-sm" value="<?= lc2_e($cur['score']); ?>" required></div>
             <div class="col-12"><textarea name="feedback" rows="4" class="form-control form-control-sm" maxlength="5000" placeholder="Feedback the learner will read" required><?= lc2_e($cur['feedback']); ?></textarea></div></div>

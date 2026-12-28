@@ -15,6 +15,13 @@ if (isset($_GET['attempt'])) {
     evidence_output($conn, $a['file_ref'], pathinfo((string) $a['file_name'], PATHINFO_FILENAME), null, true);
     exit;
 }
+if (isset($_GET['activity'])) { // NEW (batch 65): the picture of a "find on the picture" activity
+    $A = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT id, lesson_id, course_id, published_json FROM lc_activities WHERE id = ' . (int) $_GET['activity'] . ' AND published_json IS NOT NULL'));
+    if (!$A || !lc3_can_activity($conn, $cid, $A, $LID)) { $nf(); }
+    $ref = (string) ((json_decode((string) ((json_decode((string) $A['published_json'], true) ?: [])['definition'] ?? ''), true) ?: [])['image'] ?? '');
+    if (!preg_match('/^db:\d+$/', $ref)) { $nf(); }
+    evidence_output($conn, $ref, 'activity-picture'); exit;
+}
 $lid = (int) ($_GET['lesson'] ?? 0);
 $L = mysqli_fetch_assoc(mysqli_query($conn, "SELECT id, course_id, module_id, published_json FROM lc_lessons WHERE id = $lid AND published_json IS NOT NULL"));
 if (!$L || !lc3_can_lesson($conn, $cid, $L, $LID)) { $nf(); }

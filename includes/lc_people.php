@@ -125,7 +125,7 @@ function lc4_learner_report(mysqli $conn, int $customerId, int $learnerId, ?arra
         $pg = lc3_progress($conn, $customerId, $id, $learnerId);
         $open = false; foreach (lc3_active($conn, $customerId, $learnerId) as $e) { if (lc3_covers_course($conn, $e, $id) || (int) $e['course_id'] === $id) { $open = true; } }
         if (!$open && !$pg['by_lesson'] && $onlyCourses === null) { continue; }
-        $m = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*), SUM(score), SUM(max_score) FROM lc_activity_attempts WHERE customer_id = $customerId AND learner_id = $learnerId AND course_id = $id AND status = 'marked'"));
+        $m = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*), SUM(best), SUM(mx) FROM (SELECT activity_id, MAX(score) best, MAX(max_score) mx FROM lc_activity_attempts WHERE customer_id = $customerId AND learner_id = $learnerId AND course_id = $id AND status = 'marked' GROUP BY activity_id) b")); // CHANGED (batch 65): best attempt of each activity
         $courses[] = ['id' => $id, 'title' => $c['title'], 'open' => $open, 'pct' => $pg['pct'], 'done' => $pg['done'], 'lessons' => $pg['lessons'], 'minutes' => (int) round($pg['seconds'] / 60),
                       'last' => $pg['last']['last_at'] ?? null, 'marked' => (int) $m[0], 'score_pct' => (float) $m[2] > 0 ? (int) round(100 * (float) $m[1] / (float) $m[2]) : null];
     }

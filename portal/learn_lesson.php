@@ -134,7 +134,7 @@ lc3p_who();
         <?php if ($m['feedback']) { ?><div class="mt-1 p-1 rounded" style="background:#F3F5FF"><b>Feedback:</b> <span style="white-space:pre-line"><?= portal_e($m['feedback']); ?></span></div><?php } ?></div><?php } ?>
     <?php if ($LC_CHILD && !(int) $LC_CHILD['may_submit']) { ?><div class="text-muted">Submitting is switched off by your parent / guardian.</div>
     <?php } elseif ($auto && ($run || $left === null || $left > 0)) { $seed = lc5_seed($conn, $aid, 'c' . $cid . ':l' . $LID); $state = $run ? (json_decode((string) $run['answer'], true) ?: []) : []; ?>
-        <form method="post" class="mt-1 border rounded p-2" style="background:#FCFDFF"><?= portal_csrf_field(); ?><input type="hidden" name="do" value="<?= $type === 'steps' ? 'step' : 'answer'; ?>"><input type="hidden" name="activity_id" value="<?= $aid; ?>"><input type="hidden" name="<?= $L ? 'id' : 'activity'; ?>" value="<?= $L ? $lid : $aid; ?>">
+        <form method="post" class="mt-1 border rounded p-2" style="background:#FCFDFF" data-no-search><?= portal_csrf_field(); ?><input type="hidden" name="do" value="<?= $type === 'steps' ? 'step' : 'answer'; ?>"><input type="hidden" name="activity_id" value="<?= $aid; ?>"><input type="hidden" name="<?= $L ? 'id' : 'activity'; ?>" value="<?= $L ? $lid : $aid; ?>">
             <?= lc5_form($type, $def, $seed, $state, 'learn_file.php?activity=' . $aid . '&img=1'); ?>
             <button class="btn btn-sm btn-primary py-0 mt-1"><?= $type === 'steps' ? 'Choose' : ($mine ? 'Check again' : 'Check my answers'); ?></button> <span class="text-muted"><?= $left === null ? 'no attempt limit' : $left . ' attempt(s) left'; ?></span></form>
     <?php } elseif ($auto) { ?><div class="text-muted">No attempt left.</div>

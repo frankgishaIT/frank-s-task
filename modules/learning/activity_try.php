@@ -41,7 +41,7 @@ include __DIR__ . '/../../includes/sidebar.php';
 <div class="row g-3"><div class="col-xl-8"><div class="card border-0 shadow-sm"><div class="card-body">
     <div class="mb-2 small"><?= rc_render((string) $A['instructions']); ?></div>
     <?php if ($grade) { ?><div class="p-2 rounded mb-2 small" style="background:#F3F5FF"><?= lc5_result_html($grade, true); ?><div class="mt-1"><?= $grade['total'] && 100 * $grade['right'] / $grade['total'] >= (int) ($d['pass_pct'] ?? 50) ? '<b style="color:#0A7A4B">Passed</b>' : '<b style="color:#B42318">Not passed</b>'; ?> (pass mark <?= (int) ($d['pass_pct'] ?? 50); ?>%) · score <?= lc5_score($grade, (float) $A['marks']); ?> / <?= (float) $A['marks']; ?></div></div><?php } ?>
-    <?php if (!$grade || $A['type'] !== 'steps') { ?><form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>">
+    <?php if (!$grade || $A['type'] !== 'steps') { ?><form method="post" data-no-search><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>">
         <?= lc5_form((string) $A['type'], $d, $seed, $state, 'activity_try.php?img=' . $id); ?>
         <button class="btn btn-primary btn-sm mt-2"><?= $A['type'] === 'steps' ? 'Choose' : 'Check my answers'; ?></button></form><?php } ?>
     <form method="post" class="mt-2"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><button name="do" value="restart" class="btn btn-link btn-sm p-0">Start again</button></form>

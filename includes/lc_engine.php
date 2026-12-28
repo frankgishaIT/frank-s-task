@@ -354,7 +354,9 @@ function lc5_result_html(array $g, bool $showAnswers, bool $showItems = true): s
             . (!$it['ok'] && $showAnswers ? ' <span class="text-muted">· right answer: <b>' . lc5_e($it['answer']) . '</b></span>' : '')
             . ($it['why'] !== '' && ($it['ok'] || $showAnswers) ? '<div class="text-muted small">' . lc5_e($it['why']) . '</div>' : '') . '</li>';
     }
-    return $h . '</ul>';
+    $h .= '</ul>';
+    if (!empty($g['preview'])) { $h .= '<details class="mt-1"><summary>The work as it was checked</summary>' . $g['preview'] . '</details>'; } // built on the server from the checked work (safe HTML)
+    return $h;
 }
 
 /* ------------------------------------------------------------------ drag and drop, picture clicking, recording */

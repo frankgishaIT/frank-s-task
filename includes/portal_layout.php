@@ -22,6 +22,7 @@ function portal_header(string $title, ?array $customer = null): void
 {
     $here = basename($_SERVER['SCRIPT_NAME'] ?? '');
     if ($here === 'learning_apply.php') { $here = 'learning.php'; }
+    if (in_array($here, ['learn.php', 'learn_course.php', 'learn_lesson.php'], true)) { $here = 'learning.php'; } // NEW (batch 63): online courses
     if ($here === 'library_doc.php') { $here = 'library.php'; } // NEW // NEW: RM Learning Centre sub-page
     $unread = (int) ($GLOBALS['PORTAL_UNREAD'] ?? 0);
     $logo = portal_logo_url();

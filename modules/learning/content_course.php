@@ -101,7 +101,7 @@ lc2_nav($conn, 'content.php');
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
     <div><h4 class="mb-0"><?= lc2_e($c['title']); ?> <?= lc2_badge((string) $c['content_status']); ?></h4><div class="small text-muted"><?= lc2_e($c['code']); ?> · outline v<?= (int) $c['content_version']; ?><?= $c['content_published_at'] ? ' · first published ' . date('d M Y', strtotime($c['content_published_at'])) : ' · not yet visible to learners'; ?><?= $curRow ? ' · ' . lc2_e(lc2_curriculum_claim($curRow)) : ''; ?></div></div>
-    <div class="d-flex gap-1"><?php if (lcs_can($conn, 'courses')) { ?><a href="course_edit.php?id=<?= $id; ?>" class="btn btn-outline-secondary btn-sm">Website page, fees, intakes</a><?php } ?><a href="content.php" class="btn btn-outline-secondary btn-sm">All courses</a></div>
+    <div class="d-flex gap-1"><?php if (lcs_can($conn, 'courses')) { ?><a href="course_edit.php?id=<?= $id; ?>" class="btn btn-outline-secondary btn-sm">Website page, fees, intakes</a><?php } ?><?php if (lcs_can($conn, 'courses') || lcs_can($conn, 'finance')) { ?><a href="products.php?course=<?= $id; ?>" class="btn btn-outline-primary btn-sm">Prices &amp; access</a><?php } /* NEW (batch 63) */ ?><a href="content.php" class="btn btn-outline-secondary btn-sm">All courses</a></div>
 </div>
 <div class="card border-0 shadow-sm mb-3"><div class="card-body py-2"><?= lc2_moves_form('course', $id, (string) $c['content_status'], $lc2perm, $self) ?: '<span class="small text-muted">No step available for you at this stage.</span>'; ?></div></div>
 <div class="row g-3">

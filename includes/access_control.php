@@ -65,7 +65,7 @@ function access_catalog(): array
         'forecasting'       => ['RM Business Forecasting', ['view', 'reports', 'manage']],
         'rm_loans'          => ['RMC - Credit Hub (customer loans)', ['view', 'edit', 'approve', 'reports', 'manage']],
         'loan_intel'        => ['RM Loan Intelligence (corporate borrowing)', ['view', 'propose', 'finance', 'approve', 'configure']], // NEW
-        'learning'          => ['RM Learning Centre (courses, admissions, students)', ['view', 'courses', 'admissions', 'academic', 'finance', 'accommodation', 'internship', 'settings', 'content', 'review', 'publish']], // NEW; CHANGED (spec 24): content = create online courses, lessons, activities; review = academic and quality review; publish
+        'learning'          => ['RM Learning Centre (courses, admissions, students)', ['view', 'courses', 'admissions', 'academic', 'finance', 'accommodation', 'internship', 'settings', 'content', 'review', 'publish', 'mark']], // NEW; CHANGED (spec 24): content = create online courses, lessons, activities; review = academic and quality review; publish
         'budget'            => ['Budget & Fund Control', ['view', 'create', 'approve', 'manage', 'reports']],
         'marketing'         => ['Marketing & Growth', ['view', 'create', 'leads', 'approve', 'finance', 'reports', 'manage']],
         'rm_invest'         => ['RMC - Investors Hub', ['view', 'create', 'edit', 'approve', 'reports', 'manage']],
@@ -165,7 +165,7 @@ const ACCESS_NEW_DEFAULTS = [
     'loan_intel.view' => ['admin', 'manager'], 'loan_intel.propose' => ['admin', 'manager'], 'loan_intel.finance' => ['admin'], 'loan_intel.approve' => ['admin'], 'loan_intel.configure' => ['admin'], // NEW
     'learning.view' => ['admin', 'manager'], 'learning.courses' => ['admin'], 'learning.admissions' => ['admin', 'manager'], 'learning.academic' => ['admin'], // NEW
     'learning.finance' => ['admin'], 'learning.internship' => ['admin'], 'learning.settings' => ['admin'], 'learning.accommodation' => ['admin', 'manager'], // NEW
-    'learning.content' => ['admin', 'manager'], 'learning.review' => ['admin'], 'learning.publish' => ['admin'], // NEW (spec 24): online content, its review and its publication
+    'learning.content' => ['admin', 'manager'], 'learning.review' => ['admin'], 'learning.publish' => ['admin'], 'learning.mark' => ['admin', 'manager'], // NEW (spec 24): online content, its review and its publication; mark = mark learners' practical activities
     'branches.view' => ['admin', 'manager'], 'branches.assign' => ['admin', 'manager'], 'branches.approve' => ['admin'], 'branches.manage' => ['admin'],
     'rm_invest.view' => ['admin', 'manager'], 'rm_invest.create' => ['admin', 'manager'], 'rm_invest.edit' => ['admin', 'manager'],
     'rm_invest.reports' => ['admin', 'manager'], 'rm_invest.approve' => ['admin'], 'rm_invest.manage' => ['admin'],

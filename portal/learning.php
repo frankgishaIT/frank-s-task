@@ -102,7 +102,7 @@ $tabs = ['explore' => ['compass', 'Explore courses'], 'apps' => ['file-earmark-t
     <div><h1 class="h4 fw-bold mb-0">RM Learning Centre</h1><div class="small text-muted">Your <?= $isStudent ? 'Student ID' : 'Customer ID'; ?>: <strong><?= portal_e($sid); ?></strong><?= $isStudent ? ' (same as your Customer ID)' : ''; ?></div></div>
     <a href="<?= portal_e(lc_public_base($conn)); ?>/" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-right"></i> Learning Centre website</a>
 </div>
-<ul class="nav nav-pills mb-3 small"><?php foreach ($tabs as $k => [$i, $l]) { ?><li class="nav-item"><a class="nav-link <?= $tab === $k && $appRef === '' ? 'active' : ''; ?>" href="learning.php?tab=<?= $k; ?>"><i class="bi bi-<?= $i; ?>"></i> <?= $l; ?></a></li><?php } ?></ul>
+<ul class="nav nav-pills mb-3 small"><?php foreach ($tabs as $k => [$i, $l]) { ?><li class="nav-item"><a class="nav-link <?= $tab === $k && $appRef === '' ? 'active' : ''; ?>" href="learning.php?tab=<?= $k; ?>"><i class="bi bi-<?= $i; ?>"></i> <?= $l; ?></a></li><?php if ($k === 'learning' && is_file(__DIR__ . '/learn.php')) { ?><li class="nav-item"><a class="nav-link" href="learn.php"><i class="bi bi-play-btn"></i> Online courses</a></li><?php } /* NEW (batch 63) */ } ?></ul>
 <?php
 if ($appRef !== '' && ($a = $mine($appRef))) {
     $hist = lc_public_history($conn, (int) $a['id']);

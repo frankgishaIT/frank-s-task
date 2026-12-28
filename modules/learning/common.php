@@ -15,6 +15,7 @@ lc_ensure($conn);
 lc_acad_ensure($conn);
 lc_fin_ensure($conn);
 lc_fin_sync($conn); // NEW (stage 3): application fee paid → status; invoices approved in Sales get their plan deadline
+if (is_file(__DIR__ . '/../../includes/lc_access.php')) { try { require_once __DIR__ . '/../../includes/lc_access.php'; lc3_sync($conn); } catch (Throwable $e) { error_log('lc3_sync: ' . $e->getMessage()); } } // NEW (batch 63): online-learning access follows its invoices (paid → open, cancelled → closed)
 
 function lcs_can(mysqli $conn, string $a): bool { return access_can('learning.' . $a, $conn); }
 function lcs_require(mysqli $conn, string $a): void { if (!lcs_can($conn, $a)) { lcs_deny(); } }

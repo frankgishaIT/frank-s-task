@@ -17,7 +17,7 @@ if (isset($_GET['attempt'])) {
 }
 $lid = (int) ($_GET['lesson'] ?? 0);
 $L = mysqli_fetch_assoc(mysqli_query($conn, "SELECT id, course_id, module_id, published_json FROM lc_lessons WHERE id = $lid AND published_json IS NOT NULL"));
-if (!$L || !lc3_can_lesson($conn, $cid, $L)) { $nf(); }
+if (!$L || !lc3_can_lesson($conn, $cid, $L, $LID)) { $nf(); }
 $snap = json_decode((string) $L['published_json'], true) ?: [];
 if (isset($_GET['doc'])) {
     $doc = (int) $_GET['doc'];

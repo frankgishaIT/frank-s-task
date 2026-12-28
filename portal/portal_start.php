@@ -16,3 +16,8 @@ try { $agr = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*), SUM(status I
 try { $GLOBALS['PORTAL_JOBS'] = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM sb_opportunities WHERE status = 'Published' AND show_portal = 1 AND (apply_close IS NULL OR apply_close >= '" . date('Y-m-d') . "')"))[0];
       $GLOBALS['PORTAL_JOBS_ON'] = $GLOBALS['PORTAL_JOBS'] > 0 || (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM sb_applications WHERE customer_id = $cid"))[0] > 0; } catch (Throwable $e) { $GLOBALS['PORTAL_JOBS'] = 0; $GLOBALS['PORTAL_JOBS_ON'] = false; }
 try { $GLOBALS['PORTAL_UNREAD'] = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM portal_notifications WHERE customer_id = $cid AND read_at IS NULL"))[0]; } catch (Throwable $e) { $GLOBALS['PORTAL_UNREAD'] = 0; }
+// NEW (batch 64): CHILD MODE — a parent handed the device to a child: only the child's online learning can be opened.
+if (!empty($_SESSION['lc_child_mode'])) {
+    $GLOBALS['LC_CHILD_MODE'] = true; $GLOBALS['PORTAL_UNREAD'] = 0;
+    if (!in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['learn.php', 'learn_course.php', 'learn_lesson.php', 'learn_file.php', 'learn_family.php', 'logout.php'], true)) { header('Location: learn.php'); exit; }
+}

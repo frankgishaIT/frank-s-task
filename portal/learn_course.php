@@ -10,7 +10,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $back = 'learn_course.php?id=' . (int) ($_POST['course'] ?? 0);
     if (!portal_csrf_ok()) { lc3p_go((int) ($_POST['course'] ?? 0) ? $back : 'learn.php', 'error', 'The page expired. Please try again.'); }
     if (($_POST['do'] ?? '') === 'buy') {
-        try { $r = lc3_buy($conn, $cid, (int) ($_POST['product_id'] ?? 0)); }
+        if ($LC_CHILD_MODE) { lc3p_go('learn.php', 'error', 'Ask your parent or guardian to get this course for you.'); }
+        if (!$LID && !lc4_adult_confirmed($conn, $cid)) {
+            if (empty($_POST['adult'])) { lc3p_go((int) ($_POST['course'] ?? 0) ? $back : 'learn.php', 'error', 'Confirm that you are 18 or older. For a child, add a child profile in My children and buy for the child.'); }
+            lc4_adult_confirm($conn, $cid);
+        }
+        try { $r = lc3_buy($conn, $cid, (int) ($_POST['product_id'] ?? 0), 'purchase', null, null, $LID); }
         catch (RuntimeException $e) { lc3p_go((int) ($_POST['course'] ?? 0) ? $back : 'learn.php', 'error', $e->getMessage()); }
         portal_log($conn, $cid, 'learning_order', 'Product ' . (int) $_POST['product_id']);
         if ($r['free']) { lc3p_go((int) ($_POST['course'] ?? 0) ? $back : 'learn.php', 'success', 'Your access is open. Enjoy learning!'); }
@@ -24,13 +29,14 @@ $snap = json_decode((string) mysqli_fetch_row(mysqli_query($conn, "SELECT snapsh
 $cur = $c['curriculum_id'] ? lc2_curriculum($conn, (int) $c['curriculum_id']) : null;
 $people = lc2_people($conn, $id);
 $units = lc3_outline($conn, $id);
-$pg = lc3_progress($conn, $cid, $id);
+$pg = lc3_progress($conn, $cid, $id, $LID);
 $products = mysqli_fetch_all(mysqli_query($conn, "SELECT * FROM lc_products WHERE is_active = 1 AND course_id = $id ORDER BY FIELD(kind, 'course', 'unit', 'lesson', 'activity'), price"), MYSQLI_ASSOC);
-$full = false; foreach (lc3_active($conn, $cid) as $e) { if (lc3_covers_course($conn, $e, $id)) { $full = true; } }
-$any = $full; foreach ($units as $u) { foreach ($u['lessons'] as $l) { if (lc3_can_lesson($conn, $cid, $l)) { $any = true; } } }
+$full = false; foreach (lc3_active($conn, $cid, $LID) as $e) { if (lc3_covers_course($conn, $e, $id)) { $full = true; } }
+$any = $full; foreach ($units as $u) { foreach ($u['lessons'] as $l) { if (lc3_can_lesson($conn, $cid, $l, $LID)) { $any = true; } } }
 $cls = lc2_course_class($conn, $id); $cats = lc2_categories($conn);
 portal_header($c['title'], $me);
 portal_alerts();
+lc3p_who();
 ?>
 <a href="learn.php" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Online courses</a>
 <h1 class="h5 fw-bold mt-2 mb-1"><?= portal_e($c['title']); ?></h1>
@@ -48,7 +54,7 @@ portal_alerts();
     </div></div>
     <h2 class="h6 fw-bold">Units and lessons</h2>
     <?php foreach ($units as $u) { ?><div class="card mb-2"><div class="card-body py-2 small"><div class="fw-bold"><?= portal_e(trim($u['code'] . ' ' . $u['name'])); ?></div>
-        <?php foreach ($u['lessons'] as $l) { $open = lc3_can_lesson($conn, $cid, $l); $st = $pg['by_lesson'][(int) $l['id']]['status'] ?? ''; ?>
+        <?php foreach ($u['lessons'] as $l) { $open = lc3_can_lesson($conn, $cid, $l, $LID); $st = $pg['by_lesson'][(int) $l['id']]['status'] ?? ''; ?>
         <div class="d-flex justify-content-between align-items-center border-top py-1"><span><i class="bi bi-<?= $st === 'completed' ? 'check-circle-fill text-success' : ($open ? 'play-circle text-primary' : 'lock text-muted'); ?>"></i>
             <?= $open ? '<a href="learn_lesson.php?id=' . (int) $l['id'] . '">' . portal_e($l['title']) . '</a>' : portal_e($l['title']); ?><?= $l['minutes'] ? ' <span class="text-muted">· ' . (int) $l['minutes'] . ' min</span>' : ''; ?></span>
             <?= $st === 'started' ? '<span class="text-muted">started</span>' : ''; ?></div><?php } ?>
@@ -56,14 +62,14 @@ portal_alerts();
 </div>
 <div class="col-lg-4">
     <?php if ($full) { ?><div class="card mb-3"><div class="card-body small"><span class="badge bg-success">You have access to the full course</span>
-        <?php foreach (lc3_active($conn, $cid) as $e) { if (lc3_covers_course($conn, $e, $id)) { ?><div class="text-muted mt-1"><?= $e['ends_at'] ? 'Until ' . date('d M Y', strtotime($e['ends_at'])) : 'No end date'; ?></div><?php break; } } ?></div></div><?php } ?>
-    <?php if (!$full) { foreach ($products as $p) { $has = lc3_has($conn, $cid, $p); ?><div class="card mb-2"><div class="card-body small py-2">
+        <?php foreach (lc3_active($conn, $cid, $LID) as $e) { if (lc3_covers_course($conn, $e, $id)) { ?><div class="text-muted mt-1"><?= $e['ends_at'] ? 'Until ' . date('d M Y', strtotime($e['ends_at'])) : 'No end date'; ?></div><?php break; } } ?></div></div><?php } ?>
+    <?php if (!$full && !$LC_CHILD_MODE) { foreach ($products as $p) { $has = lc3_has($conn, $cid, $p, $LID); ?><div class="card mb-2"><div class="card-body small py-2">
         <div class="d-flex justify-content-between gap-2"><b><?= portal_e($p['name']); ?></b><b class="text-nowrap"><?= (float) $p['price'] > 0 ? lc3_money($p['price']) : 'Free'; ?></b></div>
         <div class="text-muted"><?= portal_e(LC3_KINDS[$p['kind']]); ?></div>
         <ul class="mb-1 ps-3"><?php foreach (lc3_includes($conn, $p) as $l) { ?><li><?= portal_e($l); ?></li><?php } ?></ul>
         <?php foreach (['refund_terms' => 'Refund', 'renewal_terms' => 'Renewal', 'restrictions' => 'Conditions'] as $k => $l) { if ($p[$k]) { ?><div class="text-muted"><?= $l; ?>: <?= portal_e($p[$k]); ?></div><?php } } ?>
-        <?php if ($has) { ?><span class="badge bg-success mt-1">You have access</span><?php } else { ?><form method="post" class="mt-1"><?= portal_csrf_field(); ?><input type="hidden" name="do" value="buy"><input type="hidden" name="course" value="<?= $id; ?>"><input type="hidden" name="product_id" value="<?= (int) $p['id']; ?>">
-            <button class="btn btn-sm btn-primary py-0"><?= (float) $p['price'] > 0 ? 'Get it — invoice' : 'Get it free'; ?></button></form><?php } ?></div></div><?php } ?>
+        <?php if ($has) { ?><span class="badge bg-success mt-1">You have access</span><?php } else { ?><form method="post" class="mt-1"><?= portal_csrf_field(); ?><input type="hidden" name="do" value="buy"><input type="hidden" name="course" value="<?= $id; ?>"><input type="hidden" name="product_id" value="<?= (int) $p['id']; ?>"><?= lc3p_adult_box(); ?>
+            <button class="btn btn-sm btn-primary py-0"><?= (float) $p['price'] > 0 ? 'Get it' . ($LC_CHILD ? ' for ' . portal_e($LC_CHILD['first_name']) : '') . ' — invoice' : 'Get it free' . ($LC_CHILD ? ' for ' . portal_e($LC_CHILD['first_name']) : ''); ?></button></form><?php } ?></div></div><?php } ?>
     <?php if ($products) { ?><div class="small text-muted">Paying: you receive a normal RISE MOTIVE invoice with the ways to pay. Your access opens by itself when it is fully paid.</div><?php } else { ?><div class="small text-muted">This course is not on sale yet.</div><?php } } ?>
 </div>
 </div>

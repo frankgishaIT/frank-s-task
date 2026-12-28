@@ -33,10 +33,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nx = mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM lc_activity_attempts WHERE status = 'submitted' ORDER BY id LIMIT 1"));
     lcs_go($nx ? 'submissions.php?id=' . (int) $nx[0] : 'submissions.php', 'success', 'Marked. The learner sees the score and feedback.');
 }
-$rows = mysqli_fetch_all(mysqli_query($conn, "SELECT a.*, c.name cname, t.title atitle, k.title ctitle FROM lc_activity_attempts a JOIN customers c ON c.id = a.customer_id JOIN lc_activities t ON t.id = a.activity_id JOIN lc_courses k ON k.id = a.course_id
+$rows = mysqli_fetch_all(mysqli_query($conn, "SELECT a.*, COALESCE(CONCAT(l.first_name, ' (child of ', c.name, ')'), c.name) cname, t.title atitle, k.title ctitle FROM lc_activity_attempts a JOIN customers c ON c.id = a.customer_id LEFT JOIN lc_learners l ON l.id = a.learner_id AND a.learner_id > 0 JOIN lc_activities t ON t.id = a.activity_id JOIN lc_courses k ON k.id = a.course_id
     WHERE a.status = '$st' ORDER BY a.id " . ($st === 'submitted' ? 'ASC' : 'DESC') . ' LIMIT 200'), MYSQLI_ASSOC);
 $waitN = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM lc_activity_attempts WHERE status = 'submitted'"))[0];
-$cur = $id ? mysqli_fetch_assoc(mysqli_query($conn, "SELECT a.*, c.name cname, k.title ctitle, t.published_json, t.title atitle FROM lc_activity_attempts a JOIN customers c ON c.id = a.customer_id JOIN lc_courses k ON k.id = a.course_id JOIN lc_activities t ON t.id = a.activity_id WHERE a.id = $id")) : null;
+$cur = $id ? mysqli_fetch_assoc(mysqli_query($conn, "SELECT a.*, COALESCE(CONCAT(l.first_name, ' (child of ', c.name, ')'), c.name) cname, k.title ctitle, t.published_json, t.title atitle FROM lc_activity_attempts a JOIN customers c ON c.id = a.customer_id LEFT JOIN lc_learners l ON l.id = a.learner_id AND a.learner_id > 0 JOIN lc_courses k ON k.id = a.course_id JOIN lc_activities t ON t.id = a.activity_id WHERE a.id = $id")) : null;
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 lcs_tabs($conn, 'content.php', 'Online content');

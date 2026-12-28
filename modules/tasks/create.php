@@ -34,10 +34,9 @@ if (isset($_POST['save'])) {
     // NEW: the project must exist and be open, and the person must be an active user.
     $projectOk = false;
     if ($projectId) {
-        $p = mysqli_prepare($conn, "SELECT id FROM projects WHERE id = ? AND status != 'Completed'");
-        mysqli_stmt_bind_param($p, 'i', $projectId);
-        mysqli_stmt_execute($p);
-        $projectOk = (bool) mysqli_fetch_assoc(mysqli_stmt_get_result($p));
+        // CHANGED (spec 23): an expired (deadline passed) or cancelled target takes no new task
+        require_once __DIR__ . '/../../includes/rm_targets.php';
+        $projectOk = tg_is_open($conn, (int) $projectId);
     }
     $assigneeOk = true;
     if ($assignedTo) {
@@ -47,7 +46,9 @@ if (isset($_POST['save'])) {
         $assigneeOk = (bool) mysqli_fetch_assoc(mysqli_stmt_get_result($u));
     }
 
-    if (!$projectId || !$projectOk || $title === '' || !in_array($priority, ['Low', 'Medium', 'High'], true)) {
+    if ($projectId && !$projectOk && mysqli_num_rows(mysqli_query($conn, 'SELECT 1 FROM projects WHERE id = ' . (int) $projectId))) {
+        $error = 'This target has expired (or is closed): choose an open target, or extend its deadline first.'; // NEW (spec 23)
+    } elseif (!$projectId || !$projectOk || $title === '' || !in_array($priority, ['Low', 'Medium', 'High'], true)) {
         $error = 'Please provide valid task details.';
     } elseif (mb_strlen(rc_text($description)) > 10000) {
         $error = 'The description is too long (maximum 10,000 characters of text).';
@@ -96,7 +97,8 @@ if (isset($_POST['save'])) {
         $error = 'Unable to create the task.';
     }
 }
-$projects = mysqli_query($conn, "SELECT id, project_name FROM projects WHERE status != 'Completed' ORDER BY project_name"); $employees = mysqli_query($conn, 'SELECT id, names FROM users WHERE is_active = 1 ORDER BY names'); include '../../includes/header.php'; include '../../includes/sidebar.php';
+require_once __DIR__ . '/../../includes/rm_targets.php'; tg_ensure($conn); // CHANGED (spec 23): only targets still open (not expired)
+$projects = mysqli_query($conn, 'SELECT id, project_name FROM projects WHERE ' . tg_open_sql() . ' ORDER BY project_name'); $employees = mysqli_query($conn, 'SELECT id, names FROM users WHERE is_active = 1 ORDER BY names'); include '../../includes/header.php'; include '../../includes/sidebar.php';
 include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 
 $modal_icon = 'bi-check2-square';

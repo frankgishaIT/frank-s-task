@@ -7,7 +7,7 @@
  */
 require __DIR__ . '/portal_start.php';
 const RW_BENEFITS = ['Free service' => ['tools', 'A service of RISE MOTIVE free of charge'], 'Service discount' => ['percent', 'A discount on a service you buy'],
-                     'Cash reward (Loan)' => ['cash-coin', 'A cash reward or a loan backed by your relationship with RISE MOTIVE']];
+                     'Cash reward (Loan)' => ['cash-coin', 'A cash reward or a loan from RISE MOTIVE']];
 $points = (int) ($me['loyalty_points'] ?? 0);
 $services = mysqli_fetch_all(mysqli_query($conn, "SELECT product_name FROM products WHERE is_active = 1 AND item_type = 'Service' ORDER BY product_name"), MYSQLI_ASSOC);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -42,9 +42,10 @@ portal_alerts();
 ?>
 <h1 class="p-title">Request Loyalty Reward</h1>
 <div class="row g-3">
-<div class="col-lg-7"><div class="card"><div class="card-body p-4">
-    <div class="d-flex align-items-center gap-3 mb-3 p-3 rounded-3" style="background:#EEF3FF;"><i class="bi bi-gift-fill" style="font-size:2rem; color:#1E2FE0;"></i>
-        <div><div class="small text-muted">Your Loyalty Points</div><div class="fw-bold" style="font-size:1.6rem; color:#0B1A8C;"><?= number_format($points); ?> points</div></div></div>
+<?php /* CHANGED (spec 23, 5D): compact points box and reward choices */ ?>
+<div class="col-lg-7"><div class="card"><div class="card-body p-3">
+    <div class="d-flex align-items-center gap-2 mb-3 px-3 py-2 rounded-3" style="background:#EEF3FF;"><span class="p-mini-ico" style="background:#fff;"><i class="bi bi-gift-fill"></i></span>
+        <div><div class="small text-muted">Your Loyalty Points</div><div class="fw-bold" style="font-size:1.2rem; color:#0B1A8C;"><?= number_format($points); ?> points</div></div></div>
     <?php if (isset($error)) { ?><div class="alert alert-danger"><?= portal_e($error); ?></div><?php } ?>
     <?php if ($points < 1) { ?><div class="alert alert-info mb-0">You have no Loyalty Points yet. You earn them with every fully paid purchase from RISE MOTIVE.</div>
     <?php } else { ?>
@@ -52,7 +53,7 @@ portal_alerts();
         <label class="form-label fw-semibold">What would you like?</label>
         <div class="row g-2 mb-3"><?php foreach (RW_BENEFITS as $b => [$icon, $hint]) { $id = 'b' . md5($b); ?>
             <div class="col-md-4"><input type="radio" class="btn-check" name="benefit" id="<?= $id; ?>" value="<?= portal_e($b); ?>" <?= ($_POST['benefit'] ?? '') === $b ? 'checked' : ''; ?> required>
-                <label class="btn btn-outline-primary w-100 h-100 text-start p-3" for="<?= $id; ?>"><i class="bi bi-<?= $icon; ?> d-block mb-1" style="font-size:1.5rem;"></i><span class="fw-bold d-block"><?= portal_e($b); ?></span><span class="small" style="opacity:.8;"><?= portal_e($hint); ?></span></label></div>
+                <label class="btn btn-outline-primary w-100 h-100 text-start px-2 py-2" for="<?= $id; ?>"><span class="d-flex align-items-center gap-2 mb-1"><i class="bi bi-<?= $icon; ?>" style="font-size:1.05rem;"></i><span class="fw-bold"><?= portal_e($b); ?></span></span><span class="small d-block" style="opacity:.8; font-weight:400;"><?= portal_e($hint); ?></span></label></div>
         <?php } ?></div>
         <div class="row g-2 mb-3">
             <div class="col-md-5"><label class="form-label fw-semibold">Points to use</label><input type="number" name="points" min="1" max="<?= $points; ?>" class="form-control" required value="<?= portal_e($_POST['points'] ?? ''); ?>"></div>
@@ -60,7 +61,7 @@ portal_alerts();
         </div>
         <label class="form-label fw-semibold">Details (optional)</label>
         <textarea name="details" class="form-control mb-3" rows="3" maxlength="1500" placeholder="e.g. when you need the service, or what the cash reward is for"><?= portal_e($_POST['details'] ?? ''); ?></textarea>
-        <button class="btn btn-primary px-4">Send request</button>
+        <button class="btn btn-primary btn-sm px-3 py-2">Send request</button>
         <div class="small text-muted mt-2">The RISE MOTIVE team reviews every request and confirms the reward and the points used. Your points are only deducted when the reward is granted.</div>
     </form>
     <script>(function () { var box = document.getElementById('svcBox'); function s() { var c = document.querySelector('input[name=benefit]:checked'); box.style.display = c && c.value === 'Cash reward (Loan)' ? 'none' : ''; }

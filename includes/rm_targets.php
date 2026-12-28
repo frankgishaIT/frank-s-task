@@ -8,7 +8,10 @@
  * (paid sales, converted leads, approved tasks, completed service tickets, approved income …), plus authorized manual
  * adjustments that need a permission, a reason and evidence. The status is calculated from the progress, the time
  * elapsed and the deadline:
- *   Not Started · On Track · At Risk · Behind Schedule · Achieved · Overdue · Cancelled (only by an authorized user).
+ *   Not Started · On Track · At Risk · Behind Schedule · Achieved · Expired · Cancelled (only by an authorized user).
+ * CHANGED (spec 23, Task 2): a target whose deadline has passed is EXPIRED (closed): no new task, milestone, link or
+ * adjustment, and it is not offered when tasks are assigned. Its figures stay for history, reports and analytics.
+ * It opens again only when its deadline is extended (with a reason, kept in the history).
  * Milestones measure ACTIVITY (their linked tasks, approved = verified); they never count as the business result
  * unless the target itself is measured on its milestones. Every change of value, deadline, status, adjustment and
  * link is kept in tg_history; a daily snapshot keeps the progress history.
@@ -16,7 +19,7 @@
 
 require_once __DIR__ . '/notification_helper.php';
 
-const TG_STATUSES = ['Not Started', 'On Track', 'At Risk', 'Behind Schedule', 'Achieved', 'Overdue', 'Cancelled'];
+const TG_STATUSES = ['Not Started', 'On Track', 'At Risk', 'Behind Schedule', 'Achieved', 'Expired', 'Cancelled'];
 const TG_CATEGORIES = ['Sales & revenue', 'Customer acquisition', 'Marketing', 'Customer service', 'Operations', 'Finance', 'Workforce', 'Projects & delivery', 'Other'];
 const TG_ON_TRACK = 0.90;   // progress ≥ 90% of where it should be by now
 const TG_AT_RISK = 0.70;    // 70–90%: at risk; below 70%: behind schedule
@@ -276,8 +279,8 @@ function tg_compute(mysqli $conn, array $t): array
     $c['quiet_days'] = $quiet;
     if (!empty($t['cancelled_at'])) { $st = 'Cancelled'; }
     elseif ($target !== null && $actual !== null && $kind !== 'rate' && $actual >= $target && $target > 0) { $st = 'Achieved'; }
-    elseif ($kind === 'rate' && $end && $today > $end) { $st = ($actual !== null && $actual >= $target) ? 'Achieved' : 'Overdue'; }
-    elseif ($end && $today > $end) { $st = 'Overdue'; }
+    elseif ($kind === 'rate' && $end && $today > $end) { $st = ($actual !== null && $actual >= $target) ? 'Achieved' : 'Expired'; }
+    elseif ($end && $today > $end) { $st = 'Expired'; } // CHANGED (spec 23): was "Overdue"; the target is closed
     elseif ($start > $today || (!$m['records'] && !(float) $actual)) { $st = 'Not Started'; }
     elseif ($target === null || $target <= 0) { $st = 'On Track'; }
     else {
@@ -288,16 +291,92 @@ function tg_compute(mysqli $conn, array $t): array
         if ($st === 'On Track' && $kind === 'sum' && $c['forecast'] !== null && $c['forecast'] < 0.9 * $target && ($c['time_pct'] ?? 0) >= 50) { $st = 'At Risk'; }
     }
     $c['status'] = $st;
+    $c['closed'] = tg_closed($t); // NEW (spec 23): deadline passed or cancelled — no further activity
+    $c['decision'] = $c['closed'] && empty($t['cancelled_at']) ? tg_expiry_advice($t, $c) : null;
     $c['recommendations'] = tg_recommend($conn, $t, $c);
     return $c;
+}
+
+/**
+ * NEW (spec 23, Task 2): a target is CLOSED when it is cancelled or its deadline has passed. A closed target takes no
+ * new task, milestone, task link or adjustment and is not offered when tasks are assigned; its figures stay visible.
+ */
+function tg_closed(array $t): bool
+{
+    return !empty($t['cancelled_at']) || (!empty($t['end_date']) && $t['end_date'] < date('Y-m-d'));
+}
+
+/**
+ * NEW (spec 23): SQL condition for the targets (rows of `projects`) that can still receive tasks: not completed, not
+ * cancelled, deadline today or later (or none). $a is the table alias ('' for none).
+ */
+function tg_open_sql(string $a = ''): string
+{
+    $p = $a !== '' ? $a . '.' : '';
+    return "{$p}status <> 'Completed' AND ({$p}end_date IS NULL OR {$p}end_date >= '" . date('Y-m-d') . "') AND {$p}id NOT IN (SELECT project_id FROM tg_targets WHERE cancelled_at IS NOT NULL)";
+}
+
+/**
+ * NEW (spec 23, Task 1): the `projects.status` value for a new target. The column is an ENUM on the server
+ * (Planning, In Progress, Completed, On Hold); "Active" is not one of them, which made saving fail.
+ */
+function tg_new_project_status(mysqli $conn): string
+{
+    try {
+        $r = mysqli_query($conn, "SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'projects' AND column_name = 'status'");
+        $type = $r ? (string) (mysqli_fetch_row($r)[0] ?? '') : '';
+        if (stripos($type, 'enum(') === 0 && preg_match_all("/'((?:[^']|'')*)'/", $type, $m)) {
+            foreach (['In Progress', 'Active', 'Planning'] as $want) { if (in_array($want, $m[1], true)) { return $want; } }
+            return $m[1][0];
+        }
+    } catch (Throwable $e) { }
+    return 'In Progress';
+}
+
+/** NEW (spec 23): true when tasks may still be assigned to this target id. */
+function tg_is_open(mysqli $conn, int $pid): bool
+{
+    tg_ensure($conn);
+    $r = mysqli_query($conn, 'SELECT 1 FROM projects WHERE id = ' . $pid . ' AND ' . tg_open_sql());
+    return $r && (bool) mysqli_fetch_row($r);
+}
+
+/**
+ * NEW (spec 23): what to do with an expired target, from its results: restart with a new target, extend the deadline,
+ * or keep it closed. Returns ['choice' => new|extend|close, 'title', 'why', 'line', 'new_deadline' (extend), 'new_value' (new)].
+ */
+function tg_expiry_advice(array $t, array $c): array
+{
+    $pct = (float) ($c['pct'] ?? 0); $u = $t['unit'] ?: '';
+    $recent = $c['quiet_days'] !== null && $c['quiet_days'] < TG_QUIET_DAYS;
+    $end = $c['end'] ? date('d M Y', strtotime($c['end'])) : '';
+    $out = ['new_deadline' => null, 'new_value' => null];
+    if ($c['status'] === 'Achieved' || ($c['target'] && $pct >= 100)) {
+        $out += ['choice' => 'close', 'title' => 'Keep it closed', 'why' => 'The target was achieved (' . round($pct, 1) . '%). Keep it closed for the record; create a new target if you want to go further.'];
+    } elseif ($c['kind'] === 'sum' && $pct >= 75 && $recent && $c['pace_per_day'] > 0 && $c['remaining'] > 0) {
+        $days = (int) ceil($c['remaining'] / $c['pace_per_day']);
+        $out['new_deadline'] = date('Y-m-d', strtotime('+' . max(7, $days) . ' days'));
+        $out += ['choice' => 'extend', 'title' => 'Extend the deadline', 'why' => round($pct, 1) . '% was reached by ' . $end . ' and results are still coming in: at the current pace the remaining ' . tg_fmt($c['remaining'], $u) . ' need about ' . $days . ' more day(s) — extend to around ' . date('d M Y', strtotime($out['new_deadline'])) . '.'];
+    } elseif ($c['kind'] === 'rate' && $c['target'] && (float) $c['actual'] >= 0.9 * (float) $c['target']) {
+        $out['new_deadline'] = date('Y-m-d', strtotime('+30 days'));
+        $out += ['choice' => 'extend', 'title' => 'Extend the deadline', 'why' => 'The rate reached ' . tg_fmt($c['actual'], $u) . ' against ' . tg_fmt($c['target'], $u) . ': it is close — extend the period (for example 30 days) to confirm it.'];
+    } elseif ($pct >= 30 && ($c['records'] ?? 0) > 0) {
+        $plan = $c['kind'] === 'sum' && $c['pace_per_day'] > 0 && $c['days_total'] ? round($c['pace_per_day'] * $c['days_total']) : null;
+        $out['new_value'] = $plan;
+        $out += ['choice' => 'new', 'title' => 'Create a new target and restart', 'why' => 'Only ' . round($pct, 1) . '% was reached by ' . $end . ($recent ? '' : ' and there has been no result recently') . ': restart with a new target and plan' . ($plan ? ' — a realistic value at the pace seen is about ' . tg_fmt($plan, $u) . ' for the same length of time' : '') . '.'];
+    } else {
+        $out += ['choice' => 'close', 'title' => 'Keep it closed', 'why' => ($c['records'] ?? 0) ? 'Only ' . round($pct, 1) . '% was reached by ' . $end . ': keep it closed and review what prevented it before setting a new target.' : 'Nothing was recorded for this target before ' . $end . ': keep it closed, or create a new target only once the work and its recording are planned.'];
+    }
+    $out['line'] = 'Expired — recommended: ' . $out['title'] . '. ' . $out['why'];
+    return $out;
 }
 
 /** Plain recommendations to bring a target back on track. */
 function tg_recommend(mysqli $conn, array $t, array $c): array
 {
     $o = []; $u = $t['unit'] ?: ''; $fmt = function ($v) { return number_format((float) $v, (floor((float) $v) == (float) $v) ? 0 : 1); };
+    if (!empty($c['decision'])) { return [$c['decision']['line']]; } // NEW (spec 23): an expired target gets the decision advice only
     if (in_array($c['status'], ['Achieved', 'Cancelled'], true)) { return $o; }
-    if ($c['status'] === 'Overdue') { $o[] = 'The deadline has passed: decide whether to extend it (with a reason) or close the target, and record what prevented it.'; }
     if ($c['kind'] === 'sum' && $c['need_per_day'] !== null && $c['pace_per_day'] !== null && $c['need_per_day'] > $c['pace_per_day'] * 1.05) {
         $o[] = 'Increase the pace: ' . $fmt($c['need_per_day'] * 7) . ' ' . $u . ' per week are needed, against ' . $fmt($c['pace_per_day'] * 7) . ' per week so far'
             . ($c['pace_per_day'] > 0 ? ' (+' . round(100 * ($c['need_per_day'] / $c['pace_per_day'] - 1)) . '%).' : '.');
@@ -331,7 +410,7 @@ function tg_refresh(mysqli $conn, int $pid, bool $alerts = true): ?array
         mysqli_stmt_bind_param($s, 'isddds', $pid, $today, $a, $p, $e, $c['status']); mysqli_stmt_execute($s);
         if ($old !== $c['status']) {
             tg_history($conn, $pid, null, 'status', 'status', $old ?: '—', $c['status'], 'Calculated: ' . ($c['pct'] !== null ? $c['pct'] . '% achieved' : 'no value') . ($c['expected_pct'] !== null ? ', ' . $c['expected_pct'] . '% expected by now' : '') . '.');
-            if ($alerts && $old !== null && in_array($c['status'], ['At Risk', 'Behind Schedule', 'Overdue'], true)) { tg_alert($conn, $t, 'status_' . $c['status'], 0, $t['project_name'] . ': ' . $c['status'], tg_status_line($t, $c)); }
+            if ($alerts && $old !== null && in_array($c['status'], ['At Risk', 'Behind Schedule', 'Expired'], true)) { tg_alert($conn, $t, 'status_' . $c['status'], 0, $t['project_name'] . ': ' . $c['status'], tg_status_line($t, $c)); }
             if ($alerts && $old !== null && $c['status'] === 'Achieved') { tg_alert($conn, $t, 'achieved', 0, $t['project_name'] . ': target achieved', 'Achieved ' . tg_fmt($c['actual'], $t['unit']) . ' of ' . tg_fmt($c['target'], $t['unit']) . '.'); }
         }
         if ($alerts && !in_array($c['status'], ['Achieved', 'Cancelled', 'Not Started'], true) && $c['quiet_days'] !== null && $c['quiet_days'] >= TG_QUIET_DAYS) {
@@ -467,15 +546,15 @@ function tg_cancel(mysqli $conn, int $pid, string $reason, int $actor): ?string
 
 function tg_pill(string $st): string
 {
-    $c = ['Not Started' => '#5B6275;background:#EEF0F5', 'On Track' => '#0A7A4B;background:#E7F6EE', 'At Risk' => '#8A5A00;background:#FFF4D6', 'Behind Schedule' => '#B42318;background:#FDECEC',
-          'Achieved' => '#1E2FE0;background:#E8EDFD', 'Overdue' => '#fff;background:#B42318', 'Cancelled' => '#8A90A3;background:#F1F2F6'][$st] ?? '#333;background:#eee';
+    $c = ['Not Started' => '#5B6275;background:#EEF0F5', 'On Track' => '#0A7A4B;background:#E7F6EE', 'At Risk' => '#8A3305;background:#FFF0E6', 'Behind Schedule' => '#B42318;background:#FDECEC',
+          'Achieved' => '#1E2FE0;background:#E8EDFD', 'Expired' => '#fff;background:#6B7287', 'Cancelled' => '#8A90A3;background:#F1F2F6'][$st] ?? '#333;background:#eee';
     return '<span style="color:' . $c . ';padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap">' . tg_e($st) . '</span>';
 }
 
 /** Progress bar with a marker at the expected progress for today. */
 function tg_bar(?float $pct, ?float $expected, string $status): string
 {
-    $col = ['On Track' => '#0FA968', 'At Risk' => '#E68A1C', 'Behind Schedule' => '#E24B4A', 'Overdue' => '#B42318', 'Achieved' => '#1E2FE0'][$status] ?? '#8A90A3';
+    $col = ['On Track' => '#0FA968', 'At Risk' => '#E8590C', 'Behind Schedule' => '#E24B4A', 'Expired' => '#6B7287', 'Achieved' => '#1E2FE0'][$status] ?? '#8A90A3';
     $w = max(0, min(100, (float) $pct));
     return '<div style="position:relative;height:9px;background:#EEF0F5;border-radius:5px;min-width:110px" title="' . tg_e(($pct ?? 0) . '% achieved' . ($expected !== null ? ' · ' . $expected . '% expected by now' : '')) . '">'
         . '<div style="width:' . $w . '%;height:9px;background:' . $col . ';border-radius:5px"></div>'

@@ -14,8 +14,11 @@ if (isset($_POST['update'])) {
     $sbSkills = array_values(array_filter(array_map('intval', (array) ($_POST['skill_ids'] ?? [])))); // NEW (RM SkillBank)
     [$tlErr, $tlV] = tl_validate((array) ($_POST['tl'] ?? [])); // NEW (Smart tasks)
     $sbChanged = $sbOn && ((int) $assignedTo !== (int) $task['assigned_to'] || $sbSkills != array_map('intval', array_column(sbm_task_info($conn, $id)['skills'], 'id')));
+    require_once '../../includes/rm_targets.php';
     if (!$projectId || $title === '' || !in_array($priority, ['Low', 'Medium', 'High'], true)) {
         $error = 'Please provide valid task details.';
+    } elseif ((int) $projectId !== (int) $task['project_id'] && !tg_is_open($conn, (int) $projectId)) { // NEW (spec 23): a task cannot be moved to an expired target
+        $error = 'This target has expired: choose an open target.';
     } elseif (mb_strlen(rc_text($description)) > 10000) {
         $error = 'The description is too long (maximum 10,000 characters of text).';
     } elseif ($sbChanged && ([$sbErr, $sbState] = sbm_task_validate($conn, $sbSkills, $assignedTo, $priority)) && $sbErr) {
@@ -33,7 +36,7 @@ if (isset($_POST['update'])) {
     }
     $task = array_merge($task, ['project_id' => $projectId, 'title' => $title, 'description' => $description, 'assigned_to' => $assignedTo, 'priority' => $priority, 'due_date' => $dueDate]);
 }
-$projects = mysqli_query($conn, 'SELECT id, project_name FROM projects ORDER BY project_name'); $employees = mysqli_query($conn, 'SELECT id, names FROM users WHERE is_active = 1 ORDER BY names'); include '../../includes/header.php'; include '../../includes/sidebar.php';
+require_once '../../includes/rm_targets.php'; tg_ensure($conn); $projects = mysqli_query($conn, 'SELECT id, project_name FROM projects WHERE (' . tg_open_sql() . ') OR id = ' . (int) $task['project_id'] . ' ORDER BY project_name'); /* CHANGED (spec 23): open targets + its own */ $employees = mysqli_query($conn, 'SELECT id, names FROM users WHERE is_active = 1 ORDER BY names'); include '../../includes/header.php'; include '../../includes/sidebar.php';
 include __DIR__ . '/../../includes/tasks_theme.php'; // NEW (UI): RISE MOTIVE green and white in Tasks
 
 $modal_icon = 'bi-pencil-square';

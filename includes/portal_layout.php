@@ -101,7 +101,9 @@ function portal_header(string $title, ?array $customer = null): void
     .p-side a i { font-size: 1.3rem; color: var(--rm-blue); width: 26px; text-align: center; }
     .p-side a:hover { background: var(--rm-soft); }
     .p-side a.active { background: linear-gradient(90deg, var(--rm-deep), var(--rm-blue)); color: #fff; box-shadow: 0 6px 16px rgba(30,47,224,.3); } .p-side a.active i { color: #fff; }
-    .p-side .sub a { padding: 8px 16px 8px 56px; font-weight: 500; }
+    .p-side .sub a { padding: 8px 12px 8px 46px; font-weight: 500; white-space: nowrap; } /* CHANGED (spec 23, 5B): "Request Loyalty Reward" on one line */
+    .p-side > a { white-space: nowrap; } /* "RM Mutual Growth" on one line */
+    .p-side a > i { flex-shrink: 0; } .p-side > a[data-bs-toggle="collapse"] { padding-right: 8px; }
     .p-side .wave { position: absolute; left: -28px; right: 0; bottom: 0; height: 110px; background: linear-gradient(135deg, var(--rm-blue), var(--rm-deep)); border-radius: 0 0 18px 0; clip-path: path('M0 60 C 90 10, 170 10, 270 0 L 270 110 L 0 110 Z'); }
     main.p-main { flex: 1; min-width: 0; padding-bottom: 28px; }
     .p-title { color: var(--rm-deep); font-weight: 800; text-align: center; font-size: var(--fs-page); margin: 4px 0 22px; }
@@ -117,16 +119,31 @@ function portal_header(string $title, ?array $customer = null): void
         .p-logo .disc { width: 54px; height: 54px; } .p-logo img { width: 54px; height: 54px; }
         .p-title-head { font-size: .9rem; letter-spacing: .02em; white-space: normal; line-height: 1.15; } .p-user .who { display: none; } .p-user { gap: 10px; }
         .p-user .avatar { width: 34px; height: 34px; font-size: 1.15rem; } .p-user .dropdown-toggle::after { display: none; } .p-bell { font-size: 1.3rem; }
-        .p-tile-val { font-size: 1.2rem !important; } .p-tile-lbl { font-size: .82rem !important; }
         .p-wrap { padding: 10px 14px 0; } .p-title { font-size: 1.3rem; margin-bottom: 16px; }
         .p-foot { font-size: .8rem; } .p-foot .sep { margin: 0 6px; }
-        .p-card-ico { width: 44px !important; height: 44px !important; } .p-card-ico i { font-size: 1.4rem !important; }
-        .p-card-val { font-size: 1.2rem !important; } .p-bar { padding: 10px 14px !important; } .p-bar .fs-5 { font-size: 1rem !important; }
+        .p-card-ico { width: 36px !important; height: 36px !important; } .p-card-ico i { font-size: 1.05rem !important; }
+        .p-card-val { font-size: 1.1rem !important; } .p-bar { padding: 10px 14px !important; } .p-bar .fs-5 { font-size: 1rem !important; }
         .p-hide-sm { display: none; }
         .table { font-size: .8rem; } .table > :not(caption) > * > * { padding: .45rem .35rem; } .table .ps-4 { padding-left: .6rem !important; } .table .btn-sm { padding: .15rem .55rem; font-size: .75rem; }
     }
     .offcanvas .p-side { width: auto; padding-bottom: 0; }
-</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=6"></head><body>
+    /* NEW (spec 23, Task 5): compact, consistent cards on every signed-in portal page — smaller icons, values and buttons. */
+    .p-tile .card-body { padding: .8rem .95rem; }
+    .p-tile-lbl { font-size: .84rem; font-weight: 700; line-height: 1.2; }
+    .p-tile-ico { width: 30px; height: 30px; border-radius: 9px; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .p-tile-ico i { font-size: 1rem; opacity: .95; }
+    .p-tile-val { font-size: 1.3rem; font-weight: 800; line-height: 1.2; margin: .2rem 0 .1rem; overflow-wrap: anywhere; }
+    .p-tile-sub { font-size: .78rem; opacity: .88; line-height: 1.3; }
+    .p-tile-cta { font-size: .78rem; font-weight: 700; padding-top: .45rem; }
+    @media (min-width: 1200px) { .p-tile-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } } /* one line on a PC */
+    .p-card-ico { width: 40px !important; height: 40px !important; border-radius: 11px !important; } .p-card-ico i { font-size: 1.15rem !important; }
+    .p-card-val { font-size: 1.2rem !important; }
+    body.p-in .p-main .card-body.p-4, body.p-in .p-main .card-body.p-md-5 { padding: 1.1rem !important; }
+    body.p-in .p-main .btn-lg { padding: .45rem 1.1rem; font-size: .95rem; border-radius: 10px; }
+    body.p-in .p-main .card-body > i.bi.fs-2, body.p-in .p-main .card-body > i.bi.fs-4 { font-size: 1.25rem !important; }
+    .p-mini-ico { width: 36px; height: 36px; border-radius: 10px; background: var(--rm-soft); color: var(--rm-blue); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.05rem; }
+    @media (max-width: 575.98px) { .p-tile .card-body { padding: .7rem .75rem; } .p-tile-val { font-size: 1.1rem; } .p-tile-lbl { font-size: .8rem; } .p-tile-ico { width: 26px; height: 26px; } .p-tile-ico i { font-size: .9rem; } }
+</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=6"></head><body class="<?= $customer ? 'p-in' : 'p-out'; ?>">
 <?php // NEW: festive season look (lights, snow, greeting on the portal home page) between the dates set by an Admin
 require_once __DIR__ . '/festive.php';
 echo fs_render(($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null, 'portal', (string) ($customer['name'] ?? ''),

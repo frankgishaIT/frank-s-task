@@ -2,7 +2,7 @@
 /**
  * CHANGED (spec 18, Task 4): RM Targets — every target with its automatically calculated progress and status.
  * Progress comes from the verified records of the source module (see includes/rm_targets.php); the marker on each bar
- * is where the target should be today. "Needs attention" lists targets at risk, behind, overdue or without recent
+ * is where the target should be today. "Needs attention" lists targets at risk, behind, expired or without recent
  * activity, and late milestones, with the people responsible.
  */
 require __DIR__ . '/common.php';
@@ -22,7 +22,7 @@ $shown = array_values(array_filter($rows, function ($r) use ($f, $conn) {
 $attention = [];
 foreach ($rows as $r) {
     $t = $r['t']; $c = $r['c'];
-    if (in_array($c['status'], ['At Risk', 'Behind Schedule', 'Overdue'], true)) { $attention[] = [$t, $c['status'] . ': ' . tg_status_line($t, $c), $c['recommendations'][0] ?? '']; }
+    if (in_array($c['status'], ['At Risk', 'Behind Schedule', 'Expired'], true)) { $attention[] = [$t, $c['status'] . ': ' . tg_status_line($t, $c), $c['recommendations'][0] ?? '']; }
     elseif (!in_array($c['status'], ['Achieved', 'Cancelled', 'Not Started'], true) && $c['quiet_days'] !== null && $c['quiet_days'] >= TG_QUIET_DAYS) { $attention[] = [$t, 'No qualifying result for ' . $c['quiet_days'] . ' days.', '']; }
     if (!in_array($c['status'], ['Achieved', 'Cancelled'], true)) {
         foreach (tg_milestones($conn, (int) $t['project_id']) as $m) { if ($m['late']) {
@@ -40,7 +40,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     <div class="d-flex gap-1"><?php if (is_file(__DIR__ . '/analytics.php') && in_array(current_user_role(), ['Admin', 'Manager'], true)) { ?><a href="analytics.php" class="btn btn-outline-primary btn-sm">Analytics</a><?php } ?><?php if (tgc('create')) { ?><a href="create.php" class="btn btn-primary btn-sm">+ New target</a><?php } ?></div>
 </div>
 <div class="row g-2 mb-3 ek-figs">
-<?php foreach (['On Track', 'At Risk', 'Behind Schedule', 'Overdue', 'Achieved', 'Not Started'] as $s) { ?>
+<?php foreach (['On Track', 'At Risk', 'Behind Schedule', 'Expired', 'Achieved', 'Not Started'] as $s) { ?>
     <div class="col-6 col-md-4 col-xl-2"><a href="?status=<?= urlencode($s); ?>" class="text-decoration-none"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="small text-muted"><?= tg_e($s); ?></div><div class="fs-4 fw-bold text-body"><?= $count[$s]; ?></div></div></div></a></div>
 <?php } ?>
 </div>
@@ -65,7 +65,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         <td><?= tg_bar($c['pct'], $c['kind'] === 'rate' ? null : $c['expected_pct'], $c['status']); ?><div class="text-muted mt-1"><?= $c['pct'] !== null ? $c['pct'] . '%' : '—'; ?><?= $c['expected_pct'] !== null && $c['kind'] !== 'rate' ? ' · ' . $c['expected_pct'] . '% expected' : ''; ?></div></td>
         <td class="text-nowrap"><?= tg_e(tg_fmt($c['actual'], $t['unit'])); ?><div class="text-muted">of <?= tg_e(tg_fmt($c['target'], $t['unit'])); ?></div></td>
         <td><?= tg_pill($c['status']); ?></td>
-        <td class="text-nowrap"><?= $c['end'] ? date('d M Y', strtotime($c['end'])) : '—'; ?><?= $c['days_left'] !== null && !in_array($c['status'], ['Achieved', 'Cancelled', 'Overdue'], true) ? '<div class="text-muted">' . $c['days_left'] . ' days left</div>' : ''; ?></td>
+        <td class="text-nowrap"><?= $c['end'] ? date('d M Y', strtotime($c['end'])) : '—'; ?><?= $c['days_left'] !== null && !in_array($c['status'], ['Achieved', 'Cancelled', 'Expired'], true) ? '<div class="text-muted">' . $c['days_left'] . ' days left</div>' : ''; ?></td>
         <td class="text-nowrap text-muted"><?= $c['last_at'] ? date('d M', strtotime($c['last_at'])) : '—'; ?></td>
     </tr>
     <?php } if (!$shown) { ?><tr><td colspan="7" class="text-center text-muted py-4">No target for these filters.</td></tr><?php } ?>

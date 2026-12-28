@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pj = (int) ($_POST['project_id'] ?? 0); $title = $t('title', 200); $as = (int) ($_POST['assigned_to'] ?? 0) ?: null;
                 $pr = in_array($_POST['priority'] ?? '', ['Low', 'Medium', 'High'], true) ? $_POST['priority'] : 'Medium';
                 $due = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['due_date'] ?? '') ? $_POST['due_date'] : '';
-                if (!$pj || !mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM projects WHERE id = $pj AND status != 'Completed'"))) { throw new RuntimeException('Choose the project of the task.'); }
+                require_once __DIR__ . '/../../includes/rm_targets.php'; /* CHANGED (spec 23): not an expired target */ if (!$pj || !tg_is_open($conn, (int) $pj)) { throw new RuntimeException('Choose the project of the task.'); }
                 if (!$title) { throw new RuntimeException('Give the task a title.'); }
                 if ($as && !mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM users WHERE id = $as AND is_active = 1"))) { throw new RuntimeException('Choose an active employee.'); }
                 $desc = trim(($t('description', 2000) ?? '') . "\n\nRM Market Insights: " . $o['name'] . ' (opportunity #' . $id . ').'); $stt = 'Pending';
@@ -139,7 +139,7 @@ $fig = $svc ? ['Service price' => mi_money($R['price']), 'Direct cost / service'
         <?php } ?>
         <?php foreach ($L['po'] as $p) { ?><div class="d-flex justify-content-between border-bottom py-1"><a href="../purchase_orders/view.php?id=<?= (int) $p['id']; ?>">Purchase order #<?= (int) $p['id']; ?></a><span><?= mi_e($p['supplier']); ?> · <?= mi_money($p['total_amount']); ?> · <strong><?= mi_e($p['status']); ?></strong></span></div><?php } ?>
         <?php foreach ($L['task'] as $tk) { ?><div class="d-flex justify-content-between border-bottom py-1"><a href="../tasks/view.php?id=<?= (int) $tk['id']; ?>">Task: <?= mi_e($tk['title']); ?></a><span><?= mi_e($tk['names'] ?: 'unassigned'); ?><?= $tk['due_date'] ? ' · due ' . date('d M', strtotime($tk['due_date'])) : ''; ?> · <strong><?= mi_e($tk['status']); ?></strong></span></div><?php } ?>
-        <?php if ($o['status'] !== 'Completed' && ($canSubmit || $canApprove)) { $projects = mysqli_fetch_all(mysqli_query($conn, "SELECT id, project_name FROM projects WHERE status != 'Completed' ORDER BY project_name"), MYSQLI_ASSOC); ?>
+        <?php if ($o['status'] !== 'Completed' && ($canSubmit || $canApprove)) { require_once __DIR__ . '/../../includes/rm_targets.php'; tg_ensure($conn); $projects = mysqli_fetch_all(mysqli_query($conn, 'SELECT id, project_name FROM projects WHERE ' . tg_open_sql() . ' ORDER BY project_name'), MYSQLI_ASSOC); // CHANGED (spec 23): open targets only ?>
         <details class="mt-2"><summary class="text-primary fw-semibold">Assign an implementation task</summary><form method="POST" class="row g-2 mt-1"><?= mi_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><input type="hidden" name="do" value="task">
             <div class="col-md-6"><input name="title" class="form-control form-control-sm" maxlength="200" required value="<?= mi_e(($approved['next_action'] ?: ($svc ? 'Prepare the launch of' : 'Order and receive')) . ' — ' . $o['name']); ?>"></div>
             <div class="col-md-6"><select name="project_id" class="form-select form-select-sm" required><option value="">Project…</option><?php foreach ($projects as $pj) { ?><option value="<?= (int) $pj['id']; ?>"><?= mi_e($pj['project_name']); ?></option><?php } ?></select></div>

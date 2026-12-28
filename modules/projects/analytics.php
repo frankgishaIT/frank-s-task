@@ -3,7 +3,7 @@
  * NEW FILE: modules/projects/analytics.php — RM Targets analytics (spec 18, Task 4.7, 4.8, 4.9, 4.11).
  *
  *   Management answers   the 8 questions of 4.11, answered from the figures below
- *   Target overview      active, achieved, on track, at risk, behind schedule, overdue
+ *   Target overview      active, achieved, on track, at risk, behind schedule, expired
  *   Progress             achievement % vs expected %, remaining work, deadline performance, historical trend
  *   Project performance  progress, milestone completion, task completion rate, delayed activities, comparison
  *   Employees and teams  individual and team contributions (verified), best performer per target, trends,
@@ -44,15 +44,15 @@ foreach (array_keys($all) as $pid) {
         'tasks' => (int) $tk['n'], 'tasks_ok' => (int) $tk['ok'], 'tasks_late' => (int) $tk['late'], 'achieved_at' => $achAt];
 }
 $count = array_fill_keys(TG_STATUSES, 0); foreach ($T as $x) { $count[$x['c']['status']]++; }
-$active = count(array_filter($T, function ($x) { return !in_array($x['c']['status'], ['Achieved', 'Cancelled'], true); }));
+$active = count(array_filter($T, function ($x) { return !in_array($x['c']['status'], ['Achieved', 'Cancelled', 'Expired'], true); }));
 $open = array_filter($T, function ($x) { return $x['c']['status'] !== 'Cancelled'; });
 $avg = function (array $a) { $a = array_filter($a, function ($v) { return $v !== null; }); return $a ? round(array_sum($a) / count($a), 1) : null; };
 $avgPct = $avg(array_map(function ($x) { return $x['c']['pct'] !== null ? min(100, $x['c']['pct']) : null; }, $open));
 $avgExp = $avg(array_map(function ($x) { return $x['c']['kind'] === 'rate' ? null : $x['c']['expected_pct']; }, $open));
 $fast = []; $slow = [];
 foreach ($open as $pid => $x) { $c = $x['c']; if (in_array($c['status'], ['Achieved'], true)) { continue; } if ($c['kind'] !== 'sum' || $c['forecast'] === null) { continue; } ($c['forecast'] >= $c['target'] ? $fast[] = $pid : $slow[] = $pid); }
-$risk = array_filter($T, function ($x) { return in_array($x['c']['status'], ['At Risk', 'Behind Schedule', 'Overdue'], true); });
-uasort($risk, function ($a, $b) { $o = ['Overdue' => 0, 'Behind Schedule' => 1, 'At Risk' => 2]; return [$o[$a['c']['status']], $a['c']['days_left'] ?? 999] <=> [$o[$b['c']['status']], $b['c']['days_left'] ?? 999]; });
+$risk = array_filter($T, function ($x) { return in_array($x['c']['status'], ['At Risk', 'Behind Schedule', 'Expired'], true); });
+uasort($risk, function ($a, $b) { $o = ['Expired' => 0, 'Behind Schedule' => 1, 'At Risk' => 2]; return [$o[$a['c']['status']], $a['c']['days_left'] ?? 999] <=> [$o[$b['c']['status']], $b['c']['days_left'] ?? 999]; });
 
 /* ------------------------------------------------------------------ causes (what prevents achievement) */
 $causes = ['Pace too low for the deadline' => 0, 'Late milestones' => 0, 'Overdue tasks' => 0, 'Tasks waiting for review' => 0, 'No recent result (14+ days)' => 0, 'Deadline passed' => 0, 'Nothing recorded in the source module' => 0];
@@ -62,7 +62,7 @@ foreach ($risk as $x) { $c = $x['c'];
     if ($x['tasks_late']) { $causes['Overdue tasks']++; }
     if ((int) mysqli_fetch_row(mysqli_query($conn, 'SELECT COUNT(*) FROM tasks WHERE project_id = ' . (int) $x['t']['project_id'] . " AND status = 'Completed'"))[0]) { $causes['Tasks waiting for review']++; }
     if ($c['quiet_days'] !== null && $c['quiet_days'] >= TG_QUIET_DAYS) { $causes['No recent result (14+ days)']++; }
-    if ($c['status'] === 'Overdue') { $causes['Deadline passed']++; }
+    if ($c['status'] === 'Expired') { $causes['Deadline passed']++; }
     if (!$c['records']) { $causes['Nothing recorded in the source module']++; }
 }
 arsort($causes); $causes = array_filter($causes);
@@ -101,7 +101,7 @@ $top3 = array_slice($E, 0, 3, true); $topD = array_key_first($D);
 $prior = [];
 foreach ($risk as $pid => $x) { foreach (array_slice($x['c']['recommendations'], 0, 1) as $r) { $prior[] = $x['t']['project_name'] . ' (' . $x['c']['status'] . '): ' . $r; } }
 $Q = [
-    ['Are we achieving our targets?', count($T) ? $count['Achieved'] . ' of ' . count($T) . ' target(s) achieved; ' . $count['On Track'] . ' on track; ' . count($risk) . ' need attention (' . $count['At Risk'] . ' at risk, ' . $count['Behind Schedule'] . ' behind, ' . $count['Overdue'] . ' overdue).' : 'No target with a measurement in this selection.'],
+    ['Are we achieving our targets?', count($T) ? $count['Achieved'] . ' of ' . count($T) . ' target(s) achieved; ' . $count['On Track'] . ' on track; ' . count($risk) . ' need attention (' . $count['At Risk'] . ' at risk, ' . $count['Behind Schedule'] . ' behind, ' . $count['Expired'] . ' expired).' : 'No target with a measurement in this selection.'],
     ['How far have we progressed?', $avgPct !== null ? 'On average ' . $avgPct . '% achieved' . ($avgExp !== null ? ', against ' . $avgExp . '% expected by now (time elapsed).' : '.') : '—'],
     ['Are we progressing fast enough to meet the deadlines?', ($fast || $slow) ? count($fast) . ' target(s) will reach their value by the deadline at the current pace; ' . count($slow) . ' will not' . ($slow ? ': ' . implode(', ', array_map($name, array_slice($slow, 0, 5))) . '.' : '.') : 'Not enough history to forecast yet.'],
     ['Which targets are at risk?', $risk ? implode('; ', array_map(function ($x) { return $x['t']['project_name'] . ' — ' . $x['c']['status'] . ' (' . ($x['c']['pct'] ?? 0) . '%)'; }, array_slice($risk, 0, 6, true))) . '.' : 'None.'],
@@ -117,7 +117,7 @@ $tb['answers'] = ['Management answers', ['Question', 'Answer'], array_map(functi
 $tb['progress'] = ['Progress by target', ['Target', 'Status', 'Actual', 'Target value', 'Achieved', 'Expected now', 'Remaining', 'Days left', 'Needed / week', 'Forecast', 'Deadline performance'],
     array_map(function ($x) { $t = $x['t']; $c = $x['c']; $u = $t['unit'];
         $dp = $c['status'] === 'Achieved' ? ($x['achieved_at'] && $c['end'] ? (substr($x['achieved_at'], 0, 10) <= $c['end'] ? 'achieved ' . max(0, (int) round((strtotime($c['end']) - strtotime(substr($x['achieved_at'], 0, 10))) / 86400)) . ' day(s) early' : 'achieved late') : 'achieved')
-            : ($c['status'] === 'Overdue' ? 'overdue by ' . (int) round((strtotime(date('Y-m-d')) - strtotime($c['end'])) / 86400) . ' day(s)' : ($c['forecast_date'] && $c['end'] ? ($c['forecast_date'] <= $c['end'] ? 'on course' : 'forecast ' . (int) round((strtotime($c['forecast_date']) - strtotime($c['end'])) / 86400) . ' day(s) late') : '—'));
+            : ($c['status'] === 'Expired' ? 'expired ' . (int) round((strtotime(date('Y-m-d')) - strtotime($c['end'])) / 86400) . ' day(s) ago' : ($c['forecast_date'] && $c['end'] ? ($c['forecast_date'] <= $c['end'] ? 'on course' : 'forecast ' . (int) round((strtotime($c['forecast_date']) - strtotime($c['end'])) / 86400) . ' day(s) late') : '—'));
         return [$t['project_name'], $c['status'], tg_fmt($c['actual'], $u), tg_fmt($c['target'], $u), ($c['pct'] ?? 0) . '%', $c['kind'] === 'rate' ? '—' : ($c['expected_pct'] ?? '—') . '%', $c['kind'] === 'rate' ? '—' : tg_fmt($c['remaining'], $u), $c['days_left'] ?? '—',
             $c['need_per_day'] !== null ? tg_fmt($c['need_per_day'] * 7, $u) : '—', tg_fmt($c['forecast'], $u), $dp]; }, array_values($T))];
 $tb['projects'] = ['Project performance', ['Target', 'Category', 'Owner', 'Progress', 'Milestones done', 'Late milestones', 'Task completion', 'Overdue tasks', 'Status'],
@@ -144,7 +144,7 @@ if ($F['dept']) { $flt[] = ['Team', $depts[$F['dept']] ?? '#' . $F['dept']]; }
 if ($F['cat']) { $flt[] = ['Category', $F['cat']]; }
 if ($F['status']) { $flt[] = ['Status', $F['status']]; }
 $flt[] = ['Prepared by', (string) ($_SESSION['user_name'] ?? '')];
-$summary = [['Targets', count($T)], ['Active', $active], ['Achieved', $count['Achieved']], ['On track', $count['On Track']], ['At risk', $count['At Risk']], ['Behind schedule', $count['Behind Schedule']], ['Overdue', $count['Overdue']],
+$summary = [['Targets', count($T)], ['Active', $active], ['Achieved', $count['Achieved']], ['On track', $count['On Track']], ['At risk', $count['At Risk']], ['Behind schedule', $count['Behind Schedule']], ['Expired', $count['Expired']],
     ['Average achieved', $avgPct !== null ? $avgPct . '%' : '—'], ['Average expected', $avgExp !== null ? $avgExp . '%' : '—']];
 if (($_GET['export'] ?? '') === 'xlsx') {
     require_once __DIR__ . '/../../includes/xlsx_writer.php';
@@ -189,7 +189,7 @@ $tbl = function (string $k) use ($tb) {
     <span class="small text-muted align-self-center">Each chart has a JPG button; “Summary image” saves the figures and charts as one picture.</span></div>
 
 <div class="row g-2 mb-3 ek-figs">
-<?php foreach ([['Active targets', $active], ['Achieved', $count['Achieved']], ['On track', $count['On Track']], ['At risk', $count['At Risk']], ['Behind schedule', $count['Behind Schedule']], ['Overdue', $count['Overdue']], ['Average achieved', $avgPct !== null ? $avgPct . '%' : '—'], ['Average expected', $avgExp !== null ? $avgExp . '%' : '—']] as [$l, $v]) { ?>
+<?php foreach ([['Active targets', $active], ['Achieved', $count['Achieved']], ['On track', $count['On Track']], ['At risk', $count['At Risk']], ['Behind schedule', $count['Behind Schedule']], ['Expired', $count['Expired']], ['Average achieved', $avgPct !== null ? $avgPct . '%' : '—'], ['Average expected', $avgExp !== null ? $avgExp . '%' : '—']] as [$l, $v]) { ?>
     <div class="col-6 col-md-3 col-xl"><div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="small text-muted"><?= an_e($l); ?></div><div class="fs-5 fw-bold"><?= an_e($v); ?></div></div></div></div>
 <?php } ?>
 </div>
@@ -227,7 +227,7 @@ an_js(); ?>
 (function () { if (typeof Chart === 'undefined') { return; } var D = <?= json_encode($js); ?>, pal = ['#1E2FE0', '#0FA968', '#E68A1C', '#7C5CE0', '#159AA8'];
     var bar = function (id, labels, sets, opt) { new Chart(document.getElementById(id), { type: 'bar', data: { labels: labels, datasets: sets }, options: Object.assign({ maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }, opt || {}) }); };
     bar('tgPct', D.names, [{ label: 'Achieved %', data: D.pct, backgroundColor: '#1E2FE0' }, { label: 'Expected by now %', data: D.exp, backgroundColor: '#C9CDD8' }]);
-    var sc = { 'Not Started': '#8A90A3', 'On Track': '#0FA968', 'At Risk': '#E68A1C', 'Behind Schedule': '#E24B4A', 'Achieved': '#1E2FE0', 'Overdue': '#B42318', 'Cancelled': '#C9CDD8' };
+    var sc = { 'Not Started': '#8A90A3', 'On Track': '#0FA968', 'At Risk': '#E8590C', 'Behind Schedule': '#E24B4A', 'Achieved': '#1E2FE0', 'Expired': '#6B7287', 'Cancelled': '#C9CDD8' };
     new Chart(document.getElementById('tgStatus'), { type: 'doughnut', data: { labels: D.status[0], datasets: [{ data: D.status[1], backgroundColor: D.status[0].map(function (s) { return sc[s]; }) }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
     new Chart(document.getElementById('tgTrend'), { type: 'line', data: { labels: D.trend[0], datasets: [{ label: 'Average achieved %', data: D.trend[1], borderColor: '#1E2FE0', backgroundColor: '#1E2FE0', tension: .2 }, { label: 'Average expected %', data: D.trend[2], borderColor: '#8A90A3', borderDash: [5, 4], pointRadius: 0 }] }, options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, suggestedMax: 100 } } } });
     bar('tgDone', D.names, [{ label: 'Milestones completed %', data: D.msPct, backgroundColor: '#7C5CE0' }, { label: 'Tasks approved %', data: D.tkPct, backgroundColor: '#0FA968' }], { scales: { y: { beginAtZero: true, max: 100 } } });

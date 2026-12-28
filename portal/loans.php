@@ -16,19 +16,21 @@ portal_header('RM Loans', $me);
 portal_alerts();
 ?>
 <?php if (cl_testing($conn)) { ?><div class="alert alert-warning small"><i class="bi bi-info-circle me-1"></i><strong>Pilot phase:</strong> you can check your eligibility and apply, and RISE MOTIVE will assess your application. Loans are not paid out yet while RISE MOTIVE completes its lending authorisation.</div><?php } ?>
-<div class="card mb-3" style="border-left:4px solid #1E2FE0 !important;"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-    <div>
-        <div class="small text-muted">RM CUSTOMER LOANS</div>
+<?php /* CHANGED (spec 23, 5C): a compact loan card and a normal-size Apply button */ ?>
+<div class="card mb-3" style="border-left:4px solid #1E2FE0 !important;"><div class="card-body d-flex flex-wrap flex-md-nowrap justify-content-between align-items-center gap-3 py-3">
+    <div class="d-flex gap-3 align-items-start min-w-0">
+        <span class="p-mini-ico d-none d-sm-flex"><i class="bi bi-cash-coin"></i></span>
+        <div class="min-w-0"><div class="small text-muted fw-semibold">RM CUSTOMER LOANS</div>
         <?php if ($el['limit'] > 0) { ?>
-        <div class="fs-5">Based on your verified business relationship with RISE MOTIVE, you are eligible to apply for an unsecured loan of up to <strong><?= cl_money($el['limit']); ?></strong>.</div>
+        <div>Based on your verified business relationship with RISE MOTIVE, you are eligible to apply for an unsecured loan of up to <strong><?= cl_money($el['limit']); ?></strong>.</div>
         <?php } else { ?>
-        <div class="fs-6">You have no unsecured loan eligibility available right now.
+        <div>You have no unsecured loan eligibility available right now.
             <?= $el['owed_loans'] + $el['owed_invoices'] > 0 ? 'Paying what you currently owe (' . cl_money($el['owed_loans'] + $el['owed_invoices']) . ') increases it.' : 'It grows with every fully paid purchase.'; ?>
             You can still apply with collateral.</div>
         <?php } ?>
-        <div class="small text-muted mt-1">Eligibility is not automatic approval: every application is reviewed by RISE MOTIVE.</div>
+        <div class="small text-muted mt-1">Eligibility is not automatic approval: every application is reviewed by RISE MOTIVE.</div></div>
     </div>
-    <a href="loan_apply.php" class="btn btn-primary btn-lg"><i class="bi bi-pencil-square me-1"></i>APPLY FOR A LOAN</a>
+    <a href="loan_apply.php" class="btn btn-primary btn-sm px-3 py-2 text-nowrap flex-shrink-0"><i class="bi bi-pencil-square me-1"></i>Apply for a loan</a>
 </div></div>
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Loyalty points</div><div class="fs-5 fw-bold"><?= number_format($el['current_points']); ?></div>

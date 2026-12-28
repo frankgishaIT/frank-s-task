@@ -40,7 +40,8 @@ foreach (tl_rows($conn, "SELECT s.id, s.customer_id, s.sale_date, s.total_amount
 }
 uasort($cand, function ($a, $b) { return strcmp((string) $a[4], (string) $b[4]); });
 $staff = tl_rows($conn, "SELECT id, names, role FROM users WHERE is_active = 1 AND role IN ('Admin', 'Manager', 'Employee') ORDER BY names");
-$projects = tl_rows($conn, "SELECT id, project_name FROM projects WHERE status != 'Completed' ORDER BY project_name");
+require_once __DIR__ . '/../../includes/rm_targets.php'; tg_ensure($conn); // CHANGED (spec 23): only targets still open (not expired)
+$projects = tl_rows($conn, 'SELECT id, project_name FROM projects WHERE ' . tg_open_sql() . ' ORDER BY project_name');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $err = '';

@@ -5,6 +5,9 @@
  * the calculated status, progress history (snapshots) against the expected line, recommendations, milestones with
  * their linked tasks, the verified records counted, contributions per employee, authorized adjustments, and the
  * full history (values, deadlines, statuses, adjustments, links) with who, when and why.
+ * CHANGED (spec 23, Task 2): an expired target (deadline passed) is closed — no new milestone, task, link or
+ * adjustment; its figures stay. The decision card recommends restarting with a new target, extending the deadline or
+ * keeping it closed, and management can extend the deadline here (with a reason) to open it again.
  */
 require __DIR__ . '/common.php';
 $pid = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
@@ -16,7 +19,23 @@ $back = 'view.php?id=' . $pid;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_GET['export'])) {
     if (!tg_csrf_ok()) { tg_go($back, 'error', 'The form expired. Please try again.'); }
     $do = (string) ($_POST['do'] ?? ''); $err = null; $ok = '';
+    $closedNow = tg_closed($t);
     if ($do === 'refresh') { tg_refresh($conn, $pid, false); $ok = 'Recalculated.'; }
+    elseif ($closedNow && in_array($do, ['ms_add', 'ms_due', 'ms_del', 'link', 'unlink', 'adjust', 'void_adj'], true)) { // NEW (spec 23)
+        $err = $t['cancelled_at'] ? 'This target is cancelled: nothing more can be added to it.' : 'This target expired on ' . date('d M Y', strtotime($t['end_date'])) . ': nothing more can be added. Extend its deadline to open it again.';
+    } elseif ($do === 'extend') { // NEW (spec 23): reopen an expired target by extending its deadline
+        $nd = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['new_deadline'] ?? '')) ? $_POST['new_deadline'] : ''; $why = mb_substr(trim((string) ($_POST['reason'] ?? '')), 0, 500);
+        if (!tgc('edit')) { $err = 'Only management can extend a target.'; }
+        elseif ($t['cancelled_at']) { $err = 'A cancelled target cannot be extended.'; }
+        elseif (!$nd || $nd < date('Y-m-d')) { $err = 'Choose a new deadline from today on.'; }
+        elseif ($t['end_date'] && $nd <= $t['end_date']) { $err = 'The new deadline must be after the current one (' . date('d M Y', strtotime($t['end_date'])) . ').'; }
+        elseif (mb_strlen($why) < 5) { $err = 'Give the reason for extending the deadline (kept in the history).'; }
+        else {
+            $s = mysqli_prepare($conn, 'UPDATE projects SET end_date = ? WHERE id = ?'); mysqli_stmt_bind_param($s, 'si', $nd, $pid); mysqli_stmt_execute($s);
+            tg_history($conn, $pid, $TG_ME, 'deadline', 'deadline', $t['end_date'] ?: '—', $nd, $why);
+            $ok = 'Deadline extended to ' . date('d M Y', strtotime($nd)) . ': the target is open again.';
+        }
+    }
     elseif (in_array($do, ['ms_add', 'ms_due', 'ms_del', 'link', 'unlink'], true) && !$canMs) { $err = 'Only the owner, the team or people who edit targets manage milestones.'; }
     elseif ($do === 'ms_add') {
         $title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 160); $res = mb_substr(trim((string) ($_POST['expected_result'] ?? '')), 0, 400);
@@ -135,7 +154,21 @@ $fig('Last qualifying result', $c['last_at'] ? date('d M Y', strtotime($c['last_
 </div>
 <div class="row g-3">
 <div class="col-xl-7">
-    <?php if ($c['recommendations']) { ?><div class="card border-0 shadow-sm mb-3" style="border-left:4px solid #E68A1C !important"><div class="card-body py-2"><h6 class="mb-1">Recommended actions</h6><ul class="small mb-0 ps-3"><?php foreach ($c['recommendations'] as $r) { ?><li><?= tg_e($r); ?></li><?php } ?></ul></div></div><?php } ?>
+    <?php if (!empty($c['decision'])) { $dc = $c['decision']; // NEW (spec 23): what to do with the expired target ?>
+    <div class="card border-0 shadow-sm mb-3" style="border-left:4px solid #6B7287 !important"><div class="card-body py-2 small">
+        <h6 class="mb-1">This target expired on <?= date('d M Y', strtotime($t['end_date'])); ?></h6>
+        <div class="text-muted mb-2">It is closed: no new task, milestone or adjustment, and it is no longer offered when tasks are assigned. Its results stay here and in the reports.</div>
+        <div class="mb-2"><b>Recommended: <?= tg_e($dc['title']); ?>.</b> <?= tg_e($dc['why']); ?></div>
+        <div class="row g-2">
+        <?php foreach (['new' => ['Create a new target and restart', 'Same measurement, new dates and value.'], 'extend' => ['Extend the deadline', 'Opens this target again; the reason is kept.'], 'close' => ['Keep it closed', 'Nothing to do: it stays for history and analytics.']] as $k => [$lbl, $hint]) { $on = $dc['choice'] === $k; ?>
+            <div class="col-md-4"><div class="border rounded p-2 h-100 <?= $on ? 'border-primary' : ''; ?>" style="<?= $on ? 'background:#F3F6FF' : ''; ?>"><div class="fw-semibold"><?= tg_e($lbl); ?><?= $on ? ' <span class="badge bg-primary">recommended</span>' : ''; ?></div><div class="text-muted mb-1"><?= tg_e($hint); ?></div>
+            <?php if ($k === 'new' && tgc('create')) { ?><a class="btn btn-outline-primary btn-sm py-0" href="create.php?copy=<?= $pid; ?><?= $dc['new_value'] ? '&value=' . urlencode((string) $dc['new_value']) : ''; ?>">New target</a><?php } ?>
+            <?php if ($k === 'extend' && tgc('edit')) { ?><form method="post" class="d-flex flex-wrap gap-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="date" name="new_deadline" class="form-control form-control-sm py-0" style="width:140px" min="<?= date('Y-m-d'); ?>" value="<?= tg_e($dc['new_deadline'] ?? ''); ?>" required><input name="reason" class="form-control form-control-sm py-0" style="width:160px" placeholder="Reason" required><button name="do" value="extend" class="btn btn-outline-primary btn-sm py-0">Extend</button></form><?php } ?>
+            </div></div>
+        <?php } ?></div>
+    </div></div>
+    <?php } ?>
+    <?php if ($c['recommendations'] && empty($c['decision'])) { ?><div class="card border-0 shadow-sm mb-3" style="border-left:4px solid #E68A1C !important"><div class="card-body py-2"><h6 class="mb-1">Recommended actions</h6><ul class="small mb-0 ps-3"><?php foreach ($c['recommendations'] as $r) { ?><li><?= tg_e($r); ?></li><?php } ?></ul></div></div><?php } ?>
     <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Progress over time</h6><div class="small text-muted mb-1">Achieved (%) against where the target should be (%), one point per day recalculated.</div><div style="height:220px"><canvas id="tgHist" data-an-title="Progress over time"></canvas></div></div></div>
     <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Milestones</h6><div class="small text-muted mb-2">A milestone moves when its linked tasks are approved. It measures the activity only — the result above counts verified <?= tg_e(strtolower($M[2])); ?> records.</div>
     <?php foreach ($ms as $m) { $mo = array_filter(array_map('intval', explode(',', (string) $m['owner_ids']))); ?>
@@ -146,8 +179,8 @@ $fig('Last qualifying result', $c['last_at'] ? date('d M Y', strtotime($c['last_
             <?php if ($mo) { ?><div>Responsible: <?= tg_e(implode(', ', array_map(function ($i) use ($users) { return $users[$i] ?? '#' . $i; }, $mo))); ?></div><?php } ?>
             <div class="my-1"><?= tg_bar($m['progress'], null, $m['done'] ? 'Achieved' : ($m['late'] ? 'Behind Schedule' : 'On Track')); ?></div>
             <?php foreach ($m['tasks'] as $x) { ?><div class="d-flex justify-content-between"><span><a href="../tasks/view.php?id=<?= (int) $x['id']; ?>">#<?= (int) $x['id']; ?> <?= tg_e($x['title']); ?></a> · <?= tg_e($x['names'] ?: '—'); ?> · <span class="<?= $x['status'] === 'Approved' ? 'text-success' : ($x['due_date'] && $x['due_date'] < date('Y-m-d') ? 'text-danger' : ''); ?>"><?= tg_e($x['status']); ?></span><?= $x['due_date'] ? ' · due ' . date('d M', strtotime($x['due_date'])) : ''; ?></span>
-                <?php if ($canMs) { ?><form method="post" class="d-inline"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="ms" value="<?= (int) $m['id']; ?>"><input type="hidden" name="task" value="<?= (int) $x['id']; ?>"><button name="do" value="unlink" class="btn btn-link btn-sm p-0 text-muted">unlink</button></form><?php } ?></div><?php } ?>
-            <?php if ($canMs && !in_array($c['status'], ['Cancelled'], true)) { ?>
+                <?php if ($canMs && !$c['closed']) { ?><form method="post" class="d-inline"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="ms" value="<?= (int) $m['id']; ?>"><input type="hidden" name="task" value="<?= (int) $x['id']; ?>"><button name="do" value="unlink" class="btn btn-link btn-sm p-0 text-muted">unlink</button></form><?php } ?></div><?php } ?>
+            <?php if ($canMs && !$c['closed']) { ?>
             <div class="d-flex flex-wrap gap-1 mt-1">
                 <a class="btn btn-outline-primary btn-sm py-0" href="../tasks/create.php?project_id=<?= $pid; ?>&tg_milestone=<?= (int) $m['id']; ?>">+ New task</a>
                 <?php if ($free) { ?><form method="post" class="d-flex gap-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="ms" value="<?= (int) $m['id']; ?>"><select name="task" class="form-select form-select-sm py-0" style="max-width:220px"><?php foreach ($free as $x) { ?><option value="<?= (int) $x['id']; ?>">#<?= (int) $x['id']; ?> <?= tg_e(mb_strimwidth($x['title'], 0, 40, '…')); ?></option><?php } ?></select><button name="do" value="link" class="btn btn-outline-secondary btn-sm py-0">Link</button></form><?php } ?>
@@ -156,7 +189,7 @@ $fig('Last qualifying result', $c['last_at'] ? date('d M Y', strtotime($c['last_
             </div><?php } ?>
         </div>
     <?php } if (!$ms) { ?><div class="small text-muted mb-2">No milestone yet.</div><?php } ?>
-    <?php if ($canMs) { ?>
+    <?php if ($canMs && !$c['closed']) { ?>
     <form method="post" class="row g-1 small border-top pt-2"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>">
         <div class="col-md-5"><input name="title" class="form-control form-control-sm" maxlength="160" placeholder="New milestone (e.g. Contact prospects)" required></div>
         <div class="col-md-7"><input name="expected_result" class="form-control form-control-sm" maxlength="400" placeholder="Expected result (e.g. 60 prospects contacted)"></div>
@@ -179,8 +212,8 @@ $fig('Last qualifying result', $c['last_at'] ? date('d M Y', strtotime($c['last_
     <div class="card border-0 shadow-sm mb-3"><div class="card-body"><h6 class="mb-1">Authorized adjustments</h6><div class="small text-muted mb-1">Only for results that no module records; each needs a permission, a reason and evidence.</div>
     <?php foreach ($adj as $a) { ?><div class="small border-bottom py-1 <?= $a['voided_at'] ? 'text-decoration-line-through text-muted' : ''; ?>"><b><?= tg_e(($a['amount'] > 0 ? '+' : '') . tg_fmt($a['amount'], $u)); ?></b> · <?= date('d M Y', strtotime($a['recorded_at'])); ?> by <?= tg_e($a['who']); ?><?= $a['emp'] ? ' · for ' . tg_e($a['emp']) : ''; ?>
         <div><?= tg_e($a['reason']); ?> · evidence: <?= tg_e($a['evidence']); ?></div><?= $a['voided_at'] ? '<div>Removed: ' . tg_e($a['void_reason']) . '</div>' : ''; ?>
-        <?php if (!$a['voided_at'] && tgc('adjust')) { ?><form method="post" class="d-flex gap-1 mt-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="adj" value="<?= (int) $a['id']; ?>"><input name="reason" class="form-control form-control-sm py-0" placeholder="Reason for removing"><button name="do" value="void_adj" class="btn btn-outline-danger btn-sm py-0">Remove</button></form><?php } ?></div><?php } ?>
-    <?php if (tgc('adjust') && $t['defined'] && $c['kind'] === 'sum' && !$t['cancelled_at']) { ?>
+        <?php if (!$a['voided_at'] && tgc('adjust') && !$c['closed']) { ?><form method="post" class="d-flex gap-1 mt-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>"><input type="hidden" name="adj" value="<?= (int) $a['id']; ?>"><input name="reason" class="form-control form-control-sm py-0" placeholder="Reason for removing"><button name="do" value="void_adj" class="btn btn-outline-danger btn-sm py-0">Remove</button></form><?php } ?></div><?php } ?>
+    <?php if (tgc('adjust') && $t['defined'] && $c['kind'] === 'sum' && !$c['closed']) { ?>
     <form method="post" class="row g-1 small mt-1"><?= tg_csrf_field(); ?><input type="hidden" name="id" value="<?= $pid; ?>">
         <div class="col-4"><input type="number" step="any" name="amount" class="form-control form-control-sm" placeholder="± <?= tg_e($u); ?>" required></div>
         <div class="col-8"><select name="user_id" class="form-select form-select-sm"><option value="">Not attributed</option><?php foreach ($users as $i => $n) { ?><option value="<?= $i; ?>"><?= tg_e($n); ?></option><?php } ?></select></div>

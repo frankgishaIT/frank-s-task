@@ -54,7 +54,7 @@ function lcs_badge(string $s): string
 
 function lcs_tabs(mysqli $conn, string $active, string $title, string $right = ''): void
 {
-    $tabs = [['index.php', 'Dashboard', 'bi-speedometer2', 'view'], ['courses.php', 'Courses', 'bi-journal-bookmark', 'view'], ['intakes.php', 'Intakes', 'bi-calendar-event', 'view'],
+    $tabs = [['index.php', 'Dashboard', 'bi-speedometer2', 'view'], ['courses.php', 'Courses', 'bi-journal-bookmark', 'view'], ['content.php', 'Online content', 'bi-collection-play', 'content'] /* NEW (spec 24) */, ['intakes.php', 'Intakes', 'bi-calendar-event', 'view'],
              ['applications.php', 'Applications', 'bi-inboxes', 'admissions'], ['students.php', 'Students', 'bi-mortarboard', 'view'], ['fees.php', 'Fees', 'bi-cash-coin', 'finance'],
              ['classes.php', 'Classes', 'bi-easel', 'classes'], ['materials.php', 'Course materials', 'bi-journal-arrow-up', 'classes'], ['accommodation.php', 'Accommodation', 'bi-house-door', 'accommodation'], ['internships.php', 'Internships', 'bi-briefcase', 'interns'], ['analytics.php', 'Analytics', 'bi-graph-up', 'view'], ['reports.php', 'Reports', 'bi-bar-chart', 'view'], ['instructors.php', 'Instructors', 'bi-person-video3', 'academic'], ['certificates.php', 'Certificates', 'bi-patch-check', 'academic'],
              ['centres.php', 'Training Centres', 'bi-building', 'courses'], ['templates.php', 'Templates', 'bi-vector-pen', 'settings'], ['settings.php', 'Settings', 'bi-sliders', 'settings'], ['audit.php', 'Audit Trail', 'bi-journal-text', 'settings']];

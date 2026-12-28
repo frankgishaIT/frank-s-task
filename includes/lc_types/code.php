@@ -331,20 +331,30 @@ function lcc_assets(): string
         var inp = w.querySelector('.lcc-in'); run(ta.value, inp ? inp.value : '', '').then(function (r) { busy = false; state.textContent = ''; show(r); });
       });
       w.querySelector('.lcc-reset').addEventListener('click', function () { if (confirm('Start again with the original code? Your changes are lost.')) { ta.value = cfg.start; paint(); store(); if (prev) { prev.srcdoc = ta.value; } } });
-      var form = w.closest('form'), sent = false;
+      // before the form is sent, every code question of the form runs its tests (one after the other), then the form goes
+      var form = w.closest('form');
       if (form) {
-        form.addEventListener('submit', function (e) {
-          w.querySelector('[name="r[code]"]').value = ta.value;
-          if (cfg.lang === 'html' || sent) { return; }
-          e.preventDefault(); if (busy) { return; } busy = true; state.textContent = 'running the tests…';
-          var btns = form.querySelectorAll('button:not([type=button])'); btns.forEach(function (b) { b.disabled = true; });
-          var runs = [], i = 0;
-          (function next() {
-            if (i >= cfg.tests.length) { w.querySelector('[name="r[runs]"]').value = JSON.stringify(runs); sent = true; state.textContent = 'checking…'; HTMLFormElement.prototype.submit.call(form); return; }
-            var t = cfg.tests[i]; if (!t) { runs.push(null); i++; next(); return; }
-            run(ta.value, t.k === 'test' ? t.in : '', t.k === 'call' ? t.call : '').then(function (r) { if (/could not be loaded/.test(r.err || '')) { busy = false; state.textContent = ''; show(r); btns.forEach(function (b) { b.disabled = false; }); return; } runs.push(t.k === 'result' ? { cols: r.cols || [], rows: r.rows || [], err: r.err || '' } : { out: r.out || '', ret: r.ret || '', err: r.err || '' }); i++; next(); });
-          })();
+        (form._lcc = form._lcc || []).push(function () {
+          w.querySelector('input[type=hidden][name$="[code]"]').value = ta.value;
+          if (cfg.lang === 'html') { return Promise.resolve(true); }
+          state.textContent = 'running the tests…'; var runs = [], i = 0;
+          return new Promise(function (done) {
+            (function next() {
+              if (i >= cfg.tests.length) { w.querySelector('input[type=hidden][name$="[runs]"]').value = JSON.stringify(runs); state.textContent = 'checking…'; done(true); return; }
+              var t = cfg.tests[i]; if (!t) { runs.push(null); i++; next(); return; }
+              run(ta.value, t.k === 'test' ? t.in : '', t.k === 'call' ? t.call : '').then(function (r) { if (/could not be loaded/.test(r.err || '')) { state.textContent = ''; show(r); done(false); return; } runs.push(t.k === 'result' ? { cols: r.cols || [], rows: r.rows || [], err: r.err || '' } : { out: r.out || '', ret: r.ret || '', err: r.err || '' }); i++; next(); });
+            })();
+          });
         });
+        if (!form._lccBound) {
+          form._lccBound = true;
+          form.addEventListener('submit', function (e) {
+            if (form._lccSent) { return; } e.preventDefault(); if (form._lccBusy) { return; } form._lccBusy = true;
+            var btns = form.querySelectorAll('button:not([type=button])'); btns.forEach(function (b) { b.disabled = true; });
+            var list = form._lcc.slice(), ok = true;
+            (function step() { if (!list.length) { form._lccBusy = false; if (ok) { form._lccSent = true; HTMLFormElement.prototype.submit.call(form); } else { btns.forEach(function (b) { b.disabled = false; }); } return; } list.shift()().then(function (r) { ok = ok && r; if (!r) { list = []; } step(); }); })();
+          });
+        }
       }
       paint(); if (prev) { prev.srcdoc = ta.value; }
     });

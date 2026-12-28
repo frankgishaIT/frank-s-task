@@ -384,7 +384,7 @@ function lcw_assets(): string
       w.querySelectorAll('.lcw-m').forEach(function (i) { i.addEventListener('change', function () { set.margins[i.dataset.m] = Math.max(0, Math.min(10, parseFloat(i.value) || 0)); log('margins', i.dataset.m + ' ' + i.value); layout(); store(); }); });
       head.addEventListener('input', function () { set.header = head.textContent; store(); }); foot.addEventListener('input', function () { set.footer = foot.textContent; store(); });
       window.addEventListener('resize', layout);
-      var form = w.closest('form'); if (form) { form.addEventListener('submit', function () { w.querySelector('[name="r[html]"]').value = body.innerHTML; w.querySelector('[name="r[settings]"]').value = JSON.stringify(set); w.querySelector('[name="r[actions]"]').value = JSON.stringify(actions); }); }
+      var form = w.closest('form'); if (form) { form.addEventListener('submit', function () { w.querySelector('input[type=hidden][name$="[html]"]').value = body.innerHTML; w.querySelector('input[type=hidden][name$="[settings]"]').value = JSON.stringify(set); w.querySelector('input[type=hidden][name$="[actions]"]').value = JSON.stringify(actions); }); }
       layout(); words();
     });
   });

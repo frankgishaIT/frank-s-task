@@ -95,7 +95,7 @@ $blocks = mysqli_fetch_all(mysqli_query($conn, "SELECT * FROM lc_lesson_blocks W
 /** NEW (batch 65): the activity form (new or edit) — type, the content in the type's short format, marking settings. */
 $actForm = function (?array $a) use ($id): string {
     $def = $a ? (json_decode((string) $a['definition'], true) ?: []) : []; $type = $a['type'] ?? 'assignment'; $k = $a ? 'e' . (int) $a['id'] : 'n';
-    $opt = ''; foreach (lc5_types() as $tk => $tv) { $opt .= '<option value="' . lc2_e($tk) . '" data-help="' . lc2_e($tv['help']) . '"' . ($tk === $type ? ' selected' : '') . '>' . lc2_e($tv['label']) . '</option>'; }
+    $opt = ''; foreach (lc5_types() as $tk => $tv) { if (($tv['scope'] ?? '') === 'question') { continue; } $opt .= '<option value="' . lc2_e($tk) . '" data-help="' . lc2_e($tv['help']) . '"' . ($tk === $type ? ' selected' : '') . '>' . lc2_e($tv['label']) . '</option>'; }
     $sub = $def['submit'] ?? ['text']; $chk = function ($v) use ($sub) { return '<label class="me-2"><input type="checkbox" name="submit[]" value="' . $v . '"' . (in_array($v, $sub, true) ? ' checked' : '') . '> ' . ['text' => 'text answer', 'file' => 'file', 'audio' => 'audio recording', 'video' => 'video recording'][$v] . '</label>'; };
     $autoTypes = implode(' ', array_keys(array_filter(lc5_types(), function ($x) { return !empty($x['auto']); })));
     $h = '<form method="post" enctype="multipart/form-data" class="mt-1">' . lcs_csrf_field() . '<input type="hidden" name="do" value="' . ($a ? 'edit_activity' : 'add_activity') . '"><input type="hidden" name="id" value="' . $id . '">' . ($a ? '<input type="hidden" name="activity_id" value="' . (int) $a['id'] . '">' : '');

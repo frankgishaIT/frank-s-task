@@ -14,9 +14,9 @@ $lc2perm = function (string $a) use ($conn): bool { return lcs_can($conn, $a); }
 /** Second line of navigation inside Online content. */
 function lc2_nav(mysqli $conn, string $active): void
 {
-    $items = [['content.php', 'Courses & review queue', 'content'], ['catalogue.php', 'Catalogue', 'courses'], ['curricula.php', 'Curricula & coverage', 'courses'], ['products.php', 'Prices & access', 'finance'] /* NEW (batch 63) */, ['submissions.php', 'Marking', 'mark'] /* NEW (batch 63) */];
+    $items = [['content.php', 'Courses & review queue', 'content'], ['catalogue.php', 'Catalogue', 'courses'], ['curricula.php', 'Curricula & coverage', 'courses'], ['products.php', 'Prices & access', 'finance'] /* NEW (batch 63) */, ['submissions.php', 'Marking', 'mark'] /* NEW (batch 63) */, ['questions.php', 'Question bank', 'questions'] /* NEW (batch 69) */, ['assessments.php', 'Assessments', 'questions'] /* NEW (batch 69) */];
     echo '<div class="d-flex flex-wrap gap-1 mb-3">';
-    foreach ($items as [$f, $l, $p]) { if ($p === 'finance' ? (lcs_can($conn, 'finance') || lcs_can($conn, 'courses')) : (lcs_can($conn, $p) || ($p !== 'mark' && lcs_can($conn, 'content')))) { echo '<a href="' . $f . '" class="btn btn-sm ' . ($f === $active ? 'btn-primary' : 'btn-outline-primary') . '">' . lc2_e($l) . '</a>'; } }
+    foreach ($items as [$f, $l, $p]) { if ($p === 'finance' ? (lcs_can($conn, 'finance') || lcs_can($conn, 'courses')) : (lcs_can($conn, $p) || (!in_array($p, ['mark', 'questions'], true) && lcs_can($conn, 'content')))) { echo '<a href="' . $f . '" class="btn btn-sm ' . ($f === $active ? 'btn-primary' : 'btn-outline-primary') . '">' . lc2_e($l) . '</a>'; } }
     echo '</div>';
 }
 

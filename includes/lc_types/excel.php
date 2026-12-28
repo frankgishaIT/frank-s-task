@@ -643,7 +643,7 @@ function lcx_assets(): string
       w.querySelector('.lcx-sheets').addEventListener('dblclick', function (e) { var b = e.target.closest('[data-sheet]'); if (b) { rename(+b.dataset.sheet); } });
       w.querySelector('.lcx-rename').addEventListener('click', function () { rename(st.active); });
       w.querySelector('.lcx-charts').addEventListener('click', function (e) { var b = e.target.closest('[data-delchart]'); if (b) { snap(); sheet().charts.splice(+b.dataset.delchart, 1); store(); render(); } });
-      var form = w.closest('form'); if (form) { form.addEventListener('submit', function () { if (document.activeElement === input) { commit(input.value); } w.querySelector('[name="r[book]"]').value = JSON.stringify({ sheets: st.sheets }); w.querySelector('[name="r[actions]"]').value = JSON.stringify(actions); }); }
+      var form = w.closest('form'); if (form) { form.addEventListener('submit', function () { if (document.activeElement === input) { commit(input.value); } w.querySelector('input[type=hidden][name$="[book]"]').value = JSON.stringify({ sheets: st.sheets }); w.querySelector('input[type=hidden][name$="[actions]"]').value = JSON.stringify(actions); }); }
       render();
     });
   });

@@ -45,8 +45,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // NEW (batch 65): automatic marking on the server
             $ins = function (array $g, string $answer) use ($conn, $aid, $cid, $LID, $co, $max, $now, $def): int {
                 $score = lc5_score($g, $max); $pass = $g['total'] && 100 * $g['right'] / $g['total'] >= (int) ($def['pass_pct'] ?? 50) ? 1 : 0; $rj = json_encode($g, JSON_UNESCAPED_UNICODE);
-                $s = mysqli_prepare($conn, "INSERT INTO lc_activity_attempts (activity_id, customer_id, learner_id, course_id, answer, status, score, max_score, result_json, auto, passed, marked_at, created_at) VALUES (?, ?, ?, ?, ?, 'marked', ?, ?, ?, 1, ?, ?, ?)");
-                mysqli_stmt_bind_param($s, 'iiiisddsiss', $aid, $cid, $LID, $co, $answer, $score, $max, $rj, $pass, $now, $now); mysqli_stmt_execute($s); return $pass;
+                $review = !empty($g['review']); // NEW (batch 68): "teacher checks" — the suggested mark waits for a teacher
+                $st = $review ? 'submitted' : 'marked'; $sc = $review ? null : $score; $ps = $review ? null : $pass; $ma = $review ? null : $now;
+                $s = mysqli_prepare($conn, "INSERT INTO lc_activity_attempts (activity_id, customer_id, learner_id, course_id, answer, status, score, max_score, result_json, auto, passed, marked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)");
+                mysqli_stmt_bind_param($s, 'iiiissddsiss', $aid, $cid, $LID, $co, $answer, $st, $sc, $max, $rj, $ps, $ma, $now); mysqli_stmt_execute($s); return $review ? 2 : $pass;
             };
             if ($type === 'steps') {
                 $st = $open ? (json_decode((string) $open['answer'], true) ?: ['pos' => 0, 'picks' => []]) : ['pos' => 0, 'picks' => []];
@@ -65,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pass = $ins(lc5_grade($type, $def, $seed, $resp), mb_substr(json_encode($resp, JSON_UNESCAPED_UNICODE), 0, 60000));
             }
             portal_log($conn, $cid, 'learning_activity', 'Activity ' . $aid);
+            if ($pass === 2) { lc3p_go($back, 'success', 'Submitted. A teacher will confirm your mark.'); }
             lc3p_go($back, $pass ? 'success' : 'error', $pass ? 'Well done — passed!' : 'Not passed yet. Look at the result and try again.');
         }
         $ans = in_array('text', $def['submit'] ?? [], true) ? mb_substr(trim((string) ($_POST['answer'] ?? '')), 0, 20000) : '';
@@ -133,6 +136,7 @@ lc3p_who();
         <?php if (!empty($m['media_ref'])) { ?><div><i class="bi bi-mic"></i> <?= portal_e($m['media_name']); ?></div><?php } ?>
         <?php if ($m['feedback']) { ?><div class="mt-1 p-1 rounded" style="background:#F3F5FF"><b>Feedback:</b> <span style="white-space:pre-line"><?= portal_e($m['feedback']); ?></span></div><?php } ?></div><?php } ?>
     <?php if ($LC_CHILD && !(int) $LC_CHILD['may_submit']) { ?><div class="text-muted">Submitting is switched off by your parent / guardian.</div>
+    <?php } elseif ($auto && $waiting) { ?><div class="text-muted">Your last attempt is waiting for a teacher.</div>
     <?php } elseif ($auto && ($run || $left === null || $left > 0)) { $seed = lc5_seed($conn, $aid, 'c' . $cid . ':l' . $LID); $state = $run ? (json_decode((string) $run['answer'], true) ?: []) : []; ?>
         <form method="post" class="mt-1 border rounded p-2" style="background:#FCFDFF" data-no-search><?= portal_csrf_field(); ?><input type="hidden" name="do" value="<?= $type === 'steps' ? 'step' : 'answer'; ?>"><input type="hidden" name="activity_id" value="<?= $aid; ?>"><input type="hidden" name="<?= $L ? 'id' : 'activity'; ?>" value="<?= $L ? $lid : $aid; ?>">
             <?= lc5_form($type, $def, $seed, $state, 'learn_file.php?activity=' . $aid . '&img=1'); ?>

@@ -118,7 +118,7 @@ function lcp_header(mysqli $conn, array $meta = []): void
     $desc = mb_substr($meta['description'] ?? lc_setting($conn, 'intro'), 0, 300);
     $img = $meta['image'] ?? '';
     $url = $meta['url'] ?? $base . '/';
-    $logoUrl = 'logo.php'; // served from this folder: works on a sub-domain too
+    $logoUrl = 'asset.php?f=lc-logo-160.png'; // CHANGED (batch 77): the official RM Learning Centre logo, served from this folder (works on a sub-domain too)
     $here = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $nav = [['./', 'Home', ['index.php']], ['courses.php', 'Courses', ['courses.php', 'course.php', 'apply.php']], ['opportunities.php', 'Opportunities', ['opportunities.php', 'internships.php']],
             ['track.php', 'Track application', ['track.php']], ['verify.php', 'Verify certificate', ['verify.php']]];
@@ -127,7 +127,7 @@ function lcp_header(mysqli $conn, array $meta = []): void
 <base href="<?= lc_e($base); ?>/">
 <title><?= lc_e($title); ?></title>
 <meta name="description" content="<?= lc_e($desc); ?>">
-<meta name="theme-color" content="#0B1A8C">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="canonical" href="<?= lc_e($url); ?>">
 <meta property="og:type" content="website"><meta property="og:site_name" content="<?= lc_e($site); ?>">
 <meta property="og:title" content="<?= lc_e($title); ?>"><meta property="og:description" content="<?= lc_e($desc); ?>"><meta property="og:url" content="<?= lc_e($url); ?>">
@@ -167,18 +167,26 @@ function lcp_header(mysqli $conn, array $meta = []): void
     .card { border: 0; border-radius: var(--r); box-shadow: 0 1px 3px rgba(16,24,64,.06), 0 4px 14px rgba(16,24,64,.05); } .card-body { padding: 1rem; } @media (min-width: 768px) { .card-body { padding: 1.25rem; } }
     .table { font-size: var(--fs-sm); } .table th { font-weight: 600; color: var(--muted); white-space: nowrap; }
     .text-primary { color: var(--b) !important; }
-    /* ---- Navigation: brand + menu button on phones, links on computers ---- */
-    .lc-nav { background: var(--d); position: sticky; top: 0; z-index: 1030; }
-    .lc-nav .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
-    .lc-nav a.brand { color: #fff; text-decoration: none; font-weight: 700; font-size: .9375rem; letter-spacing: .03em; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-    .lc-nav a.brand img { width: 32px; height: 32px; object-fit: contain; filter: grayscale(1) contrast(4); mix-blend-mode: screen; }
-    .lc-links { display: none; } .lc-links a { color: rgba(255,255,255,.86); font-weight: 600; font-size: .875rem; text-decoration: none; padding: .45rem .7rem; border-radius: 8px; }
-    .lc-links a:hover, .lc-links a.on { color: #fff; background: rgba(255,255,255,.12); }
-    .lc-menu-btn { background: transparent; border: 0; color: #fff; padding: 8px; margin-right: -8px; border-radius: 8px; display: inline-flex; } .lc-menu-btn .lci { width: 24px; height: 24px; }
-    .lc-drawer { display: none; border-top: 1px solid rgba(255,255,255,.12); padding: 6px 0 12px; } .lc-drawer.open { display: block; }
-    .lc-drawer a { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 600; font-size: .9375rem; padding: 11px 4px; border-bottom: 1px solid rgba(255,255,255,.08); }
-    .lc-drawer a.on { color: #AFC0FF; } .lc-drawer .btn { margin-top: 10px; width: 100%; }
-    @media (min-width: 992px) { .lc-links { display: flex; align-items: center; gap: 2px; } .lc-menu-btn, .lc-drawer { display: none !important; } .lc-nav a.brand { font-size: 1rem; } .lc-nav a.brand img { width: 36px; height: 36px; } }
+    /* ---- Navigation (CHANGED batch 77): white header, official logo, blue links; brand + menu button on phones, links on computers ---- */
+    .lc-nav { background: #fff; position: sticky; top: 0; z-index: 1030; border-bottom: 1px solid var(--line); box-shadow: 0 2px 10px rgba(16,24,64,.05); }
+    .lc-nav .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
+    .lc-nav a.brand { color: var(--d); text-decoration: none; font-weight: 700; font-size: .875rem; letter-spacing: .03em; display: flex; align-items: center; gap: 10px; white-space: nowrap; min-width: 0; }
+    .lc-nav a.brand img { width: 42px; height: 42px; object-fit: contain; flex-shrink: 0; }
+    .lc-nav a.brand .sep { width: 1px; height: 28px; background: var(--line); flex-shrink: 0; } .lc-nav a.brand span.n { overflow: hidden; text-overflow: ellipsis; }
+    .lc-links { display: none; } .lc-links a { color: var(--b); font-weight: 600; font-size: .875rem; text-decoration: none; padding: .45rem .75rem; border-radius: 8px; white-space: nowrap; }
+    .lc-links a:hover { background: var(--soft); color: var(--d); } .lc-links a.on { color: #fff; background: var(--b); }
+    .lc-links a:focus-visible, .lc-menu-btn:focus-visible, .lc-drawer a:focus-visible { outline: 2px solid var(--b); outline-offset: 2px; }
+    .lc-menu-btn { background: transparent; border: 0; color: var(--d); padding: 8px; margin-right: -8px; border-radius: 8px; display: inline-flex; } .lc-menu-btn .lci { width: 26px; height: 26px; }
+    .lc-drawer { display: none; border-top: 1px solid var(--line); padding: 6px 0 14px; } .lc-drawer.open { display: block; }
+    .lc-drawer a { display: flex; align-items: center; gap: 10px; color: var(--d); text-decoration: none; font-weight: 600; font-size: .9375rem; padding: 12px 6px; border-bottom: 1px solid var(--line); border-radius: 6px; }
+    .lc-drawer a .lci { color: var(--b); } .lc-drawer a.on { color: var(--b); background: var(--soft); } .lc-drawer .btn { margin-top: 12px; width: 100%; color: #fff; border-bottom: 0; justify-content: center; }
+    @media (min-width: 992px) { .lc-links { display: flex; align-items: center; gap: 2px; } .lc-menu-btn, .lc-drawer { display: none !important; } .lc-nav .bar { min-height: 68px; } .lc-nav a.brand { font-size: .9375rem; } .lc-nav a.brand img { width: 50px; height: 50px; } }
+    @media (min-width: 992px) and (max-width: 1199px) { .lc-links a { padding: .4rem .5rem; font-size: .8125rem; } .lc-nav a.brand { font-size: .8125rem; } .lc-nav a.brand img { width: 44px; height: 44px; } }
+    @media (max-width: 359px) { .lc-nav a.brand .sep { display: none; } .lc-nav a.brand { font-size: .8125rem; gap: 8px; } }
+    /* ---- Delivery badges (NEW batch 77): fully online / blended / physical ---- */
+    .lc-dv { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 700; padding: 3px 9px; border-radius: 20px; line-height: 1.4; white-space: nowrap; }
+    .lc-dv.online { background: #E3F7EE; color: #08704A; } .lc-dv.blended { background: var(--soft); color: var(--d); } .lc-dv.physical { background: #fff; color: var(--d); border: 1px solid #C9D2F2; }
+    .lc-ratio .lc-dv { position: absolute; top: 10px; left: 10px; z-index: 1; box-shadow: 0 1px 4px rgba(16,24,64,.15); }
     /* ---- Page parts ---- */
     .lc-hero { background: linear-gradient(115deg, var(--d) 0%, var(--b) 70%, #3D5BFF 100%); color: #fff; padding: 22px 0 48px; }
     .lc-hero h1 { color: #fff; margin-bottom: .4rem; } .lc-hero .lead { color: rgba(255,255,255,.88); }
@@ -211,7 +219,7 @@ function lcp_header(mysqli $conn, array $meta = []): void
 <a href="#main" class="visually-hidden-focusable position-absolute bg-white p-2" style="z-index:2000">Skip to content</a>
 <nav class="lc-nav" aria-label="Main"><div class="container">
     <div class="bar">
-        <a class="brand" href="./"><img src="<?= lc_e($logoUrl); ?>" alt="" onerror="this.style.display='none'"><span><?= lc_e(strtoupper($site)); ?></span></a>
+        <a class="brand" href="./" aria-label="<?= lc_e($site); ?> home"><img src="<?= lc_e($logoUrl); ?>" alt="RM Learning Centre logo" width="50" height="50" onerror="this.style.display='none'"><span class="sep" aria-hidden="true"></span><span class="n"><?= lc_e(strtoupper($site)); ?></span></a>
         <div class="lc-links"><?php foreach ($nav as [$h, $l, $on]) { ?><a href="<?= $h; ?>" class="<?= in_array($here, $on, true) ? 'on' : ''; ?>"><?= $l; ?></a><?php } ?>
             <a href="<?= lc_e(lcp_portal_url($conn)); ?>">Customer Portal</a></div>
         <button class="lc-menu-btn" type="button" aria-expanded="false" aria-controls="lcDrawer" aria-label="Menu" onclick="var d=document.getElementById('lcDrawer'),o=d.classList.toggle('open');this.setAttribute('aria-expanded',o);this.innerHTML=o?<?= lc_e(json_encode(lcp_i('close'))); ?>:<?= lc_e(json_encode(lcp_i('menu'))); ?>;"><?= lcp_i('menu'); ?></button>
@@ -220,7 +228,7 @@ function lcp_header(mysqli $conn, array $meta = []): void
         <?php foreach ([['./', 'Home', 'home', ['index.php']], ['courses.php', 'Courses', 'cap', ['courses.php', 'course.php', 'apply.php']], ['opportunities.php', 'Opportunities', 'briefcase', ['opportunities.php', 'internships.php']], ['track.php', 'Track my application', 'search', ['track.php']], ['verify.php', 'Verify a certificate', 'shield', ['verify.php']]] as [$h, $l, $ic, $on]) { ?>
         <a href="<?= $h; ?>" class="<?= in_array($here, $on, true) ? 'on' : ''; ?>"><?= lcp_i($ic); ?><?= $l; ?></a><?php } ?>
         <a href="<?= lc_e(lcp_portal_url($conn)); ?>"><?= lcp_i('user'); ?>Customer Portal</a>
-        <a href="courses.php?open=1" class="btn btn-light text-primary border-0">Apply for a course</a>
+        <a href="courses.php?open=1" class="btn btn-primary">Apply for a course</a>
     </div>
 </div></nav>
 <main id="main">
@@ -247,6 +255,25 @@ function lcp_footer(mysqli $conn): void
 }
 
 /** Course card (catalogue, home): picture in 16:9 (never stretched), short text, key facts. */
+/**
+ * NEW (batch 77): how a course is delivered, from its training modes and its delivery methods:
+ * 'online' (fully online), 'blended' (online and in class) or 'physical' (in class only); '' when nothing is set.
+ */
+function lcp_delivery(array $c): string
+{
+    $m = array_map('trim', array_filter(explode(',', (string) ($c['modes'] ?? '') . ',' . (string) ($c['delivery_methods'] ?? ''))));
+    $on = (bool) array_intersect($m, ['Online', 'Online self-paced', 'Online with tutor']) || !empty($c['is_online']);
+    $in = (bool) array_intersect($m, ['In-person', 'Weekend classes', 'Evening classes', 'Face-to-face', 'Practical / workshop']);
+    if (in_array('Blended', $m, true) || ($on && $in)) { return 'blended'; }
+    return $on ? 'online' : ($in ? 'physical' : '');
+}
+function lcp_delivery_badge(array $c): string
+{
+    $d = lcp_delivery($c); if ($d === '') { return ''; }
+    $t = ['online' => ['layers', 'Fully online'], 'blended' => ['layers', 'Blended: online + class'], 'physical' => ['pin', 'In class']][$d];
+    return '<span class="lc-dv ' . $d . '">' . lcp_i($t[0]) . $t[1] . '</span>';
+}
+
 function lcp_course_card(mysqli $conn, array $c): void
 {
     $av = lc_availability($conn, $c);
@@ -255,13 +282,13 @@ function lcp_course_card(mysqli $conn, array $c): void
     $img = $c['image_ref'] ? 'image.php?c=' . rawurlencode(strtolower($c['code'])) : '';
     ?>
     <div class="col-12 col-sm-6 col-lg-4"><a href="<?= lc_e(lcp_course_href($conn, $c['code'])); ?>" class="text-decoration-none text-reset d-block h-100"><div class="card h-100 lc-course-card">
-        <div class="lc-ratio<?= $img ? '' : ' noimg'; ?>"><?= $img ? '<img src="' . lc_e($img) . '" alt="" loading="lazy" decoding="async">' : '<span class="ph">' . lcp_i('cap', 'lci-lg') . '</span>'; ?></div>
+        <div class="lc-ratio<?= $img ? '' : ' noimg'; ?>"><?= lcp_delivery_badge($c); /* NEW (batch 77) */ ?><?= $img ? '<img src="' . lc_e($img) . '" alt="" loading="lazy" decoding="async">' : '<span class="ph">' . lcp_i('cap', 'lci-lg') . '</span>'; ?></div>
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center gap-2"><span class="small text-muted text-truncate"><?= lc_e($c['category']); ?></span><span class="badge bg-<?= $av[1]; ?>"><?= lc_e($av[0]); ?></span></div>
             <div class="t"><?= lc_e($c['title']); ?></div>
             <?php if ($c['summary']) { ?><div class="small text-muted lc-clamp-2 mb-2"><?= lc_e($c['summary']); ?></div><?php } ?>
             <div><?php if ($c['duration_value']) { ?><span class="lc-chip"><?= lcp_i('clock'); ?><?= (int) $c['duration_value'] . ' ' . lc_e($c['duration_unit']); ?></span><?php } ?>
-                <?php foreach (array_slice(array_filter(explode(',', (string) $c['modes'])), 0, 2) as $m) { ?><span class="lc-chip"><?= lc_e($m); ?></span><?php } ?>
+                <?php foreach (array_slice(array_diff(array_filter(explode(',', (string) $c['modes'])), ['Online', 'Blended', 'In-person']), 0, 2) as $m) { /* CHANGED (batch 77): online / blended / in class is the badge */ ?><span class="lc-chip"><?= lc_e($m); ?></span><?php } ?>
                 <?php if ($c['fees_public'] && (float) $c['course_fee'] > 0) { ?><span class="lc-chip"><?= lc_money($c['course_fee']); ?></span><?php } ?></div>
             <?php if ($next) { ?><div class="lc-meta mt-1"><?= lcp_i('calendar'); ?>Starts <?= date('d M Y', strtotime($next['start_date'])); ?><?= $next['apply_close'] ? ' · apply by ' . date('d M', strtotime($next['apply_close'])) : ''; ?></div><?php } ?>
         </div></div></a></div>

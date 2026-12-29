@@ -49,7 +49,7 @@ $fee = $c['fees_public'] ? ((float) $c['course_fee'] > 0 ? lc_money($c['course_f
 <section class="lc-hero"><div class="container">
     <div class="small mb-2" style="opacity:.8"><a href="courses.php" class="text-white">Courses</a> / <?= lc_e($c['category']); ?></div>
     <h1><?= lc_e($c['title']); ?></h1>
-    <div class="d-flex flex-wrap align-items-center gap-1 mb-1"><span class="badge bg-<?= $av[1]; ?>"><?= lc_e($av[0]); ?></span>
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-1"><span class="badge bg-<?= $av[1]; ?>"><?= lc_e($av[0]); ?></span><?= lcp_delivery_badge($c); /* NEW (batch 77) */ ?>
         <span class="small" style="opacity:.9"><?= lc_e($c['code']); ?><?= $c['duration_value'] ? ' · ' . (int) $c['duration_value'] . ' ' . lc_e($c['duration_unit']) : ''; ?> · <?= lc_e(str_replace(',', ', ', (string) $c['modes'])); ?></span></div>
     <?php if ($av[2]) { ?><div class="small" style="opacity:.85"><?= lc_e($av[2]); ?></div><?php } ?>
 </div></section>

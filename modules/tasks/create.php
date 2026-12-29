@@ -70,6 +70,8 @@ if (isset($_POST['save'])) {
             require_once __DIR__ . '/../../includes/branch_helpers.php'; br_stamp($conn, 'tasks', $taskId, br_enabled($conn) ? br_write_branch($conn) : null); // NEW (Multi-branch)
             if ($sbOn) { try { sbm_task_saved($conn, $taskId, $sbSkills, $assignedTo, $sbState['reason'] ?? '', !empty($sbState['supervised']), current_user_id() ? (int) current_user_id() : null, $priority, $sbSource ?: null); } catch (Throwable $e) { error_log('sbm_task_saved: ' . $e->getMessage()); } }
             try { tl_save($conn, $taskId, $tlV, current_user_id() ? (int) current_user_id() : null); } catch (Throwable $e) { error_log('tl_save: ' . $e->getMessage()); } // NEW (Smart tasks)
+            $bdgLine = (int) ($_POST['bdg_line'] ?? 0); // NEW (batch 75): a task created for a planned budget item is linked to it
+            if ($bdgLine) { try { mysqli_query($conn, "UPDATE bdg_lines SET task_id = $taskId WHERE id = $bdgLine AND task_id IS NULL"); } catch (Throwable $e) { error_log('bdg line task: ' . $e->getMessage()); } }
             // CHANGED (batch 74): the employee is told BEFORE anything else — a task created from a target milestone used to
             // return to the target page first, so the assignee was never notified (no notification, no SMS).
             if ($assignedTo) {
@@ -123,6 +125,7 @@ $modal_subtitle = 'Create a new task for a project.';
             <form method="POST">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-muted">Project</label>
+                    <?php $bdgLineGet = (int) ($_POST['bdg_line'] ?? $_GET['bdg_line'] ?? 0); if ($bdgLineGet) { ?><input type="hidden" name="bdg_line" value="<?= $bdgLineGet; ?>"><div class="small text-primary mb-1">For a planned budget item: the task is linked to it.</div><?php } /* NEW (batch 75) */ ?>
                     <?php $tgMsGet = (int) ($_POST['tg_milestone'] ?? $_GET['tg_milestone'] ?? 0); if (!isset($projectId) && !empty($_GET['project_id'])) { $projectId = (int) $_GET['project_id']; }
                     if ($tgMsGet) { $tgMsRow = mysqli_fetch_assoc(mysqli_query($conn, 'SELECT title FROM tg_milestones WHERE id = ' . $tgMsGet)); if ($tgMsRow) { ?>
                     <input type="hidden" name="tg_milestone" value="<?= $tgMsGet; ?>"><div class="small text-primary mb-1">For the target milestone “<?= htmlspecialchars($tgMsRow['title'], ENT_QUOTES, 'UTF-8'); ?>”: approving this task moves the milestone.</div>

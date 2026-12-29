@@ -11,6 +11,12 @@
  *   Transfers    request -> approval -> two linked ledger entries (TRANSFER_OUT / TRANSFER_IN). Never automatic.
  *   Budgets      actual = APPROVED transactions in the budget's period and scope; pending commitments shown apart.
  *   Audit        every action: user, action, date and time, previous value, new value, reason, reference.
+ *   Plan         NEW (batch 75): a budget is built from PLANNED ITEMS (bdg_lines: activity / item, description, quantity ×
+ *                unit cost = total, planned date, responsible person, target, task, notes); the budget amount is the sum.
+ *                An expense (transaction) or reserved funds can name the planned item it pays (budget_line_id), so each
+ *                item shows planned / spent / reserved / remaining and whether it was implemented. Spending in the
+ *                budget's scope that names no item is shown apart ("not linked to a planned item"). Once approved, the
+ *                plan changes only through a revision (approved like an amount revision).
  */
 require_once __DIR__ . '/fund_helpers.php';
 require_once __DIR__ . '/rm_org.php';
@@ -64,6 +70,15 @@ function bdg_ensure(mysqli $conn): void
             $q("ALTER TABLE fund_movements MODIFY movement_type ENUM($list) " . ($mt['IS_NULLABLE'] === 'YES' ? 'NULL' : 'NOT NULL') . $def);
         }
     }
+    // NEW (batch 75): planned items of a budget, and the item an expense / reservation pays
+    $q("CREATE TABLE IF NOT EXISTS bdg_lines (id INT(11) NOT NULL AUTO_INCREMENT, budget_id INT(11) NOT NULL, sort INT(11) NOT NULL DEFAULT 0, item VARCHAR(160) NOT NULL, description TEXT NULL,
+        quantity DECIMAL(14,2) NOT NULL DEFAULT 1, unit_cost DECIMAL(16,2) NOT NULL DEFAULT 0, total DECIMAL(16,2) NOT NULL DEFAULT 0, planned_date DATE NULL, responsible_id INT(11) NULL,
+        project_id INT(11) NULL, task_id INT(11) NULL, notes VARCHAR(500) NULL, state VARCHAR(10) NOT NULL DEFAULT 'planned', state_note VARCHAR(300) NULL, state_by INT(11) NULL, state_at DATETIME NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), KEY b (budget_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $col = function (string $t, string $c) use ($conn): bool { $s = mysqli_prepare($conn, 'SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?'); mysqli_stmt_bind_param($s, 'ss', $t, $c); mysqli_stmt_execute($s); return (int) mysqli_fetch_row(mysqli_stmt_get_result($s))[0] > 0; };
+    if (!$col('transactions', 'budget_line_id')) { $q('ALTER TABLE transactions ADD COLUMN budget_line_id INT(11) NULL'); }
+    if (!$col('bdg_commitments', 'budget_line_id')) { $q('ALTER TABLE bdg_commitments ADD COLUMN budget_line_id INT(11) NULL'); }
+    if (!$col('budget_revisions', 'lines_json')) { $q('ALTER TABLE budget_revisions ADD COLUMN lines_json MEDIUMTEXT NULL'); }
     // Expenses can be attributed to a department and a project (departmental / project budgets).
     foreach (['department_id', 'project_id'] as $c) {
         $s = mysqli_prepare($conn, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'transactions' AND column_name = ?");
@@ -380,6 +395,7 @@ function bdg_commitment_complete(mysqli $conn, int $id, int $uid, string $date, 
         mysqli_stmt_bind_param($s, 'sdssiisiii', $cat, $amount, $date, $desc, $uid, $fid, $c['expense_category'], $c['party_id'], $c['department_id'], $c['project_id']);
         mysqli_stmt_execute($s);
         $txId = (int) mysqli_insert_id($conn);
+        if (!empty($c['budget_line_id'])) { mysqli_query($conn, 'UPDATE transactions SET budget_line_id = ' . (int) $c['budget_line_id'] . " WHERE id = $txId"); } // NEW (batch 75): the paid reservation keeps its planned item
         fund_record_movement($conn, $fid, 'EXPENSE', 'OUT', $amount, substr($date, 0, 7), $txId, $uid, $desc, null, 'COMMITMENT', $id);
         $s = mysqli_prepare($conn, "UPDATE bdg_commitments SET status = 'Completed', transaction_id = ?, completed_by = ?, completed_at = NOW(), amount = ? WHERE id = ? AND status = 'Approved'");
         mysqli_stmt_bind_param($s, 'iidi', $txId, $uid, $amount, $id); mysqli_stmt_execute($s);
@@ -427,4 +443,150 @@ function bdg_transfer_approve(mysqli $conn, int $id, int $uid, string $note, boo
         bdg_audit($conn, 'Fund transfer approved and executed' . ($self ? ' (self-approved by Administrator)' : '') . ': RWF ' . number_format((float) $t['amount'], 2) . ' ' . $src['name'] . ' → ' . $dst['name'], $ref, 'Pending', 'Executed', $note ?: $t['reason'], $uid);
         mysqli_commit($conn);
     } catch (Throwable $e) { mysqli_rollback($conn); throw $e; }
+}
+
+/* ------------------------------------------------------------------ NEW (batch 75): planned items */
+const BDG_LINE_STATES = ['planned' => 'Planned', 'done' => 'Completed', 'cancelled' => 'Cancelled'];
+
+function bdg_lines(mysqli $conn, int $budgetId): array
+{
+    return mysqli_fetch_all(mysqli_query($conn, "SELECT l.*, u.names AS responsible, p." . bdg_project_name_col($conn) . " AS project, t.title AS task_title, t.status AS task_status
+        FROM bdg_lines l LEFT JOIN users u ON u.id = l.responsible_id LEFT JOIN projects p ON p.id = l.project_id LEFT JOIN tasks t ON t.id = l.task_id WHERE l.budget_id = $budgetId ORDER BY l.sort, l.id"), MYSQLI_ASSOC);
+}
+
+/** Planned items posted by the plan table (line[item][], line[qty][] …). Rows without an item are ignored. */
+function bdg_lines_from_post(mysqli $conn, array $post): array
+{
+    $L = (array) ($post['line'] ?? []); $out = [];
+    foreach ((array) ($L['item'] ?? []) as $i => $item) {
+        $item = mb_substr(trim((string) $item), 0, 160); if ($item === '') { continue; }
+        $qty = round((float) str_replace(',', '', (string) ($L['qty'][$i] ?? 1)), 2); $cost = round((float) str_replace(',', '', (string) ($L['cost'][$i] ?? 0)), 2);
+        if ($qty <= 0) { throw new RuntimeException('"' . $item . '": the quantity must be above zero.'); }
+        if ($cost < 0) { throw new RuntimeException('"' . $item . '": the unit cost cannot be negative.'); }
+        $date = (string) ($L['date'][$i] ?? ''); $date = $date !== '' && DateTime::createFromFormat('Y-m-d', $date) ? $date : null;
+        $resp = (int) ($L['resp'][$i] ?? 0) ?: null; $proj = (int) ($L['project'][$i] ?? 0) ?: null; $task = (int) ($L['task'][$i] ?? 0) ?: null;
+        if ($resp && !mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM users WHERE id = $resp"))) { $resp = null; }
+        if ($task && !mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM tasks WHERE id = $task"))) { $task = null; }
+        $out[] = ['id' => (int) ($L['id'][$i] ?? 0) ?: null, 'item' => $item, 'description' => mb_substr(trim((string) ($L['desc'][$i] ?? '')), 0, 2000) ?: null, 'quantity' => $qty, 'unit_cost' => $cost,
+            'total' => round($qty * $cost, 2), 'planned_date' => $date, 'responsible_id' => $resp, 'project_id' => $proj, 'task_id' => $task, 'notes' => mb_substr(trim((string) ($L['notes'][$i] ?? '')), 0, 500) ?: null];
+    }
+    return $out;
+}
+
+/** Money already linked to a planned item (approved + pending transactions, approved reservations). */
+function bdg_line_used(mysqli $conn, int $lineId): float
+{
+    $a = (float) mysqli_fetch_row(mysqli_query($conn, "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE budget_line_id = $lineId AND transaction_type = 'Expense' AND status IN ('approved', 'pending')"))[0];
+    return $a + (float) mysqli_fetch_row(mysqli_query($conn, "SELECT COALESCE(SUM(amount), 0) FROM bdg_commitments WHERE budget_line_id = $lineId AND status = 'Approved'"))[0];
+}
+
+/** Saves the plan of a budget: existing items updated, new ones added, removed ones deleted (never one with money linked). */
+function bdg_save_lines(mysqli $conn, int $budgetId, array $rows): void
+{
+    $keep = [];
+    foreach ($rows as $n => $r) {
+        $id = $r['id'] && mysqli_fetch_row(mysqli_query($conn, 'SELECT 1 FROM bdg_lines WHERE id = ' . (int) $r['id'] . " AND budget_id = $budgetId")) ? (int) $r['id'] : 0;
+        if ($id) { $s = mysqli_prepare($conn, 'UPDATE bdg_lines SET sort = ?, item = ?, description = ?, quantity = ?, unit_cost = ?, total = ?, planned_date = ?, responsible_id = ?, project_id = ?, task_id = ?, notes = ? WHERE id = ?');
+            mysqli_stmt_bind_param($s, 'issdddsiiisi', $n, $r['item'], $r['description'], $r['quantity'], $r['unit_cost'], $r['total'], $r['planned_date'], $r['responsible_id'], $r['project_id'], $r['task_id'], $r['notes'], $id); }
+        else { $s = mysqli_prepare($conn, 'INSERT INTO bdg_lines (budget_id, sort, item, description, quantity, unit_cost, total, planned_date, responsible_id, project_id, task_id, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            mysqli_stmt_bind_param($s, 'iissdddsiiis', $budgetId, $n, $r['item'], $r['description'], $r['quantity'], $r['unit_cost'], $r['total'], $r['planned_date'], $r['responsible_id'], $r['project_id'], $r['task_id'], $r['notes']); }
+        mysqli_stmt_execute($s); $keep[] = $id ?: (int) mysqli_insert_id($conn);
+    }
+    foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, item FROM bdg_lines WHERE budget_id = $budgetId" . ($keep ? ' AND id NOT IN (' . implode(',', $keep) . ')' : '')), MYSQLI_ASSOC) as $old) {
+        if (bdg_line_used($conn, (int) $old['id']) > 0) { throw new RuntimeException('"' . $old['item'] . '" already has money linked: it cannot be removed (mark it Completed or Cancelled instead).'); }
+        mysqli_query($conn, 'DELETE FROM bdg_lines WHERE id = ' . (int) $old['id']);
+    }
+}
+
+/** Plan vs actual of a budget: per item planned / spent / reserved / remaining / implementation, and what in scope is not linked to an item. */
+function bdg_plan(mysqli $conn, array $b): array
+{
+    $lines = bdg_lines($conn, (int) $b['id']); $today = date('Y-m-d'); $tot = ['planned' => 0.0, 'spent' => 0.0, 'reserved' => 0.0, 'remaining' => 0.0];
+    foreach ($lines as &$l) {
+        $id = (int) $l['id'];
+        $r = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COALESCE(SUM(CASE WHEN status = 'approved' THEN amount END), 0) a, COALESCE(SUM(CASE WHEN status = 'pending' THEN amount END), 0) p, COUNT(*) n FROM transactions WHERE budget_line_id = $id AND transaction_type = 'Expense' AND status IN ('approved', 'pending')"));
+        $c = (float) mysqli_fetch_row(mysqli_query($conn, "SELECT COALESCE(SUM(amount), 0) FROM bdg_commitments WHERE budget_line_id = $id AND status = 'Approved'"))[0];
+        $l['spent'] = round((float) $r['a'], 2); $l['reserved'] = round((float) $r['p'] + $c, 2); $l['records'] = (int) $r['n'];
+        $l['remaining'] = round((float) $l['total'] - $l['spent'] - $l['reserved'], 2);
+        $l['pct'] = (float) $l['total'] > 0 ? round(100 * $l['spent'] / (float) $l['total'], 1) : null;
+        if ($l['state'] === 'cancelled') { $l['status'] = 'Cancelled'; }
+        elseif ($l['spent'] > (float) $l['total'] + 0.01) { $l['status'] = 'Overspent'; }
+        elseif ($l['state'] === 'done') { $l['status'] = 'Completed'; }
+        elseif ($l['spent'] <= 0 && $l['reserved'] <= 0) { $l['status'] = $l['planned_date'] && $l['planned_date'] < $today ? 'Not implemented' : 'Not started'; }
+        elseif ($l['spent'] + 0.01 >= (float) $l['total']) { $l['status'] = 'Fully spent'; }
+        else { $l['status'] = 'In progress'; }
+        if ($l['state'] !== 'cancelled') { $tot['planned'] += (float) $l['total']; } $tot['spent'] += $l['spent']; $tot['reserved'] += $l['reserved'];
+    } unset($l);
+    $tot['remaining'] = round($tot['planned'] - $tot['spent'] - $tot['reserved'], 2);
+    $f = in_array($b['status'], ['Approved', 'Closed'], true) ? bdg_figures($conn, $b) : null;
+    // spending of the budget's scope and period that names no item of this budget
+    $unlinked = 0.0; $unlinkedRows = [];
+    if ($b['kind'] !== 'revenue') {
+        $s = mysqli_prepare($conn, "SELECT COALESCE(SUM(t.amount), 0) FROM transactions t WHERE t.transaction_type = 'Expense' AND t.status = 'approved' AND t.transaction_date BETWEEN ? AND ?" . bdg_scope_sql($conn, $b)
+            . ' AND (t.budget_line_id IS NULL OR t.budget_line_id NOT IN (SELECT id FROM bdg_lines WHERE budget_id = ' . (int) $b['id'] . '))');
+        mysqli_stmt_bind_param($s, 'ss', $b['period_start'], $b['period_end']); mysqli_stmt_execute($s); $unlinked = round((float) mysqli_fetch_row(mysqli_stmt_get_result($s))[0], 2);
+        if ($unlinked > 0) { // the latest of them, to link on the next expense
+            $s = mysqli_prepare($conn, "SELECT t.id, t.amount, t.transaction_date, t.description FROM transactions t WHERE t.transaction_type = 'Expense' AND t.status = 'approved' AND t.transaction_date BETWEEN ? AND ?" . bdg_scope_sql($conn, $b)
+                . ' AND (t.budget_line_id IS NULL OR t.budget_line_id NOT IN (SELECT id FROM bdg_lines WHERE budget_id = ' . (int) $b['id'] . ')) ORDER BY t.transaction_date DESC, t.id DESC LIMIT 8');
+            mysqli_stmt_bind_param($s, 'ss', $b['period_start'], $b['period_end']); mysqli_stmt_execute($s); $unlinkedRows = mysqli_fetch_all(mysqli_stmt_get_result($s), MYSQLI_ASSOC);
+        }
+    }
+    $byTarget = []; foreach ($lines as $l) { if ($l['state'] === 'cancelled') { continue; } $k = $l['project'] ?: ($b['project'] ?? null) ?: '—'; if (!isset($byTarget[$k])) { $byTarget[$k] = ['planned' => 0, 'spent' => 0]; } $byTarget[$k]['planned'] += (float) $l['total']; $byTarget[$k]['spent'] += $l['spent']; }
+    return ['lines' => $lines, 'totals' => $tot, 'unallocated' => round((float) $b['amount'] - $tot['planned'], 2), 'unlinked' => $unlinked, 'unlinked_rows' => $unlinkedRows, 'figures' => $f, 'by_target' => $byTarget,
+        'not_implemented' => array_values(array_filter($lines, function ($l) { return $l['status'] === 'Not implemented'; }))];
+}
+
+/** Items that can receive an expense now: approved (not closed) expense budgets; not cancelled / completed. */
+function bdg_open_lines(mysqli $conn, ?int $keep = null): array
+{
+    return mysqli_fetch_all(mysqli_query($conn, "SELECT l.id, l.item, l.total, l.project_id, b.id budget_id, b.name budget, b.fund_id, b.project_id b_project, b.department_id, b.category, b.period_start, b.period_end
+        FROM bdg_lines l JOIN budgets b ON b.id = l.budget_id WHERE (b.status = 'Approved' AND b.kind = 'expense' AND l.state = 'planned')" . ($keep ? ' OR l.id = ' . (int) $keep : '') . ' ORDER BY b.name, l.sort, l.id'), MYSQLI_ASSOC);
+}
+
+/** Checks that an expense can pay this item; returns the item (with its budget) or throws with the reason. */
+function bdg_line_check(mysqli $conn, int $lineId, string $date, ?int $fundId): array
+{
+    $l = mysqli_fetch_assoc(mysqli_query($conn, "SELECT l.*, b.name budget, b.status b_status, b.kind, b.fund_id, b.project_id b_project, b.department_id b_dept, b.category b_category, b.period_start, b.period_end FROM bdg_lines l JOIN budgets b ON b.id = l.budget_id WHERE l.id = $lineId"));
+    if (!$l) { throw new RuntimeException('Choose a planned budget item from the list.'); }
+    if ($l['b_status'] !== 'Approved' || $l['kind'] !== 'expense') { throw new RuntimeException('The budget "' . $l['budget'] . '" is not approved (or is closed): its items cannot receive expenses.'); }
+    if ($l['state'] !== 'planned') { throw new RuntimeException('"' . $l['item'] . '" is marked ' . strtolower(BDG_LINE_STATES[$l['state']]) . '.'); }
+    if ($date < $l['period_start'] || $date > $l['period_end']) { throw new RuntimeException('The date is outside the period of the budget "' . $l['budget'] . '" (' . date('d M Y', strtotime($l['period_start'])) . ' – ' . date('d M Y', strtotime($l['period_end'])) . ').'); }
+    if ($l['fund_id'] && $fundId && (int) $l['fund_id'] !== $fundId) { throw new RuntimeException('The budget "' . $l['budget'] . '" is paid from another fund: choose that fund.'); }
+    return $l;
+}
+
+function bdg_line_badge(string $st): string
+{
+    $c = ['Not started' => '#5B6275;background:#EEF0F5', 'Not implemented' => '#8A3305;background:#FFF0E6', 'In progress' => '#1E2FE0;background:#E8EDFD', 'Fully spent' => '#0A7A4B;background:#E7F6EE',
+          'Completed' => '#fff;background:#0FA968', 'Overspent' => '#fff;background:#B42318', 'Cancelled' => '#8A90A3;background:#F1F2F6'][$st] ?? '#333;background:#eee';
+    return '<span style="color:' . $c . ';padding:2px 8px;border-radius:10px;font-size:11.5px;font-weight:600;white-space:nowrap">' . htmlspecialchars($st, ENT_QUOTES, 'UTF-8') . '</span>';
+}
+
+/** The plan table (create / edit / revision): rows + JS for adding rows and live totals. */
+function bdg_plan_editor(mysqli $conn, array $lines, array $users, array $targets, array $tasks = []): string
+{
+    $e = function ($v) { return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8'); };
+    if (!$lines) { $lines = [[]]; }
+    $sel = function (string $name, array $opts, $cur, string $empty) use ($e) { $h = '<select name="' . $name . '" class="form-select form-select-sm" data-no-search><option value="">' . $empty . '</option>'; foreach ($opts as $k => $v) { $h .= '<option value="' . (int) $k . '"' . ((int) $cur === (int) $k ? ' selected' : '') . '>' . $e($v) . '</option>'; } return $h . '</select>'; };
+    $row = function (array $l) use ($e, $sel, $users, $targets, $tasks) {
+        return '<tr class="bp-row"><td><input type="hidden" name="line[id][]" value="' . (int) ($l['id'] ?? 0) . '"><input name="line[item][]" class="form-control form-control-sm" value="' . $e($l['item'] ?? '') . '" placeholder="What will be done / bought" maxlength="160"></td>'
+            . '<td><textarea name="line[desc][]" rows="1" class="form-control form-control-sm" placeholder="Details">' . $e($l['description'] ?? '') . '</textarea></td>'
+            . '<td><input name="line[qty][]" type="number" step="0.01" min="0" class="form-control form-control-sm bp-q" value="' . $e($l['quantity'] ?? 1) . '"></td>'
+            . '<td><input name="line[cost][]" type="number" step="1" min="0" class="form-control form-control-sm bp-c" value="' . $e(isset($l['unit_cost']) ? rtrim(rtrim(number_format((float) $l['unit_cost'], 2, '.', ''), '0'), '.') : '') . '"></td>'
+            . '<td class="text-end fw-semibold bp-t text-nowrap">0</td>'
+            . '<td><input name="line[date][]" type="date" class="form-control form-control-sm" value="' . $e($l['planned_date'] ?? '') . '"></td>'
+            . '<td>' . $sel('line[resp][]', $users, $l['responsible_id'] ?? null, '—') . '</td>'
+            . '<td>' . $sel('line[project][]', $targets, $l['project_id'] ?? null, 'Budget\'s') . '</td>'
+            . '<td>' . $sel('line[task][]', $tasks, $l['task_id'] ?? null, '—') . '</td>'
+            . '<td><input name="line[notes][]" class="form-control form-control-sm" value="' . $e($l['notes'] ?? '') . '" maxlength="500"></td>'
+            . '<td><button type="button" class="btn btn-sm btn-light border bp-del" title="Remove" aria-label="Remove row">×</button></td></tr>';
+    };
+    $h = '<div class="table-responsive"><table class="table table-sm align-middle mb-1 bp-table" style="font-size:12.5px;min-width:1100px"><thead><tr class="table-light"><th style="min-width:170px">Activity / item *</th><th style="min-width:150px">Description</th><th style="width:80px">Quantity</th><th style="width:110px">Unit cost</th><th class="text-end" style="width:110px">Total</th><th style="width:135px">Planned date</th><th style="min-width:130px">Responsible</th><th style="min-width:130px">Target</th><th style="min-width:130px">Task</th><th style="min-width:120px">Notes</th><th></th></tr></thead><tbody>';
+    foreach ($lines as $l) { $h .= $row($l); }
+    $h .= '</tbody><tfoot><tr><td colspan="4" class="text-end fw-bold">Planned budget</td><td class="text-end fw-bold bp-sum text-nowrap">0</td><td colspan="6"><button type="button" class="btn btn-sm btn-outline-primary bp-add">+ Add a row</button></td></tr></tfoot></table></div>';
+    $h .= '<template class="bp-tpl">' . $row([]) . '</template>';
+    $h .= "<script>(function(){var s=document.currentScript,w=s.previousElementSibling.previousElementSibling,t=s.previousElementSibling,tb=w.querySelector('tbody');function f(n){return Math.round(n).toLocaleString('en-US');}"
+        . "function calc(){var sum=0;tb.querySelectorAll('.bp-row').forEach(function(r){var v=(parseFloat(r.querySelector('.bp-q').value)||0)*(parseFloat(r.querySelector('.bp-c').value)||0);if(!r.querySelector('[name=\"line[item][]\"]').value.trim())v=v;r.querySelector('.bp-t').textContent=f(v);sum+=v;});w.querySelector('.bp-sum').textContent='RWF '+f(sum);var a=w.closest('form').querySelector('[name=amount]');if(a){a.readOnly=sum>0;if(sum>0)a.value=Math.round(sum);}}"
+        . "w.addEventListener('input',calc);w.addEventListener('click',function(e){if(e.target.classList.contains('bp-add')){tb.insertAdjacentHTML('beforeend',t.innerHTML);calc();}if(e.target.classList.contains('bp-del')){var rs=tb.querySelectorAll('.bp-row');if(rs.length>1)e.target.closest('tr').remove();else e.target.closest('tr').querySelectorAll('input:not([type=hidden]),textarea').forEach(function(i){i.value='';});calc();}});calc();})();</script>";
+    return $h;
 }

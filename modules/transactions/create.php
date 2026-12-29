@@ -21,6 +21,10 @@ require_once '../../includes/budget_helpers.php';
 bdg_ensure($conn);
 $deptList = mysqli_fetch_all(mysqli_query($conn, 'SELECT id, name FROM departments ORDER BY name'), MYSQLI_ASSOC);
 $projectList = bdg_open_projects($conn); // CHANGED (batch 74): only active targets (an expired target takes no new transaction; its history stays)
+// NEW (batch 75): an expense can pay a PLANNED ITEM of an approved budget (planned vs actual per item)
+$lineList = bdg_open_lines($conn);
+$lineId = (int) ($_POST['budget_line_id'] ?? $_GET['line'] ?? 0) ?: null;
+if (!isset($_POST['save']) && $lineId) { foreach ($lineList as $ln) { if ((int) $ln['id'] === $lineId) { $type = 'Expense'; $fundId = $ln['fund_id'] ? (int) $ln['fund_id'] : null; $projectId = $ln['project_id'] ? (int) $ln['project_id'] : ($ln['b_project'] ? (int) $ln['b_project'] : null); $deptId = $ln['department_id'] ? (int) $ln['department_id'] : null; $expenseCategory = (string) $ln['category']; $description = $ln['item']; } } }
 $myDept = (int) (mysqli_fetch_row(mysqli_query($conn, 'SELECT department_id FROM users WHERE id = ' . (int) ($_SESSION['user_id'] ?? 0)))[0] ?? 0);
 // NEW (Financial Accounts): each income / expense identifies the account where the money was received or paid from.
 require_once '../../includes/fin_accounts.php';
@@ -54,6 +58,15 @@ if (isset($_POST['save'])) {
         $error = $brBlock;
     } elseif (!in_array($category, ['Product', 'Service'], true) || !in_array($type, ['Income', 'Expense'], true) || $amount === false || $amount === null || $amount <= 0 || !$validDate || $validDate->format('Y-m-d') !== $transactionDate) {
         $error = 'Please provide a valid category, type, amount, and date.';
+    } elseif ($type === 'Expense' && $lineId && ($lnErr = (function () use ($conn, $lineId, $transactionDate, $fundId, &$projectId, &$deptId, &$expenseCategory) {
+        // NEW (batch 75): the planned item must belong to an approved budget whose period and fund match; its target / department / category fill the blanks
+        try { $ln = bdg_line_check($conn, (int) $lineId, $transactionDate, $fundId); } catch (RuntimeException $x) { return $x->getMessage(); }
+        if (!$projectId) { $projectId = $ln['project_id'] ? (int) $ln['project_id'] : ($ln['b_project'] ? (int) $ln['b_project'] : null); }
+        if (!$deptId && $ln['b_dept']) { $deptId = (int) $ln['b_dept']; }
+        if ($expenseCategory === '' && $ln['b_category']) { $expenseCategory = (string) $ln['b_category']; }
+        return '';
+    })()) !== '') {
+        $error = $lnErr;
     } elseif (($tgWhy = bdg_project_refusal($conn, $projectId)) !== '') {
         $error = $tgWhy; // NEW (batch 74): no new transaction on an expired target
     } elseif ($transactionDate > date('Y-m-d')) {
@@ -110,6 +123,7 @@ if (isset($_POST['save'])) {
             mysqli_stmt_execute($statement);
             $newId = mysqli_insert_id($conn);
             br_stamp($conn, 'transactions', (int) $newId, $brBranch); // NEW (Multi-branch)
+            if ($type === 'Expense' && $lineId) { mysqli_query($conn, 'UPDATE transactions SET budget_line_id = ' . (int) $lineId . ' WHERE id = ' . (int) $newId); } // NEW (batch 75)
             if ($accountId || $reference !== '') { // NEW (Financial Accounts): account + reference, before the fund entries so they are linked to the account
                 $fa = mysqli_prepare($conn, 'UPDATE transactions SET account_id = ?, reference = ? WHERE id = ?'); $refV = $reference !== '' ? $reference : null; $nid = (int) $newId;
                 mysqli_stmt_bind_param($fa, 'isi', $accountId, $refV, $nid); mysqli_stmt_execute($fa);
@@ -256,6 +270,10 @@ $modal_subtitle = $isAdmin ? 'Record a new income or expense entry.' : 'Submit a
                         <?php require_once '../../includes/ref_gen.php'; echo ref_form_note(); // NEW (Task 8) ?></div>
                 </div>
 
+                <?php if ($lineList) { ?><div class="mb-3" id="budgetLineField"><label class="form-label small fw-semibold text-muted">Planned budget item (optional)</label>
+                    <select name="budget_line_id" class="form-select rm-input"><option value="">— not a planned item —</option>
+                    <?php $lastB = null; foreach ($lineList as $ln) { if ($lastB !== $ln['budget_id']) { if ($lastB !== null) { echo '</optgroup>'; } echo '<optgroup label="' . htmlspecialchars($ln['budget'], ENT_QUOTES, 'UTF-8') . '">'; $lastB = $ln['budget_id']; } ?><option value="<?= (int) $ln['id']; ?>" <?= (int) ($lineId ?? 0) === (int) $ln['id'] ? 'selected' : ''; ?>><?= htmlspecialchars($ln['item'] . ' · planned RWF ' . number_format((float) $ln['total']), ENT_QUOTES, 'UTF-8'); ?></option><?php } echo $lastB !== null ? '</optgroup>' : ''; ?></select>
+                    <div class="form-text">Choose what this expense pays from an approved budget plan: it is then compared with what was planned.</div></div><?php } /* NEW (batch 75) */ ?>
                 <div class="row g-3 mb-3" id="budgetFields">
                     <div class="col-md-6"><label class="form-label small fw-semibold text-muted">Department (for budgets)</label>
                         <select name="department_id" class="form-select rm-input"><option value="">—</option>
@@ -334,6 +352,7 @@ $modal_subtitle = $isAdmin ? 'Record a new income or expense entry.' : 'Submit a
         var isExpense = typeSelect.value === 'Expense';
         expenseFields.style.display = isExpense ? '' : 'none';
         document.getElementById('budgetFields').style.display = isExpense ? '' : 'none';
+        if (document.getElementById('budgetLineField')) { document.getElementById('budgetLineField').style.display = isExpense ? '' : 'none'; } // NEW (batch 75)
         fundSelect.required = isExpense;
         document.getElementById('expenseCategorySelect').required = isExpense; // NEW (Task 3)
         if (!isExpense) { fundSelect.value = ''; fundBalance.textContent = ''; currentBalance = null; }

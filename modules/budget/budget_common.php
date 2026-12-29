@@ -22,6 +22,8 @@ function bdg_lists(mysqli $conn): array {
     return ['departments' => mysqli_fetch_all(mysqli_query($conn, 'SELECT id, name FROM departments ORDER BY name'), MYSQLI_ASSOC),
             'projects' => mysqli_fetch_all(mysqli_query($conn, 'SELECT id, ' . bdg_project_name_col($conn) . ' AS name FROM projects ORDER BY 2'), MYSQLI_ASSOC), // all: report filters keep history
             'projects_open' => bdg_open_projects($conn), // NEW (batch 74): new budgets / reserved funds — active targets only
+            'users' => array_column(mysqli_fetch_all(mysqli_query($conn, 'SELECT id, names FROM users WHERE is_active = 1 ORDER BY names'), MYSQLI_ASSOC), 'names', 'id'), // NEW (batch 75): responsible person of a planned item
+            'tasks_open' => array_column(mysqli_fetch_all(mysqli_query($conn, "SELECT id, CONCAT('#', id, ' ', title) t FROM tasks WHERE status NOT IN ('Approved', 'Cancelled') ORDER BY id DESC LIMIT 300"), MYSQLI_ASSOC), 't', 'id'),
             'funds' => funds_all($conn),
             'categories' => is_file(__DIR__ . '/../../includes/category_helpers.php') ? (function () use ($conn) { require_once __DIR__ . '/../../includes/category_helpers.php'; return categories_active($conn, 'expense'); })() : fund_expense_categories()];
 }

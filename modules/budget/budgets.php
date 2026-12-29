@@ -2,6 +2,9 @@
 /**
  * NEW FILE: modules/budget/budgets.php — budgets: create (annual / quarterly / monthly / custom; company, department,
  * project, expense category or revenue), submit, approve or reject, revise (original amount and history kept), close.
+ * CHANGED (batch 75): a budget is planned item by item (activity / item, quantity × unit cost, planned date,
+ * responsible person, target, task, notes); its amount is the total of the items. Open a budget (budget.php) to follow
+ * planned vs actual per item.
  */
 require __DIR__ . '/budget_common.php';
 $L = bdg_lists($conn);
@@ -14,9 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'create':
                 if (!$canCreate) { throw new RuntimeException('You cannot create budgets.'); }
                 $name = mb_substr(trim((string) $_POST['name']), 0, 160); $amount = round((float) $_POST['amount'], 2);
+                $lines = bdg_lines_from_post($conn, $_POST); // NEW (batch 75): the planned items; the budget amount is their total
+                if ($lines) { $amount = round(array_sum(array_column($lines, 'total')), 2); }
                 $ptype = isset(BDG_PERIODS[$_POST['period_type'] ?? '']) ? $_POST['period_type'] : 'annual'; $fy = (int) $_POST['financial_year'];
                 $scope = isset(BDG_SCOPES[$_POST['scope'] ?? '']) ? $_POST['scope'] : 'company'; $kind = $scope === 'revenue' ? 'revenue' : 'expense';
-                if ($name === '' || $amount <= 0 || $fy < 2000 || $fy > 2100) { throw new RuntimeException('Give the budget a name, a financial year and an amount above zero.'); }
+                if ($name === '' || $amount <= 0 || $fy < 2000 || $fy > 2100) { throw new RuntimeException('Give the budget a name, a financial year and at least one planned item with its quantity and unit cost (or an amount).'); }
+                foreach ($lines as $ln) { if ($ln['project_id'] && ($why = bdg_project_refusal($conn, $ln['project_id'])) !== '') { throw new RuntimeException('"' . $ln['item'] . '": ' . $why); } }
                 if ($ptype === 'annual') { $start = "$fy-01-01"; $end = "$fy-12-31"; }
                 elseif ($ptype === 'quarterly') { $q = max(1, min(4, (int) $_POST['quarter'])); $start = sprintf('%d-%02d-01', $fy, 3 * $q - 2); $end = date('Y-m-t', strtotime(sprintf('%d-%02d-01', $fy, 3 * $q))); }
                 elseif ($ptype === 'monthly') { $m = max(1, min(12, (int) $_POST['month'])); $start = sprintf('%d-%02d-01', $fy, $m); $end = date('Y-m-t', strtotime($start)); }
@@ -32,8 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $s = mysqli_prepare($conn, 'INSERT INTO budgets (name, financial_year, period_type, period_start, period_end, scope, kind, department_id, project_id, category, fund_id, original_amount, amount, status, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                 mysqli_stmt_bind_param($s, 'sisssssiisiddssi', $name, $fy, $ptype, $start, $end, $scope, $kind, $dept, $proj, $cat, $fund, $amount, $amount, $status, $notes, $me);
                 mysqli_stmt_execute($s); $new = (int) mysqli_insert_id($conn);
-                bdg_audit($conn, 'Budget created (' . $status . ')', bdg_ref('budget', $new), null, ['amount' => $amount, 'period' => "$start to $end", 'scope' => $scope], $notes, $me);
-                $msg = 'Budget ' . bdg_ref('budget', $new) . ' saved as ' . $status . '.'; break;
+                if ($lines) { bdg_save_lines($conn, $new, $lines); }
+                bdg_audit($conn, 'Budget created (' . $status . ')', bdg_ref('budget', $new), null, ['amount' => $amount, 'period' => "$start to $end", 'scope' => $scope, 'items' => count($lines)], $notes, $me);
+                header('Location: budget.php?id=' . $new . '&success=' . urlencode('Budget ' . bdg_ref('budget', $new) . ' saved as ' . $status . ' with ' . count($lines) . ' planned item(s).')); exit;
             case 'submit':
                 if (!$canCreate || !$b || $b['status'] !== 'Draft') { throw new RuntimeException('Only a draft can be submitted.'); }
                 mysqli_query($conn, "UPDATE budgets SET status = 'Pending Approval', updated_at = NOW() WHERE id = $id");
@@ -62,6 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $to = $act === 'revision_approve' ? 'Approved' : 'Rejected';
                 $s = mysqli_prepare($conn, 'UPDATE budget_revisions SET status = ?, decided_by = ?, decision_note = ?, decided_at = NOW() WHERE id = ?'); mysqli_stmt_bind_param($s, 'sisi', $to, $me, $reason, $rid); mysqli_stmt_execute($s);
                 if ($to === 'Approved') { $s = mysqli_prepare($conn, 'UPDATE budgets SET amount = ?, updated_at = NOW() WHERE id = ?'); $na = (float) $r['new_amount']; $bid = (int) $r['budget_id']; mysqli_stmt_bind_param($s, 'di', $na, $bid); mysqli_stmt_execute($s);
+                    if (!empty($r['lines_json'])) { bdg_save_lines($conn, $bid, json_decode($r['lines_json'], true) ?: []); } // NEW (batch 75): the revised plan
                     mysqli_query($conn, "DELETE FROM bdg_alerts WHERE budget_id = $bid"); } // alerts are measured against the new amount
                 bdg_audit($conn, 'Budget revision ' . strtolower($to), bdg_ref('revision', $rid) . ' / ' . bdg_ref('budget', (int) $r['budget_id']), (float) $r['old_amount'], $to === 'Approved' ? (float) $r['new_amount'] : (float) $r['old_amount'], $reason ?: $r['reason'], $me);
                 mysqli_commit($conn); $msg = 'Revision ' . strtolower($to) . '.'; break;
@@ -84,7 +92,7 @@ bdg_tabs('budgets.php');
 <?php if (isset($error)) { ?><div class="alert alert-danger"><?= $e($error); ?></div><?php } ?>
 <?php if ($revs) { ?><div class="card border-0 shadow-sm mb-3"><div class="card-body small"><h6>Budget revisions waiting for approval</h6>
     <?php foreach ($revs as $r) { ?><div class="d-flex flex-wrap justify-content-between align-items-center border-bottom py-2 gap-2">
-        <span><?= bdg_ref('revision', (int) $r['id']); ?> · <strong><?= $e($r['name']); ?></strong>: <?= $rwf($r['old_amount']); ?> → <strong><?= $rwf($r['new_amount']); ?></strong> · <?= $e($r['reason']); ?> · <?= $e($r['requester']); ?></span>
+        <span><?= bdg_ref('revision', (int) $r['id']); ?> · <a href="budget.php?id=<?= (int) $r['budget_id']; ?>"><strong><?= $e($r['name']); ?></strong></a>: <?= $rwf($r['old_amount']); ?> → <strong><?= $rwf($r['new_amount']); ?></strong><?= !empty($r['lines_json']) ? ' · new plan of ' . count(json_decode($r['lines_json'], true) ?: []) . ' item(s)' : ''; ?> · <?= $e($r['reason']); ?> · <?= $e($r['requester']); ?></span>
         <?php if ($canApprove) { ?><span class="d-flex gap-1"><form method="POST"><input type="hidden" name="action" value="revision_approve"><input type="hidden" name="revision_id" value="<?= (int) $r['id']; ?>"><button class="btn btn-sm btn-success">Approve</button></form>
             <form method="POST" class="d-flex gap-1"><input type="hidden" name="action" value="revision_reject"><input type="hidden" name="revision_id" value="<?= (int) $r['id']; ?>"><input name="reason" class="form-control form-control-sm" placeholder="Reason"><button class="btn btn-sm btn-outline-danger">Reject</button></form></span><?php } ?>
     </div><?php } ?></div></div><?php } ?>
@@ -103,7 +111,8 @@ bdg_tabs('budgets.php');
     <div class="col-md-3 s-project"><label class="form-label small text-muted mb-1">Project</label><select name="project_id" class="form-select form-select-sm"><option value="">—</option><?php foreach ($L['projects_open'] as $p) { ?><option value="<?= (int) $p['id']; ?>"><?= $e($p['name']); ?></option><?php } ?></select></div>
     <div class="col-md-3 s-category"><label class="form-label small text-muted mb-1">Expense category</label><select name="category" class="form-select form-select-sm"><option value="">—</option><?php foreach ($L['categories'] as $c) { ?><option><?= $e($c); ?></option><?php } ?></select></div>
     <div class="col-md-3 s-fund"><label class="form-label small text-muted mb-1">Fund (optional)</label><select name="fund_id" class="form-select form-select-sm"><option value="">Any fund</option><?php foreach ($L['funds'] as $f) { ?><option value="<?= (int) $f['id']; ?>"><?= $e($f['name']); ?></option><?php } ?></select></div>
-    <div class="col-md-3"><label class="form-label small text-muted mb-1">Amount (RWF) *</label><input type="number" name="amount" min="1" step="1" class="form-control form-control-sm" required></div>
+    <div class="col-12"><label class="form-label small text-muted mb-1">Planned items — what the money will be used for</label><?= bdg_plan_editor($conn, [], $L['users'], array_column($L['projects_open'], 'name', 'id'), $L['tasks_open']); ?></div>
+    <div class="col-md-3"><label class="form-label small text-muted mb-1">Amount (RWF) *</label><input type="number" name="amount" min="1" step="1" class="form-control form-control-sm" required><div class="form-text">The total of the planned items.</div></div>
     <div class="col-md-9"><label class="form-label small text-muted mb-1">Notes</label><input name="notes" class="form-control form-control-sm" maxlength="500"></div>
     <div class="col-12 d-flex gap-2"><button name="submit_now" value="1" class="btn btn-primary btn-sm">Save &amp; submit for approval</button><button name="submit_now" value="0" class="btn btn-outline-primary btn-sm">Save as draft</button></div>
 </form></details>
@@ -119,7 +128,7 @@ bdg_tabs('budgets.php');
     <tr><th class="ps-3">Budget</th><th>Period</th><th>For</th><th class="text-end">Approved budget</th><th class="text-end">Actual</th><th class="text-end">Available</th><th>Utilization</th><th>Status</th><th style="min-width:210px;"></th></tr>
     <?php if (!$list) { ?><tr><td colspan="9" class="text-center text-muted py-4">No budgets for <?= $year; ?>.</td></tr><?php } ?>
     <?php foreach ($list as $b) { $f = $b['status'] === 'Approved' || $b['status'] === 'Closed' ? bdg_figures($conn, $b) : null; $id = (int) $b['id']; ?>
-    <tr><td class="ps-3"><strong><?= $e($b['name']); ?></strong><div class="small text-muted"><?= bdg_ref('budget', $id); ?> · <?= $b['kind'] === 'revenue' ? 'Revenue target' : 'Expense'; ?><?= (float) $b['original_amount'] !== (float) $b['amount'] ? ' · originally ' . $rwf($b['original_amount']) : ''; ?></div></td>
+    <tr><td class="ps-3"><a href="budget.php?id=<?= $id; ?>" class="fw-bold"><?= $e($b['name']); ?></a><?php $nl = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM bdg_lines WHERE budget_id = $id"))[0]; echo $nl ? ' <span class="small text-muted">· ' . $nl . ' item(s)</span>' : ''; ?><div class="small text-muted"><?= bdg_ref('budget', $id); ?> · <?= $b['kind'] === 'revenue' ? 'Revenue target' : 'Expense'; ?><?= (float) $b['original_amount'] !== (float) $b['amount'] ? ' · originally ' . $rwf($b['original_amount']) : ''; ?></div></td>
         <td class="small"><?= $e(bdg_period_label($b)); ?></td><td class="small"><?= $e(BDG_SCOPES[$b['scope']] ?? ''); ?><div class="text-muted"><?= $e(bdg_scope_label($b)); ?></div></td>
         <td class="text-end"><?= $rwf($b['amount']); ?></td><td class="text-end"><?= $f ? $rwf($f['actual']) : '—'; ?></td><td class="text-end <?= $f && $f['available'] < 0 ? 'text-danger' : ''; ?>"><?= $f ? $rwf($f['available']) : '—'; ?></td>
         <td><?= $f ? ($f['utilization'] !== null ? $f['utilization'] . '% ' : '') . bdg_badge($f['level']) : '—'; ?></td><td><?= bdg_badge($b['status']); ?></td>

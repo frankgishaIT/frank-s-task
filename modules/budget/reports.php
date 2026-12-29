@@ -12,7 +12,8 @@ $R = ['A1' => ['Budget', 'Annual Budget Report'], 'A2' => ['Budget', 'Monthly Bu
       'A9' => ['Budget', 'Overspending Report'], 'A10' => ['Budget', 'Budget Utilization Report'], 'B1' => ['Fund', 'Fund Transfer Report'], 'B2' => ['Fund', 'Fund Reconciliation Report'],
       'C1' => ['Management', 'Company-Wide Budget Performance'], 'C2' => ['Management', 'Departmental Spending Performance'], 'C3' => ['Management', 'Monthly Financial Performance'],
       'C4' => ['Management', 'Annual Financial Performance'], 'C5' => ['Management', 'Planned vs Actual Revenue and Expenses'], 'C6' => ['Management', 'Budget Revision History'],
-      'C7' => ['Management', 'Pending Budget Approvals'], 'C8' => ['Management', 'Financial Commitment Report']];
+      'C7' => ['Management', 'Pending Budget Approvals'], 'C8' => ['Management', 'Financial Commitment Report'],
+      'A11' => ['Budget', 'Budget Plan Implementation (planned items vs actual)'], 'A12' => ['Budget', 'Planned Activities Not Yet Implemented']]; // NEW (batch 75)
 $key = isset($R[$_GET['r'] ?? '']) ? $_GET['r'] : 'A8';
 $f = ['year' => (int) ($_GET['year'] ?? date('Y')), 'month' => preg_match('/^\d{4}-\d{2}$/', (string) ($_GET['month'] ?? '')) ? $_GET['month'] : '', 'quarter' => (int) ($_GET['quarter'] ?? 0) ?: '',
       'department_id' => (int) ($_GET['department_id'] ?? 0) ?: '', 'project_id' => (int) ($_GET['project_id'] ?? 0) ?: '', 'category' => (string) ($_GET['category'] ?? ''), 'fund_id' => (int) ($_GET['fund_id'] ?? 0) ?: ''];
@@ -101,6 +102,21 @@ switch ($key) {
             $rows[] = ['Month' => date('F Y', strtotime($mk . '-01')), 'Planned expenses' => $money($v[0]), 'Actual expenses' => $money($v[1]), 'Expense variance' => $money($v[0] - $v[1]), 'Planned revenue' => $money($v[2]), 'Actual revenue' => $money($v[3]), 'Revenue variance' => $money($v[3] - $v[2])]; }
         $totals = ['Month' => 'TOTAL', 'Planned expenses' => $money($t[0]), 'Actual expenses' => $money($t[1]), 'Expense variance' => $money($t[0] - $t[1]), 'Planned revenue' => $money($t[2]), 'Actual revenue' => $money($t[3]), 'Revenue variance' => $money($t[3] - $t[2])];
         $note = 'Planned = company-wide expense budgets and revenue budgets, spread over the months of their period.'; break;
+    case 'A11': case 'A12': // NEW (batch 75): every planned item of the approved budgets: planned, spent, reserved, remaining, implementation
+        $t = ['p' => 0, 's' => 0, 'r' => 0, 'm' => 0];
+        foreach (bdg_budgets($conn, $bf, ['Approved', 'Closed']) as $b) {
+            foreach (bdg_plan($conn, $b)['lines'] as $l) {
+                if ($key === 'A12' && $l['status'] !== 'Not implemented') { continue; }
+                if ($q !== '' && mb_stripos($b['name'] . ' ' . $l['item'] . ' ' . $l['description'], $q) === false) { continue; }
+                $rows[] = ['Budget' => $b['name'] . ' (' . bdg_ref('budget', (int) $b['id']) . ')', 'Planned item' => $l['item'], 'Description' => $l['description'], 'Quantity' => rtrim(rtrim(number_format((float) $l['quantity'], 2), '0'), '.'), 'Unit cost' => $money($l['unit_cost']),
+                    'Budgeted' => $money($l['total']), 'Spent' => $money($l['spent']), 'Reserved' => $money($l['reserved']), 'Remaining' => $money($l['remaining']), 'Planned date' => $l['planned_date'] ? date('d M Y', strtotime($l['planned_date'])) : '',
+                    'Responsible' => $l['responsible'], 'Target' => $l['project'] ?: $b['project'], 'Task' => $l['task_id'] ? '#' . $l['task_id'] . ' ' . $l['task_title'] . ' (' . $l['task_status'] . ')' : '', 'Status' => $l['status']];
+                $t['p'] += (float) $l['total']; $t['s'] += $l['spent']; $t['r'] += $l['reserved']; $t['m'] += $l['remaining'];
+            }
+        }
+        $totals = ['Budget' => 'TOTAL', 'Budgeted' => $money($t['p']), 'Spent' => $money($t['s']), 'Reserved' => $money($t['r']), 'Remaining' => $money($t['m'])];
+        $note = $key === 'A12' ? 'Planned items whose date has passed with nothing spent or reserved (not marked completed or cancelled).' : 'Spent = approved expenses that name the item; reserved = pending expenses and approved reserved funds.';
+        break;
     case 'C6':
         foreach (mysqli_fetch_all(mysqli_query($conn, 'SELECT r.*, b.name, b.original_amount, u.names req, d.names decider FROM budget_revisions r JOIN budgets b ON b.id = r.budget_id LEFT JOIN users u ON u.id = r.requested_by LEFT JOIN users d ON d.id = r.decided_by ORDER BY r.id DESC'), MYSQLI_ASSOC) as $r) {
             $rows[] = ['Revision' => bdg_ref('revision', (int) $r['id']), 'Budget' => $r['name'], 'Original approved amount' => $money($r['original_amount']), 'Amount before' => $money($r['old_amount']), 'Revised amount' => $money($r['new_amount']),

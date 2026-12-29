@@ -540,6 +540,9 @@ function lcx_assets(): string
       var cfg = JSON.parse(w.dataset.cfg), key = 'lcx:' + w.dataset.lcx, grid = w.querySelector('.lcx-grid'), input = w.querySelector('.lcx-input'), nameBox = w.querySelector('.lcx-name');
       var st = { sheets: JSON.parse(JSON.stringify(cfg.start)), active: 0 }, actions = [], undo = [], sel = { r: 1, c: 1, r2: 1, c2: 1 }, clip = null, drag = false;
       try { var saved = JSON.parse(localStorage.getItem(key) || 'null'); if (saved && saved.sheets) { st = saved.st || st; st.sheets = saved.sheets; actions = saved.actions || []; } } catch (e) { }
+      var hB = w.querySelector('input[type=hidden][name$="[book]"]'), hX = w.querySelector('input[type=hidden][name$="[actions]"]');
+      if (hB.value) { try { st.sheets = JSON.parse(hB.value).sheets || st.sheets; actions = JSON.parse(hX.value || '[]'); } catch (e) { } } // an answer saved on the server wins (examinations)
+      function fill() { if (document.activeElement === input) { commit(input.value); } hB.value = JSON.stringify({ sheets: st.sheets }); hX.value = JSON.stringify(actions); }
       function sheet() { return st.sheets[st.active]; }
       function cell(r, c) { var k = refOf(r, c); return sheet().cells[k] || (sheet().cells[k] = { v: '' }); }
       function log(c, v) { actions.push({ c: c, v: v || '' }); if (actions.length > 800) { actions.shift(); } }
@@ -643,7 +646,7 @@ function lcx_assets(): string
       w.querySelector('.lcx-sheets').addEventListener('dblclick', function (e) { var b = e.target.closest('[data-sheet]'); if (b) { rename(+b.dataset.sheet); } });
       w.querySelector('.lcx-rename').addEventListener('click', function () { rename(st.active); });
       w.querySelector('.lcx-charts').addEventListener('click', function (e) { var b = e.target.closest('[data-delchart]'); if (b) { snap(); sheet().charts.splice(+b.dataset.delchart, 1); store(); render(); } });
-      var form = w.closest('form'); if (form) { form.addEventListener('submit', function () { if (document.activeElement === input) { commit(input.value); } w.querySelector('input[type=hidden][name$="[book]"]').value = JSON.stringify({ sheets: st.sheets }); w.querySelector('input[type=hidden][name$="[actions]"]').value = JSON.stringify(actions); }); }
+      var form = w.closest('form'); if (form) { form.addEventListener('submit', fill); form.addEventListener('lc5collect', fill); }
       render();
     });
   });

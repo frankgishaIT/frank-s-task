@@ -19,5 +19,5 @@ try { $GLOBALS['PORTAL_UNREAD'] = (int) mysqli_fetch_row(mysqli_query($conn, "SE
 // NEW (batch 64): CHILD MODE — a parent handed the device to a child: only the child's online learning can be opened.
 if (!empty($_SESSION['lc_child_mode'])) {
     $GLOBALS['LC_CHILD_MODE'] = true; $GLOBALS['PORTAL_UNREAD'] = 0;
-    if (!in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['learn.php', 'learn_course.php', 'learn_lesson.php', 'learn_file.php', 'learn_family.php', 'logout.php'], true)) { header('Location: learn.php'); exit; }
+    if (!in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['learn.php', 'learn_course.php', 'learn_lesson.php', 'learn_file.php', 'learn_family.php', 'learn_exam.php', 'logout.php'], true)) { header('Location: learn.php'); exit; }
 }

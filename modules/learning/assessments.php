@@ -10,8 +10,10 @@
  */
 require __DIR__ . '/content_common.php';
 require_once __DIR__ . '/../../includes/lc_bank.php';
+require_once __DIR__ . '/../../includes/lc_exam.php'; // NEW (batch 70): publication, attempts
 if (!lcs_can($conn, 'questions') && !lcs_can($conn, 'review')) { lcs_deny(); }
 lc6_ensure($conn);
+lc7_ensure($conn);
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 $A = $id ? mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM lc_papers WHERE id = $id")) : null;
 $self = 'assessments.php' . ($A ? '?id=' . $id : '');
@@ -73,6 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $p = lc6_paper($conn, $id, 'check'); if ($p['problems']) { throw new RuntimeException('Fix the problems first: ' . $p['problems'][0]); } if ($p['max'] <= 0) { throw new RuntimeException('The paper has no question.'); }
             mysqli_query($conn, "UPDATE lc_papers SET status = 'approved', approved_by = $LC2_ME, approved_at = '$now' WHERE id = $id"); lc_audit($conn, 'assessment_approved', 'lc_assessment', $id, ['max' => $p['max']]); lcs_go($self, 'success', 'Approved.');
         }
+        if ($do === 'publish') { if (!lcs_can($conn, 'publish')) { throw new RuntimeException('Only publishers publish assessments.'); } if ($A['status'] !== 'approved') { throw new RuntimeException('Approve it first.'); } mysqli_query($conn, "UPDATE lc_papers SET status = 'published', published_at = '$now' WHERE id = $id"); lc_audit($conn, 'assessment_published', 'lc_assessment', $id, ''); lcs_go($self, 'success', 'Published: candidates with access can take it' . ($A['opens_at'] ? ' from ' . date('d M Y H:i', strtotime($A['opens_at'])) : '') . '.'); }
+        if ($do === 'unpublish') { if (!lcs_can($conn, 'publish')) { throw new RuntimeException('Only publishers unpublish assessments.'); } mysqli_query($conn, "UPDATE lc_papers SET status = 'approved' WHERE id = $id"); lcs_go($self, 'success', 'Unpublished: no new attempt can start (running attempts can finish).'); }
         if ($do === 'reopen') { if (!$canW) { throw new RuntimeException('You cannot build assessments.'); } mysqli_query($conn, "UPDATE lc_papers SET status = 'draft', updated_at = '$now' WHERE id = $id"); lcs_go($self, 'success', 'Back to draft.'); }
         if ($do === 'archive') { if (!lcs_can($conn, 'review')) { throw new RuntimeException('Only reviewers archive assessments.'); } mysqli_query($conn, "UPDATE lc_papers SET status = 'archived', updated_at = '$now' WHERE id = $id"); lcs_go($self, 'success', 'Archived.'); }
         if ($do === 'mark') { $paper = lc6_paper($conn, $id, 'preview:' . $LC2_ME); $graded = lc6_grade_paper($paper, is_array($_POST['q'] ?? null) ? $_POST['q'] : [], 'preview:' . $LC2_ME); }
@@ -84,7 +88,7 @@ lcs_tabs($conn, 'content.php', 'Online content');
 lc2_nav($conn, 'assessments.php');
 $courses = mysqli_fetch_all(mysqli_query($conn, 'SELECT id, title FROM lc_courses ORDER BY title'), MYSQLI_ASSOC);
 $cats = lc2_categories($conn, true);
-$stB = ['draft' => 'bg-secondary', 'approved' => 'bg-success', 'archived' => 'bg-light text-dark border'];
+$stB = ['draft' => 'bg-secondary', 'approved' => 'bg-success', 'published' => 'bg-primary', 'archived' => 'bg-light text-dark border'];
 $num = function ($v) { return rtrim(rtrim(number_format((float) $v, 2), '0'), '.'); };
 if (!$A) {
     $rows = mysqli_fetch_all(mysqli_query($conn, 'SELECT a.*, c.title ctitle, (SELECT COUNT(*) FROM lc_paper_items i JOIN lc_paper_sections s ON s.id = i.section_id WHERE s.assessment_id = a.id) items FROM lc_papers a LEFT JOIN lc_courses c ON c.id = a.course_id ORDER BY a.updated_at DESC'), MYSQLI_ASSOC); ?>
@@ -152,9 +156,12 @@ $modules = $A['course_id'] ? mysqli_fetch_all(mysqli_query($conn, 'SELECT id, co
 </div><div class="col-xl-5">
     <div class="card border-0 shadow-sm mb-3"><div class="card-body small d-flex flex-wrap gap-1">
         <?php if ($A['status'] === 'draft' && lcs_can($conn, 'review')) { ?><form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><button name="do" value="approve" class="btn btn-success btn-sm">Approve</button></form><?php } ?>
-        <?php if ($A['status'] !== 'draft' && $canW) { ?><form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><button name="do" value="reopen" class="btn btn-outline-primary btn-sm">Reopen as draft</button></form><?php } ?>
+        <?php if ($A['status'] === 'approved' && lcs_can($conn, 'publish')) { ?><form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><button name="do" value="publish" class="btn btn-primary btn-sm">Publish</button></form><?php } ?>
+        <?php if ($A['status'] === 'published' && lcs_can($conn, 'publish')) { ?><form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><button name="do" value="unpublish" class="btn btn-outline-secondary btn-sm">Unpublish</button></form><?php } ?>
+        <?php if (in_array($A['status'], ['approved', 'archived'], true) && $canW) { ?><form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><button name="do" value="reopen" class="btn btn-outline-primary btn-sm">Reopen as draft</button></form><?php } ?>
+        <?php $nAtt = (int) mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM lc_exam_attempts WHERE paper_id = $id AND status <> 'void'"))[0]; if ($nAtt) { ?><a href="exam_marking.php?paper=<?= $id; ?>" class="btn btn-outline-primary btn-sm"><?= $nAtt; ?> attempt(s) — results</a><?php } ?>
         <?php if ($A['status'] !== 'archived' && lcs_can($conn, 'review')) { ?><form method="post"><?= lcs_csrf_field(); ?><input type="hidden" name="id" value="<?= $id; ?>"><button name="do" value="archive" class="btn btn-outline-secondary btn-sm">Archive</button></form><?php } ?>
-        <span class="text-muted align-self-center">Approved assessments are offered to candidates by the examination engine.</span></div></div>
+        <span class="text-muted align-self-center">Published assessments are offered to learners whose access covers the course or unit, or who bought the examination (Prices &amp; access). Each attempt keeps its own copy of the paper.</span></div></div>
     <form method="post" class="card border-0 shadow-sm"><div class="card-body small"><?= lcs_csrf_field(); ?><input type="hidden" name="do" value="save"><input type="hidden" name="id" value="<?= $id; ?>"><fieldset <?= $editable ? '' : 'disabled'; ?>>
         <h6 class="mb-1">Settings</h6><div class="row g-1">
         <div class="col-12"><input name="title" class="form-control form-control-sm" value="<?= lc2_e($A['title']); ?>" required aria-label="Title"></div>

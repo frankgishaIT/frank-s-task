@@ -314,6 +314,9 @@ function lcw_assets(): string
       var key = 'lcw:' + w.dataset.lcw, body = w.querySelector('.lcw-body'), page = w.querySelector('.lcw-page'), head = w.querySelector('.lcw-head'), foot = w.querySelector('.lcw-foottext'), pnum = w.querySelector('.lcw-pnum');
       var set = { margins: { top: 2.54, bottom: 2.54, left: 2.54, right: 2.54 }, orient: 'portrait', header: '', footer: '', pagenum: '', filename: '' }, actions = [], range = null;
       try { var saved = JSON.parse(localStorage.getItem(key) || 'null'); if (saved && saved.html) { body.innerHTML = saved.html; set = Object.assign(set, saved.set || {}); actions = saved.actions || []; } } catch (e) { }
+      var hH = w.querySelector('input[type=hidden][name$="[html]"]'), hS = w.querySelector('input[type=hidden][name$="[settings]"]'), hA = w.querySelector('input[type=hidden][name$="[actions]"]');
+      if (hH.value) { body.innerHTML = hH.value; try { set = Object.assign(set, JSON.parse(hS.value || '{}')); actions = JSON.parse(hA.value || '[]'); } catch (e) { } } // an answer saved on the server wins (examinations)
+      function fill() { hH.value = body.innerHTML; hS.value = JSON.stringify(set); hA.value = JSON.stringify(actions); }
       try { document.execCommand('styleWithCSS', false, false); document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { }
       function sel() { var s = window.getSelection(); return s && s.rangeCount ? s.toString().slice(0, 200) : ''; }
       function keep() { var s = window.getSelection(); if (s.rangeCount && body.contains(s.getRangeAt(0).commonAncestorContainer)) { range = s.getRangeAt(0).cloneRange(); } }
@@ -384,7 +387,7 @@ function lcw_assets(): string
       w.querySelectorAll('.lcw-m').forEach(function (i) { i.addEventListener('change', function () { set.margins[i.dataset.m] = Math.max(0, Math.min(10, parseFloat(i.value) || 0)); log('margins', i.dataset.m + ' ' + i.value); layout(); store(); }); });
       head.addEventListener('input', function () { set.header = head.textContent; store(); }); foot.addEventListener('input', function () { set.footer = foot.textContent; store(); });
       window.addEventListener('resize', layout);
-      var form = w.closest('form'); if (form) { form.addEventListener('submit', function () { w.querySelector('input[type=hidden][name$="[html]"]').value = body.innerHTML; w.querySelector('input[type=hidden][name$="[settings]"]').value = JSON.stringify(set); w.querySelector('input[type=hidden][name$="[actions]"]').value = JSON.stringify(actions); }); }
+      var form = w.closest('form'); if (form) { form.addEventListener('submit', fill); form.addEventListener('lc5collect', fill); }
       layout(); words();
     });
   });

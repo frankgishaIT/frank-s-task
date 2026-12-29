@@ -56,8 +56,8 @@ function portal_header(string $title, ?array $customer = null): void
         if (is_file(__DIR__ . '/../portal/tasker_profile.php')) { $menu[] = ['tasker_profile.php', 'person', 'My Profile']; } // NEW (Task 4.2)
         if ($here === 'tasker_agreement.php') { $here = 'tasker.php'; }
     }
-    if (!empty($GLOBALS['LC_CHILD_MODE'])) { $menu = [['learn.php', 'play-btn', 'My lessons'], ['learn_family.php?exit=1', 'box-arrow-left', 'Back to the parent account']]; } // NEW (batch 64): child mode shows only the child's learning
-    if (in_array($here, ['learn_family.php', 'learn_institution.php'], true)) { $here = 'learning.php'; } // NEW (batch 64)
+    if (!empty($GLOBALS['LC_CHILD_MODE'])) { $menu = [['learn.php', 'play-btn', 'My lessons'], ['learn_exam.php', 'pencil-square', 'Examinations'], ['learn_family.php?exit=1', 'box-arrow-left', 'Back to the parent account']]; } // NEW (batch 64): child mode shows only the child's learning
+    if (in_array($here, ['learn_family.php', 'learn_institution.php', 'learn_exam.php'], true)) { $here = 'learning.php'; } // NEW (batch 64)
     ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= portal_e($title); ?> · RM Customer Portal</title>

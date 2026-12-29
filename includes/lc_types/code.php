@@ -307,6 +307,7 @@ function lcc_assets(): string
       window.addEventListener('message', function (e) { if (e.source !== runner.contentWindow || !e.data || !waiting[e.data.id]) { return; } var f = waiting[e.data.id]; delete waiting[e.data.id]; f(e.data); });
       function run(code, input, call) { return loaded.then(function () { return new Promise(function (res) { var id = ++seq; waiting[id] = res; runner.contentWindow.postMessage({ id: id, lang: cfg.lang, base: base, code: code, input: input || '', call: call || '', setup: cfg.setup }, '*'); }); }); }
       try { var saved = localStorage.getItem(key); ta.value = saved !== null ? saved : cfg.start; } catch (e) { ta.value = cfg.start; }
+      var hC = w.querySelector('input[type=hidden][name$="[code]"]'); if (hC.value) { ta.value = hC.value; } // an answer saved on the server wins (examinations)
       function paint() { hl.innerHTML = highlight(ta.value, cfg.lang) + '\n'; var n = ta.value.split('\n').length, g = ''; for (var i = 1; i <= n; i++) { g += i + '\n'; } gut.textContent = g; sync(); }
       function sync() { hlp.scrollTop = ta.scrollTop; hlp.scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; }
       function store() { try { localStorage.setItem(key, ta.value); } catch (e) { } }
@@ -346,10 +347,12 @@ function lcc_assets(): string
             })();
           });
         });
+        form.addEventListener('lc5collect', function () { hC.value = ta.value; }); // autosave: the code only (tests run when the answer is sent)
         if (!form._lccBound) {
           form._lccBound = true;
           form.addEventListener('submit', function (e) {
             if (form._lccSent) { return; } e.preventDefault(); if (form._lccBusy) { return; } form._lccBusy = true;
+            if (e.submitter && e.submitter.name) { var keep = document.createElement('input'); keep.type = 'hidden'; keep.name = e.submitter.name; keep.value = e.submitter.value; form.appendChild(keep); }
             var btns = form.querySelectorAll('button:not([type=button])'); btns.forEach(function (b) { b.disabled = true; });
             var list = form._lcc.slice(), ok = true;
             (function step() { if (!list.length) { form._lccBusy = false; if (ok) { form._lccSent = true; HTMLFormElement.prototype.submit.call(form); } else { btns.forEach(function (b) { b.disabled = false; }); } return; } list.shift()().then(function (r) { ok = ok && r; if (!r) { list = []; } step(); }); })();

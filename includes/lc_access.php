@@ -18,7 +18,7 @@
 require_once __DIR__ . '/lc_content.php';
 require_once __DIR__ . '/rich_content.php';
 
-const LC3_KINDS = ['course' => 'Full course', 'unit' => 'Unit package', 'lesson' => 'Single lesson', 'activity' => 'Practical activity', 'subject' => 'Subject (all courses of a category)', 'subscription' => 'Subscription (all online courses)'];
+const LC3_KINDS = ['course' => 'Full course', 'unit' => 'Unit package', 'lesson' => 'Single lesson', 'activity' => 'Practical activity', 'subject' => 'Subject (all courses of a category)', 'subscription' => 'Subscription (all online courses)', 'exam' => 'Examination (on its own)'];
 
 function lc3_ensure(mysqli $conn): void
 {
@@ -74,6 +74,7 @@ function lc3_includes(mysqli $conn, array $p): array
         case 'activity': $u = mysqli_fetch_row(mysqli_query($conn, 'SELECT title FROM lc_activities WHERE id = ' . (int) $p['ref_id'])); $o[] = 'The practical activity “' . ($u[0] ?? '?') . '” only (not the lessons)'; break;
         case 'subject': $u = mysqli_fetch_row(mysqli_query($conn, 'SELECT name FROM lc_categories WHERE id = ' . (int) $p['ref_id'])); $o[] = 'Every online course in “' . ($u[0] ?? '?') . '”'; break;
         case 'subscription': $o[] = 'Every published online course of RM Learning Centre'; break;
+        case 'exam': $u = mysqli_fetch_row(mysqli_query($conn, 'SELECT title, attempts FROM lc_papers WHERE id = ' . (int) $p['ref_id'])); $o[] = 'The examination “' . ($u[0] ?? '?') . '” (' . ((int) ($u[1] ?? 1) ?: 'unlimited') . ' attempt(s))'; break;
     }
     $o[] = $p['access_days'] ? 'Access for ' . (int) $p['access_days'] . ' days from the payment' : 'Access with no end date';
     if ($p['attempts']) { $o[] = (int) $p['attempts'] . ' attempt(s)'; }
@@ -261,7 +262,7 @@ function lc3_has(mysqli $conn, int $customerId, array $p, int $learnerId = 0): b
 {
     foreach (lc3_active($conn, $customerId, $learnerId) as $e) {
         if ((int) $e['product_id'] === (int) $p['id']) { return true; }
-        if ($p['course_id'] && in_array($p['kind'], ['course', 'unit', 'lesson', 'activity'], true) && lc3_covers_course($conn, $e, (int) $p['course_id'])) { return true; }
+        if ($p['course_id'] && in_array($p['kind'], ['course', 'unit', 'lesson', 'activity', 'exam'], true) && lc3_covers_course($conn, $e, (int) $p['course_id'])) { return true; }
     }
     return false;
 }

@@ -187,7 +187,18 @@ foreach (['upload' => ['File upload (teacher marks)', 'cloud-upload', 'The learn
             $c = []; foreach (lc5_lines($src) as $no => $l) { $p = array_map('trim', explode('|', $l)); if (count($p) < 2 || !is_numeric($p[1])) { lc5_fail('Line ' . ($no + 1) . ': write criterion | marks.'); } $c[] = ['t' => $p[0], 'm' => (float) $p[1], 'k' => []]; }
             if (!$c) { lc5_fail('Write at least one marking criterion.'); } return ['items' => $c];
         },
-        'form' => function (array $d, string $seed, array $st, string $u) use ($tk): string { return $tk === 'oral' ? '<div class="small text-muted">Your teacher assesses this part with you and records the mark.</div>' : '<input type="file" class="form-control form-control-sm" disabled aria-label="Answer file"><div class="small text-muted">The ' . ($tk === 'upload' ? 'file' : $tk . ' recording') . ' is sent during the examination; a teacher marks it.</div>'; },
-        'grade' => function (array $d, string $seed, $r): array { $tot = array_sum(array_column($d['items'], 'm')); return ['right' => 0, 'total' => $tot ?: 1, 'attempted' => true, 'review' => true, 'items' => array_map(function ($c) { return ['label' => $c['t'] . ' (' . $c['m'] . ')', 'ok' => false, 'given' => 'teacher marks', 'answer' => 'teacher marks', 'why' => '']; }, $d['items'])]; },
+        // CHANGED (batch 70): a real file field (and a recorder for audio / video); the examination saves the file
+        'form' => function (array $d, string $seed, array $st, string $u) use ($tk): string {
+            if ($tk === 'oral') { return '<div class="small text-muted">Your teacher assesses this part with you and records the mark.</div>'; }
+            $id = 'lcqf' . substr(md5($seed), 0, 10); $acc = ['upload' => '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip,.txt', 'audio' => 'audio/*', 'video' => 'video/*,audio/*'][$tk];
+            $have = is_array($st['saved'] ?? null) && !empty($st['saved']['file_name']) ? '<div class="small mb-1"><i class="bi bi-paperclip"></i> Saved: ' . lc5_e($st['saved']['file_name']) . ' (send another file to replace it)</div>' : '';
+            return $have . ($tk !== 'upload' ? '<button type="button" class="btn btn-sm btn-outline-primary py-0 mb-1" data-lc5-rec="' . $tk . '" data-target="' . $id . '" data-out="' . $id . 'o" data-label="' . ($tk === 'video' ? 'Record a video' : 'Record audio') . '">' . ($tk === 'video' ? 'Record a video' : 'Record audio') . '</button>' : '')
+                . '<input type="file" name="r[file]" id="' . $id . '" accept="' . $acc . '" class="form-control form-control-sm" aria-label="Answer file"><div id="' . $id . 'o" class="mt-1"></div><div class="small text-muted">' . ($tk === 'upload' ? 'PDF, Word, Excel, PowerPoint, picture, ZIP or text — up to 10 MB.' : 'Record here or attach a recording — up to 25 MB.') . ' A teacher marks it.</div>';
+        },
+        'grade' => function (array $d, string $seed, $r) use ($tk): array {
+            $tot = array_sum(array_column($d['items'], 'm')); $f = is_array($r) && !empty($r['file_name']) ? (string) $r['file_name'] : '';
+            return ['right' => 0, 'total' => $tot ?: 1, 'attempted' => $tk === 'oral' || $f !== '', 'review' => true, 'file' => $f,
+                    'items' => array_map(function ($c) { return ['label' => $c['t'] . ' (' . $c['m'] . ')', 'ok' => false, 'given' => 'teacher marks', 'answer' => 'teacher marks', 'why' => '']; }, $d['items'])];
+        },
     ]);
 }

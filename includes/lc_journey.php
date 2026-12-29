@@ -190,7 +190,9 @@ function lc9_record(mysqli $conn, int $cid, int $lid): array
 function lc9_daily(mysqli $conn): array
 {
     lc9_ensure($conn);
-    $n = ['access_changes' => 0, 'exam_reminders' => 0, 'session_reminders' => 0, 'deadline_reminders' => 0, 'study_nudges' => 0, 'certificates' => 0];
+    $n = ['access_changes' => 0, 'exam_reminders' => 0, 'session_reminders' => 0, 'deadline_reminders' => 0, 'study_nudges' => 0, 'certificates' => 0, 'admission_letters' => 0];
+    // NEW (batch 74): every admitted applicant has an admission letter (issued here if it was missed)
+    try { require_once __DIR__ . '/lc_admission.php'; $n['admission_letters'] = lc_adm_sweep($conn)['issued']; } catch (Throwable $e) { error_log('lc9 admission letters: ' . $e->getMessage()); }
     $n['access_changes'] = lc3_sync($conn);
     if (is_file(__DIR__ . '/lc_work.php')) { require_once __DIR__ . '/lc_work.php'; try { $n['access_changes'] += lc8_tsync($conn); } catch (Throwable $e) { } }
     $now = date('Y-m-d H:i:s'); $in48 = date('Y-m-d H:i:s', time() + 48 * 3600); $in24 = date('Y-m-d H:i:s', time() + 24 * 3600);

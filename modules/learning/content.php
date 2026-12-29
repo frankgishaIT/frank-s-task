@@ -8,15 +8,15 @@ require __DIR__ . '/content_common.php';
 lcs_require($conn, 'content');
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['do'] ?? '') === 'new_course') {
     if (!lcs_csrf_ok()) { lcs_go('content.php', 'error', 'The form expired.'); }
-    $code = strtoupper(preg_replace('/[^A-Za-z0-9-]/', '', (string) ($_POST['code'] ?? ''))); $title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 160);
-    if (strlen($code) < 2 || mb_strlen($title) < 3) { lcs_go('content.php', 'error', 'Give the course a code (letters and numbers) and a title.'); }
-    $s = mysqli_prepare($conn, 'SELECT 1 FROM lc_courses WHERE code = ?'); mysqli_stmt_bind_param($s, 's', $code); mysqli_stmt_execute($s);
-    if (mysqli_fetch_row(mysqli_stmt_get_result($s))) { lcs_go('content.php', 'error', 'This course code is already used.'); }
+    $title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 160);
+    if (mb_strlen($title) < 3) { lcs_go('content.php', 'error', 'Give the course a title.'); }
+    $code = lc_course_code($conn, $title); // CHANGED (batch 74): the code is generated (unique, same format as every course), never typed
     $now = lc2_now();
     $s = mysqli_prepare($conn, "INSERT INTO lc_courses (code, title, status, created_by, created_at, is_online, content_status, content_author_id) VALUES (?, ?, 'Draft', ?, ?, 1, 'Draft', ?)");
     mysqli_stmt_bind_param($s, 'ssisi', $code, $title, $LC2_ME, $now, $LC2_ME); mysqli_stmt_execute($s); $cid = (int) mysqli_insert_id($conn);
     lc2_review_log($conn, 'course', $cid, null, 'Draft', 'Online course started', $LC2_ME, 0);
-    lcs_go('content_course.php?id=' . $cid, 'success', 'Course created. Classify it, then add its units and lessons.');
+    lc_audit($conn, 'course_create', 'course', $cid, ['code' => $code, 'title' => $title, 'online' => true]);
+    lcs_go('content_course.php?id=' . $cid, 'success', 'Course ' . $code . ' created. Classify it, then add its units and lessons.');
 }
 $courses = mysqli_fetch_all(mysqli_query($conn, "SELECT c.id, c.code, c.title, c.status, c.content_status, c.is_online,
     (SELECT COUNT(*) FROM lc_modules m WHERE m.course_id = c.id) units, (SELECT COUNT(*) FROM lc_modules m WHERE m.course_id = c.id AND m.content_status = 'Published') units_live,
@@ -54,7 +54,7 @@ lc2_nav($conn, 'content.php');
         <?php if (!$queue) { ?><div class="text-muted">Nothing is waiting.</div><?php } ?></div></div>
     <form method="post" class="card border-0 shadow-sm"><div class="card-body small"><?= lcs_csrf_field(); ?><input type="hidden" name="do" value="new_course">
         <h6 class="mb-1">Start a new online course</h6>
-        <div class="row g-1"><div class="col-4"><input name="code" class="form-control form-control-sm" maxlength="20" placeholder="Code" required></div><div class="col-8"><input name="title" class="form-control form-control-sm" maxlength="160" placeholder="Title, e.g. Microsoft Excel for Business" required></div></div>
+        <input name="title" class="form-control form-control-sm" maxlength="160" placeholder="Title, e.g. Microsoft Excel for Business" required aria-label="Course title"><div class="text-muted mt-1">The course code is created automatically (unique).</div>
         <button class="btn btn-primary btn-sm mt-2">Create</button><div class="text-muted mt-1">The course stays in Draft (not visible to learners) until it is reviewed and published.</div></div></form>
 </div>
 </div>

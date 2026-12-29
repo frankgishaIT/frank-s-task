@@ -20,7 +20,7 @@ $categoryList = categories_active($conn, 'expense'); // CHANGED (Task 3): manage
 require_once '../../includes/budget_helpers.php';
 bdg_ensure($conn);
 $deptList = mysqli_fetch_all(mysqli_query($conn, 'SELECT id, name FROM departments ORDER BY name'), MYSQLI_ASSOC);
-$projectList = mysqli_fetch_all(mysqli_query($conn, 'SELECT id, ' . bdg_project_name_col($conn) . ' AS name FROM projects ORDER BY 2'), MYSQLI_ASSOC);
+$projectList = bdg_open_projects($conn); // CHANGED (batch 74): only active targets (an expired target takes no new transaction; its history stays)
 $myDept = (int) (mysqli_fetch_row(mysqli_query($conn, 'SELECT department_id FROM users WHERE id = ' . (int) ($_SESSION['user_id'] ?? 0)))[0] ?? 0);
 // NEW (Financial Accounts): each income / expense identifies the account where the money was received or paid from.
 require_once '../../includes/fin_accounts.php';
@@ -54,6 +54,8 @@ if (isset($_POST['save'])) {
         $error = $brBlock;
     } elseif (!in_array($category, ['Product', 'Service'], true) || !in_array($type, ['Income', 'Expense'], true) || $amount === false || $amount === null || $amount <= 0 || !$validDate || $validDate->format('Y-m-d') !== $transactionDate) {
         $error = 'Please provide a valid category, type, amount, and date.';
+    } elseif (($tgWhy = bdg_project_refusal($conn, $projectId)) !== '') {
+        $error = $tgWhy; // NEW (batch 74): no new transaction on an expired target
     } elseif ($transactionDate > date('Y-m-d')) {
         // NEW: a future date would take money out of a fund before it is spent.
         $error = 'The date cannot be in the future.';

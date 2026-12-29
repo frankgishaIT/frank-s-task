@@ -51,8 +51,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         lc_log($conn, $id, 'status', $a['status'], $new, $note ?: null, $public);
         lc_audit($conn, 'application_status', 'application', $id, ['from' => $a['status'], 'to' => $new]);
         $a2 = lc_application($conn, $id);
+        $admMsg = '';
+        if ($new === 'Accepted') { // NEW (batch 74, urgent): the admission letter is issued now, and the applicant linked to their portal account when the telephone matches
+            require_once __DIR__ . '/../../includes/lc_admission.php';
+            if (lc_adm_autolink($conn, $a2)) { $a2 = lc_application($conn, $id); }
+            [$admD, $admErr] = lc_adm_ensure($conn, $a2, $uid ?: null);
+            $admMsg = $admD ? ' Admission letter ' . $admD['number'] . ' issued' . ($a2['customer_id'] ? ' (in the applicant\'s Customer Portal).' : ' (link the applicant to a customer to show it in the Customer Portal; it is also on the tracking page).') : ' The admission letter could NOT be issued: ' . $admErr;
+        }
         lc_notify_applicant($conn, $a2, $new === 'Accepted' ? 'tpl_admitted' : 'tpl_status');
-        lcs_go($back, 'success', 'Status changed to ' . $new . '. The applicant was notified.');
+        lcs_go($back, $admMsg !== '' && strpos($admMsg, 'NOT') !== false ? 'error' : 'success', 'Status changed to ' . $new . '. The applicant was notified.' . $admMsg);
     }
     if ($do === 'request') {
         if (mb_strlen($note) < 5) { lcs_go($back, 'error', 'Write what is missing.'); }
@@ -168,9 +175,11 @@ $row = function ($l, $v) { if ($v === null || $v === '') { return; } echo '<tr><
         <?php } ?>
     </div></div>
     <?php } ?>
-    <?php if ($a['status'] === 'Accepted') { require_once __DIR__ . '/../../includes/lc_admission.php'; $adm = lc_adm_current($conn, (int) $a['id']); /* NEW: admission letter (template engine) */ ?>
+    <?php if ($a['status'] === 'Accepted') { require_once __DIR__ . '/../../includes/lc_admission.php'; [$adm, $admErr] = lc_adm_ensure($conn, $a, (int) ($_SESSION['user_id'] ?? 0) ?: null); /* CHANGED (batch 74): issued if missing; the reason shown when it cannot be */ ?>
     <div class="card border-0 shadow-sm mb-3"><div class="card-body">
         <h6>Admission letter</h6>
+        <?php if ($admErr) { ?><div class="alert alert-danger small py-1 mb-2">The letter could not be issued: <?= lc_e($admErr); ?></div><?php } ?>
+        <?php if (!$a['customer_id']) { ?><div class="small mb-2" style="color:#8A3305">Not linked to a customer: the applicant sees the letter on the tracking page, and in the Customer Portal once linked (Customer &amp; student, below).</div><?php } ?>
         <div class="small mb-2"><?= $adm ? 'Issued <b>' . lc_e($adm['number']) . '</b> on ' . date('d M Y H:i', strtotime($adm['issued_at'])) . ' · <a href="document.php?type=admission&amp;application=' . (int) $a['id'] . '" target="_blank">open PDF</a>' : 'Not issued yet: it is issued automatically at the first download, or issue it now with additional information.'; ?></div>
         <form method="POST"><?= lcs_csrf_field(); ?><input type="hidden" name="do" value="adm_issue">
             <textarea name="adm_text" class="form-control form-control-sm mb-1" rows="2" maxlength="1500" placeholder="Additional information for the letter (optional): conditions, documents to bring, reporting time…"></textarea>

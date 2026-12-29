@@ -20,6 +20,11 @@ lc_acc_ensure($conn);
 lc_int_ensure($conn);
 $tab = in_array($_GET['tab'] ?? '', ['explore', 'apps', 'learning', 'internships'], true) ? $_GET['tab'] : 'apps';
 $myKey = lc_phone_key((string) $me['phone']);
+// NEW (batch 74): applications made with this customer's own telephone number join the account by themselves (the same
+// rule as "add my application"), so an admitted applicant finds the admission letter here without asking.
+if (strlen($myKey) === 9) {
+    try { foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id FROM lc_applications WHERE customer_id IS NULL AND phone_key = '" . mysqli_real_escape_string($conn, $myKey) . "' AND status <> 'Draft'"), MYSQLI_NUM) as [$xa]) { lc_link_customer($conn, (int) $xa, $cid, 'added automatically in the Customer Portal: telephone matched'); } } catch (Throwable $e) { error_log('portal app link: ' . $e->getMessage()); }
+}
 $go = function (string $q, string $k, string $m) { header('Location: learning.php?' . $q . '&' . $k . '=' . urlencode($m)); exit; };
 $appRef = strtoupper(trim((string) ($_GET['app'] ?? $_POST['app'] ?? '')));
 $mine = function (string $ref) use ($conn, $cid): ?array {
@@ -246,7 +251,7 @@ if ($appRef !== '' && ($a = $mine($appRef))) {
     <div class="card mb-3"><div class="card-body p-0"><table class="table table-sm align-middle mb-0 small"><thead><tr><th class="ps-3">Reference</th><th>Course</th><th>Intake</th><th>Submitted</th><th>Status</th><th></th></tr></thead><tbody>
         <?php foreach ($apps as $r) { ?><tr><td class="ps-3 font-monospace"><?= portal_e($r['ref']); ?></td><td><?= portal_e($r['title']); ?></td><td><?= portal_e($r['intake_name'] ?? '—'); ?></td><td><?= $r['submitted_at'] ? date('d M Y', strtotime($r['submitted_at'])) : '—'; ?></td>
             <td><span class="badge bg-<?= $r['registered_at'] ? 'success' : 'primary'; ?>"><?= portal_e($r['registered_at'] ? 'Registered' : $r['status']); ?></span><?= $r['status'] === 'Accepted' && ($r['offer_status'] ?: 'Pending') === 'Pending' ? ' <span class="badge bg-warning text-dark">Answer the offer</span>' : ''; ?></td>
-            <td class="text-end pe-3"><a class="btn btn-sm btn-light border" href="learning.php?app=<?= rawurlencode($r['ref']); ?>">Open</a></td></tr><?php } ?>
+            <td class="text-end pe-3 text-nowrap"><?php if ($r['status'] === 'Accepted') { ?><a class="btn btn-sm btn-primary py-0" href="view.php?doc=admission&amp;app=<?= rawurlencode($r['ref']); ?>"><i class="bi bi-file-earmark-pdf"></i> Admission letter</a> <?php } /* NEW (batch 74) */ ?><a class="btn btn-sm btn-light border" href="learning.php?app=<?= rawurlencode($r['ref']); ?>">Open</a></td></tr><?php } ?>
         <?php if (!$apps) { ?><tr><td colspan="6" class="text-muted ps-3 py-3">No application yet.</td></tr><?php } ?>
     </tbody></table></div></div>
     <div class="card"><div class="card-body"><div class="fw-bold small mb-1">Applied on the website without signing in?</div><div class="small text-muted mb-2">Add it here with its reference. It must have been made with your telephone number <?= portal_e($me['phone']); ?>.</div>

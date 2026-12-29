@@ -252,6 +252,31 @@ function bdg_budgets(mysqli $conn, array $f = [], array $statuses = ['Approved']
 }
 
 /** The name column of RM Targets (projects). */
+/**
+ * NEW (batch 74): targets (rows of `projects`) that may still receive NEW budgets, reserved funds and transactions:
+ * not completed, not cancelled, deadline not passed (RM Targets rule). An expired target keeps its history and stays in
+ * the report filters; $keep keeps the value already saved on a record being edited.
+ */
+function bdg_open_projects(mysqli $conn, ?int $keep = null): array
+{
+    $w = '1 = 1';
+    if (is_file(__DIR__ . '/rm_targets.php')) { require_once __DIR__ . '/rm_targets.php'; tg_ensure($conn); $w = '(' . tg_open_sql() . ')' . ($keep ? ' OR id = ' . (int) $keep : ''); }
+    return mysqli_fetch_all(mysqli_query($conn, 'SELECT id, ' . bdg_project_name_col($conn) . " AS name FROM projects WHERE $w ORDER BY 2"), MYSQLI_ASSOC);
+}
+/** NEW (batch 74): may this target receive a new financial operation? */
+function bdg_project_open(mysqli $conn, int $pid): bool
+{
+    if (!is_file(__DIR__ . '/rm_targets.php')) { return true; }
+    require_once __DIR__ . '/rm_targets.php'; return tg_is_open($conn, $pid);
+}
+/** NEW (batch 74): the reason refused, or '' (for the forms). */
+function bdg_project_refusal(mysqli $conn, ?int $pid): string
+{
+    if (!$pid) { return ''; }
+    if (!mysqli_fetch_row(mysqli_query($conn, 'SELECT 1 FROM projects WHERE id = ' . (int) $pid))) { return 'Choose an existing target.'; }
+    return bdg_project_open($conn, (int) $pid) ? '' : 'This target has expired (deadline passed) or is closed: it can no longer receive new budgets or transactions. Choose an active target, or extend its deadline in RM Targets first.';
+}
+
 function bdg_project_name_col(mysqli $conn): string
 {
     static $c = null;

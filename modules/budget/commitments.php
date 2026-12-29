@@ -20,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $st = bdg_fund_status($conn, $fid, $amt);
                 if (!$st['ok']) { throw new InsufficientFundException('Not possible: ' . $st['fund'] . ' has RWF ' . number_format(max(0, $st['available'])) . ' available for RWF ' . number_format($amt) . '. Money is never taken from another fund; request a fund transfer if this is justified.'); }
                 $cat = trim((string) ($_POST['expense_category'] ?? '')) ?: null; $dept = (int) ($_POST['department_id'] ?? 0) ?: null; $proj = (int) ($_POST['project_id'] ?? 0) ?: null;
+                if (($why = bdg_project_refusal($conn, $proj)) !== '') { throw new RuntimeException($why); } // NEW (batch 74)
                 $s = mysqli_prepare($conn, 'INSERT INTO bdg_commitments (fund_id, amount, description, expense_category, department_id, project_id, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?)');
                 mysqli_stmt_bind_param($s, 'idssiii', $fid, $amt, $desc, $cat, $dept, $proj, $me); mysqli_stmt_execute($s); $new = (int) mysqli_insert_id($conn);
                 bdg_audit($conn, 'Expense / purchase request submitted: RWF ' . number_format($amt, 2) . ' from ' . $st['fund'], bdg_ref('commitment', $new), null, 'Pending', $desc, $me);
@@ -65,7 +66,7 @@ bdg_tabs('commitments.php');
     <div class="col-md-5"><label class="form-label small text-muted mb-1">What it is for *</label><input name="description" maxlength="255" class="form-control form-control-sm" required></div>
     <div class="col-md-4"><label class="form-label small text-muted mb-1">Expense category</label><select name="expense_category" class="form-select form-select-sm"><option value="">—</option><?php foreach ($L['categories'] as $c) { ?><option><?= $e($c); ?></option><?php } ?></select></div>
     <div class="col-md-4"><label class="form-label small text-muted mb-1">Department</label><select name="department_id" class="form-select form-select-sm"><option value="">—</option><?php foreach ($L['departments'] as $d) { ?><option value="<?= (int) $d['id']; ?>"><?= $e($d['name']); ?></option><?php } ?></select></div>
-    <div class="col-md-4"><label class="form-label small text-muted mb-1">Project</label><select name="project_id" class="form-select form-select-sm"><option value="">—</option><?php foreach ($L['projects'] as $p) { ?><option value="<?= (int) $p['id']; ?>"><?= $e($p['name']); ?></option><?php } ?></select></div>
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">Project</label><select name="project_id" class="form-select form-select-sm"><option value="">—</option><?php foreach ($L['projects_open'] as $p) { ?><option value="<?= (int) $p['id']; ?>"><?= $e($p['name']); ?></option><?php } ?></select></div>
     <div class="col-12"><div id="cPanel" class="small border rounded-3 p-2" style="display:none; background:#F6F8FC;"></div></div>
     <div class="col-12"><button class="btn btn-primary btn-sm" id="cBtn">Submit request</button></div>
 </form></details>

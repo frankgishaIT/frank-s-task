@@ -31,7 +31,8 @@ if ($type === 'admission') {
     if ($a['status'] !== 'Accepted') { lcs_go('application.php?id=' . (int) $a['id'], 'error', 'The admission letter exists only for admitted applicants.'); }
     lc_audit($conn, 'admission_letter', 'application', (int) $a['id']);
     require_once __DIR__ . '/../../includes/lc_admission.php'; // CHANGED: the issued letter from the Admission letter template (numbered, frozen)
-    lc_adm_output($conn, $a, (int) ($_SESSION['user_id'] ?? 0) ?: null, !empty($_GET['dl']));
+    try { lc_adm_output($conn, $a, (int) ($_SESSION['user_id'] ?? 0) ?: null, !empty($_GET['dl'])); }
+    catch (Throwable $e) { lc_adm_problem($conn, (int) $a['id'], $e->getMessage()); lcs_go('application.php?id=' . (int) $a['id'], 'error', 'The admission letter could not be produced: ' . $e->getMessage()); } // NEW (batch 74)
     exit;
 }
 lcs_go('index.php', 'error', 'Unknown document.');

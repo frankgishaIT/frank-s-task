@@ -98,7 +98,7 @@ ap_tiles($tiles);
 (function () {
     var D = <?= json_encode($D, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     apLine('faBal', D.months, D.bal, 'rwf-signed');
-    apHBar('faType', D.type[0], D.type[1], 'rwf', '#7C5CE0');
+    apHBar('faType', D.type[0], D.type[1], 'rwf', '#0B1A8C');
     apBar('faIO', D.months, [['In', D.in, '#0FA968'], ['Out', D.out, '#E24B4A']], 'rwf');
     apBar('faComp', D.accs, D.comp, 'rwf', true);
 })();

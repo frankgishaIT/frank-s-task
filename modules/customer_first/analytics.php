@@ -122,14 +122,14 @@ ap_tiles($tiles);
     if (typeof Chart !== 'undefined' && document.getElementById('cfReg')) {
         new Chart(document.getElementById('cfReg'), { data: { labels: D.months, datasets: [
             { type: 'bar', label: 'Individuals', data: D.ind, backgroundColor: '#1E2FE0', borderRadius: 4, stack: 's', yAxisID: 'y' },
-            { type: 'bar', label: 'Organisations', data: D.org, backgroundColor: '#7C5CE0', borderRadius: 4, stack: 's', yAxisID: 'y' },
+            { type: 'bar', label: 'Organisations', data: D.org, backgroundColor: '#0B1A8C', borderRadius: 4, stack: 's', yAxisID: 'y' },
             { type: 'line', label: 'Total customers', data: D.cum, borderColor: '#0FA968', backgroundColor: '#0FA968', tension: .25, yAxisID: 'y1' }] },
             options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { precision: 0 } } } } });
     }
     apDonut('cfAct', D.act[0], D.act[1], 'n');
     apDonut('cfSeg', D.seg[0], D.seg[1], 'n');
     apBar('cfCs', D.months, [[D.cs[0][0], D.cs[0][1], '#0FA968'], [D.cs[1][0], D.cs[1][1], '#E24B4A'], [D.cs[2][0], D.cs[2][1], '#E8590C']], 'n', true);
-    apHBar('cfOut', D.out[0], D.out[1], 'n', '#159AA8');
+    apHBar('cfOut', D.out[0], D.out[1], 'n', '#0A7A4B');
 })();
 </script>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

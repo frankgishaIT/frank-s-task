@@ -60,14 +60,14 @@ smsm_tabs($conn, 'usage.php', 'SMS usage and costs');
 <script>
 (function () {
     if (!window.Chart) return;
-    var pal = ['#1E2FE0', '#0FA968', '#E8A33D', '#7A5AF8', '#E24B4A', '#0B1A8C', '#2BB0D6', '#9AA3B8', '#F28C38', '#5E6AD2', '#14B8A6', '#C026D3'];
+    var pal = ['#1E2FE0', '#0FA968', '#E8590C', '#5B8DEF', '#E24B4A', '#0B1A8C', '#7FD3AE', '#9AA3B8', '#076B45', '#B9C6FA', '#22C55E', '#1E2333'];
     var opt = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } };
     new Chart(document.getElementById('cDays'), { type: 'bar', data: { labels: <?= json_encode(array_keys($days)); ?>, datasets: [{ label: 'Segments', data: <?= json_encode(array_column(array_values($days), 1)); ?>, backgroundColor: '#1E2FE0', borderRadius: 3 }] }, options: opt });
     new Chart(document.getElementById('cMod'), { type: 'doughnut', data: { labels: <?= json_encode(array_keys($byMod)); ?>, datasets: [{ data: <?= json_encode(array_values($byMod)); ?>, backgroundColor: pal }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } } } });
     <?php $top = array_slice($byEv, 0, 12, true); ?>
     new Chart(document.getElementById('cEv'), { type: 'bar', data: { labels: <?= json_encode(array_map($label, array_keys($top))); ?>, datasets: [
         { label: 'Sent', data: <?= json_encode(array_map(function ($b) { return (int) ($b['sent'] ?? 0); }, array_values($top))); ?>, backgroundColor: '#1E2FE0' },
-        { label: 'Not sent / duplicate / failed', data: <?= json_encode(array_map(function ($b) { return (int) (($b['failed'] ?? 0) + ($b['duplicate'] ?? 0) + ($b['notsent'] ?? 0)); }, array_values($top))); ?>, backgroundColor: '#E8A33D' }] },
+        { label: 'Not sent / duplicate / failed', data: <?= json_encode(array_map(function ($b) { return (int) (($b['failed'] ?? 0) + ($b['duplicate'] ?? 0) + ($b['notsent'] ?? 0)); }, array_values($top))); ?>, backgroundColor: '#E8590C' }] },
         options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, ticks: { font: { size: 11 } } } }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } } } });
     new Chart(document.getElementById('cBr'), { type: 'bar', data: { labels: <?= json_encode(array_keys($byBr)); ?>, datasets: [{ data: <?= json_encode(array_values($byBr)); ?>, backgroundColor: '#0FA968', borderRadius: 3 }] }, options: opt });
 })();

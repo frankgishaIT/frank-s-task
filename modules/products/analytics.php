@@ -167,9 +167,9 @@ $table = function (array $t) {
     hbar('anByCat', D.byCat[0], D.byCat[1], '#1E2FE0', 'rwf');
     new Chart(document.getElementById('anHealth'), { type: 'doughnut', data: { labels: D.health[0], datasets: [{ data: D.health[1], backgroundColor: ['#0FA968', '#E68A1C', '#E24B4A'] }] },
         options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
-    hbar('anTopStock', D.topStock[0], D.topStock[1], '#159AA8', 'rwf');
+    hbar('anTopStock', D.topStock[0], D.topStock[1], '#0A7A4B', 'rwf');
     new Chart(document.getElementById('anRevM'), { type: 'bar', data: { labels: D.months, datasets: [
-            { label: 'Products', data: D.revP, backgroundColor: '#1E2FE0', borderRadius: 4 }, { label: 'Services', data: D.revS, backgroundColor: '#7C5CE0', borderRadius: 4 }] },
+            { label: 'Products', data: D.revP, backgroundColor: '#1E2FE0', borderRadius: 4 }, { label: 'Services', data: D.revS, backgroundColor: '#0B1A8C', borderRadius: 4 }] },
         options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: money }, scales: { y: { beginAtZero: true, ticks: { callback: function (v) { return Number(v).toLocaleString('en-US'); } } } } } });
     hbar('anTopRev', D.topRev[0], D.topRev[1], '#0FA968', 'rwf');
     hbar('anTopQty', D.topQty[0], D.topQty[1], '#E68A1C', 'qty');

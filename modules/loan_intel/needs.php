@@ -29,7 +29,7 @@ li_tabs($conn, 'needs.php', 'Financing Needs Analysis');
     <a href="?export=csv" class="btn btn-sm btn-outline-secondary"><i class="bi bi-filetype-csv"></i> CSV</a>
 </div>
 <?php foreach ($needs as $i => $n) {
-    $color = strpos($n['class'], 'Genuine') === 0 ? '#1E2FE0' : (strpos($n['class'], 'Unnecessary') === 0 || strpos($n['class'], 'Operational') === 0 ? '#0FA968' : (strpos($n['class'], 'Temporary') === 0 ? '#B7791F' : '#7C5CE0')); ?>
+    $color = strpos($n['class'], 'Genuine') === 0 ? '#1E2FE0' : (strpos($n['class'], 'Unnecessary') === 0 || strpos($n['class'], 'Operational') === 0 ? '#0FA968' : (strpos($n['class'], 'Temporary') === 0 ? '#B54708' : '#0B1A8C')); ?>
 <div class="card border-0 shadow-sm mb-3" style="border-left:4px solid <?= $color; ?> !important;"><div class="card-body">
     <div class="d-flex flex-wrap justify-content-between gap-2">
         <div><span class="badge bg-light text-dark border"><?= li_e($n['type']); ?></span> <strong><?= li_e($n['title']); ?></strong><div class="small text-muted"><?= li_e($n['need']); ?></div></div>

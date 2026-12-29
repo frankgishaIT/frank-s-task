@@ -136,7 +136,7 @@ li_tabs($conn, 'index.php', 'RM Loan Intelligence', 'All recommendations are adv
     <?= li_kpi('Expected returns to date', li_rwf($expected), li_tag('Estimated'), 'Operating profit planned in the proposals'); ?>
     <?= li_kpi('Actual returns to date', $actualKnown ? li_rwf($actual) : '—', li_tag('Actual'), $actualKnown ? '' : 'Not yet measurable'); ?>
     <?= li_kpi('Investment performance', $perf ? implode('<br>', array_map(function ($k, $v) { return '<span class="small">' . li_status_badge($k) . ' ' . $v . '</span>'; }, array_keys($perf), $perf)) : '—', ''); ?>
-    <?= li_kpi('Unallocated borrowed funds', li_rwf($unalloc), li_tag('Actual'), 'Received but not given to an approved purpose', $unalloc > 0 ? '#B7791F' : ''); ?>
+    <?= li_kpi('Unallocated borrowed funds', li_rwf($unalloc), li_tag('Actual'), 'Received but not given to an approved purpose', $unalloc > 0 ? '#B54708' : ''); ?>
     <?= li_kpi('Opportunities identified', (string) (count($needs) + count($props)), '', count($needs) . ' detected · ' . count($props) . ' proposal(s) open'); ?>
 </div>
 
@@ -194,7 +194,7 @@ li_tabs($conn, 'index.php', 'RM Loan Intelligence', 'All recommendations are adv
         { label: 'Debt service', data: <?= json_encode($ds); ?>, backgroundColor: L.map(function (x, i) { return K[i] === 'Plan' ? 'rgba(30,47,224,.35)' : '#1E2FE0'; }) }] },
         options: { maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: function (c) { return c.dataset.label + ' (' + (K[c.dataIndex] === 'Plan' ? 'plan' : 'actual') + '): RWF ' + Math.round(c.raw || 0).toLocaleString(); } } } } } });
     var B = <?= json_encode($byLender); ?>;
-    new Chart(document.getElementById('liLender'), { type: 'doughnut', data: { labels: Object.keys(B), datasets: [{ data: Object.values(B), backgroundColor: ['#1E2FE0', '#0FA968', '#7C5CE0', '#06B6D4', '#F59E0B', '#94A3B8'] }] },
+    new Chart(document.getElementById('liLender'), { type: 'doughnut', data: { labels: Object.keys(B), datasets: [{ data: Object.values(B), backgroundColor: ['#1E2FE0', '#0FA968', '#0B1A8C', '#5B8DEF', '#E8590C', '#94A3B8'] }] },
         options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
 })();
 </script>

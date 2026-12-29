@@ -133,7 +133,7 @@ $modal_icon = 'bi-shield-check'; $modal_title = 'Sale Approval'; $modal_subtitle
                 <td class="text-end <?= $item['diff'] !== null && $item['diff'] < -0.004 ? 'text-danger fw-semibold' : 'text-muted'; ?>"><?= $item['diff'] !== null ? ($item['diff'] < -0.004 ? '− ' : '') . number_format(abs($item['diff']), 2) : '—'; ?></td><td class="text-end"><?= number_format($item['line_total'], 2); ?></td></tr>
             <?php } ?>
         </table></div>
-        <div class="mb-3 p-3 small" style="background:#FFF8E6; border-radius:12px;">
+        <div class="mb-3 p-3 small" style="background:#FFF0E6; border-radius:12px;">
             <div class="row g-2">
                 <div class="col-6 col-md-3"><span class="text-muted d-block">Set price (total)</span><strong><?= $paSum['set_total'] !== null ? 'RWF ' . number_format($paSum['set_total'], 2) : '—'; ?></strong></div>
                 <div class="col-6 col-md-3"><span class="text-muted d-block">Proposed total</span><strong>RWF <?= number_format($paSum['proposed'], 2); ?></strong></div>

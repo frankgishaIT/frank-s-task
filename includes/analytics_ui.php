@@ -147,7 +147,7 @@ function an_js(): void
     window.rmChartLinks = function (links) {
         return function (evt, els) { if (els && els.length && links[els[0].index]) { window.location.href = links[els[0].index]; } };
     };
-    window.rmPalette = ['#1E2FE0', '#0FA968', '#E68A1C', '#7C5CE0', '#159AA8', '#E24B4A', '#3B82F6', '#F0B429', '#8A90A3', '#1E2333', '#C084FC', '#22C55E'];
+    window.rmPalette = ['#1E2FE0', '#0FA968', '#E68A1C', '#0B1A8C', '#7FD3AE', '#E24B4A', '#5B8DEF', '#076B45', '#8A90A3', '#1E2333', '#B9C6FA', '#22C55E'];
 })();
 </script>
     <?php

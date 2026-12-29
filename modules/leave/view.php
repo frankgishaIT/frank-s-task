@@ -100,7 +100,7 @@ if (leave_is_timed($leave['leave_type']) && $st && $et) {
     $datesText = ($startTs === $endTs ? date('d M Y', $startTs) : date('d M Y', $startTs) . ' → ' . date('d M Y', $endTs))
         . ' (' . $days . ' day' . ($days === 1 ? '' : 's') . ')';
 }
-$statusColors = ['Pending' => '#6B7280', 'Manager Approved' => '#0EA5E9', 'Approved' => '#0FA968', 'Rejected' => '#E24B4A'];
+$statusColors = ['Pending' => '#6B7280', 'Manager Approved' => '#1E2FE0', 'Approved' => '#0FA968', 'Rejected' => '#E24B4A'];
 
 include '../../includes/header.php';
 include '../../includes/sidebar.php';

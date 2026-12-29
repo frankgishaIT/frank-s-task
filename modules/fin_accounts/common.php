@@ -40,8 +40,8 @@ function fa_tabs(mysqli $conn, string $active, string $title, string $right = ''
 function fa_amt(float $v): string { return '<span class="' . ($v < 0 ? 'fa-out' : 'fa-in') . '">' . ($v < 0 ? '−' : '+') . number_format(abs($v), 0) . '</span>'; }
 function fa_status_pill(string $s): string
 {
-    $c = ['Active' => '#E7F7EF;color:#0A6B43', 'Inactive' => '#F1F2F6;color:#5B6275', 'Posted' => '#E6F0FF;color:#1E2FE0', 'Reversed' => '#FDECEC;color:#9B1C1C', 'In progress' => '#FFF4D6;color:#6B4E00',
-          'Submitted' => '#E6F0FF;color:#1E2FE0', 'Completed' => '#0FA968;color:#fff', 'Matched' => '#E7F7EF;color:#0A6B43', 'Unmatched' => '#FFF4D6;color:#6B4E00', 'Bank fee' => '#E6F0FF;color:#1E2FE0',
+    $c = ['Active' => '#E7F7EF;color:#0A6B43', 'Inactive' => '#F1F2F6;color:#5B6275', 'Posted' => '#E6F0FF;color:#1E2FE0', 'Reversed' => '#FDECEC;color:#9B1C1C', 'In progress' => '#FFF0E6;color:#8A3305',
+          'Submitted' => '#E6F0FF;color:#1E2FE0', 'Completed' => '#0FA968;color:#fff', 'Matched' => '#E7F7EF;color:#0A6B43', 'Unmatched' => '#FFF0E6;color:#8A3305', 'Bank fee' => '#E6F0FF;color:#1E2FE0',
           'Created' => '#E7F7EF;color:#0A6B43', 'Investigate' => '#FDECEC;color:#9B1C1C', 'Duplicate' => '#F1F2F6;color:#5B6275', 'Unresolved' => '#F1F2F6;color:#5B6275'][$s] ?? '#F1F2F6;color:#5B6275';
     return '<span class="fa-pill" style="background:' . $c . '">' . fa_e($s) . '</span>';
 }

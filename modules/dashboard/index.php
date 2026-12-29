@@ -74,7 +74,7 @@ while ($row = mysqli_fetch_assoc($topCategoriesResult)) {
     $topCategories[] = $row;
     $topCategoriesTotal += (float) $row['total'];
 }
-$categoryPalette = ['#3B4FE0', '#0FA968', '#1E2FE0', '#7C5CE0'];
+$categoryPalette = ['#3B4FE0', '#0FA968', '#1E2FE0', '#0B1A8C'];
 
 $recentTasksForFeed = mysqli_query($conn, "SELECT tasks.title, tasks.status, tasks.created_at, users.names AS assignee_name FROM tasks LEFT JOIN users ON tasks.assigned_to = users.id WHERE 1=1" . br_and($conn, 'tasks.branch_id') . " ORDER BY tasks.created_at DESC LIMIT 4");
 // CHANGED: deleted and rejected transactions are not shown as activity.
@@ -111,8 +111,8 @@ $activityFeed = array_slice($activityFeed, 0, 6);
     --accent-blue:#3B4FE0; --accent-blue-bg:#E8EDFD;
     --accent-teal:#0FA968; --accent-teal-bg:#E1F7EE;
     --accent-amber:#1E2FE0; --accent-amber-bg:#EEF3FF;
-    --accent-purple:#7C5CE0; --accent-purple-bg:#F0EBFD;
-    --accent-cyan:#159AA8; --accent-cyan-bg:#E2F6F8;
+    --accent-purple:#0B1A8C; --accent-purple-bg:#E6E9F7;
+    --accent-cyan:#0A7A4B; --accent-cyan-bg:#E1F7EE;
     --accent-red:#E24B4A; --accent-red-bg:#FCEAEA;
     --ink:#1E2333; --muted:#8A90A3; --border-soft:#EEF1F8;
 }
@@ -192,7 +192,7 @@ try { if (is_file(__DIR__ . '/../../includes/rm_insights.php')) { require_once _
                     <p class="stat-value"><?= (int) $riCard['n']; ?></p>
                     <p class="fund-note"><?= $riCard['high'] ? (int) $riCard['high'] . ' high priority &middot; ' : ''; ?>to review</p>
                 </div>
-                <div class="stat-icon" style="background:var(--accent-orange-bg, #FFF4E0); color:var(--accent-orange, #9A5B00)">
+                <div class="stat-icon" style="background:var(--accent-orange-bg, #FFF4E0); color:var(--accent-orange, #8A3305)">
                     <i class="bi bi-lightbulb"></i>
                 </div>
             </div>
@@ -444,7 +444,7 @@ new Chart(ctx, {
         datasets: [{
             label: 'Amount (RWF)',
             data: [<?= json_encode($monthlyIncome) ?>, <?= json_encode($monthlyExpense) ?>, <?= json_encode($monthlyStockPurchases) ?>],
-            backgroundColor: ['#0FA968', '#E24B4A', '#159AA8'],
+            backgroundColor: ['#0FA968', '#E24B4A', '#1E2FE0'],
             borderRadius: 8,
             barThickness: 64
         }]

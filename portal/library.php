@@ -43,7 +43,7 @@ portal_header('RM Digital Library', $me);
     <div class="col-6 col-md-3"><select name="kind" class="form-select" onchange="this.form.submit()" aria-label="Type"><option value="">All types</option><?php foreach (LIB_KINDS as $k => $l) { ?><option value="<?= $k; ?>" <?= $kind === $k ? 'selected' : ''; ?>><?= portal_e($l); ?></option><?php } ?></select></div>
 </div></div></form>
 <?php if ($due && $q === '' && $kind === '') { ?>
-<div class="card mb-3" style="border-left:4px solid #E8A33D;"><div class="card-body py-2"><div class="fw-bold mb-1"><i class="bi bi-calendar-check me-1"></i>Assignments due</div>
+<div class="card mb-3" style="border-left:4px solid #E8590C;"><div class="card-body py-2"><div class="fw-bold mb-1"><i class="bi bi-calendar-check me-1"></i>Assignments due</div>
     <?php foreach (array_slice($due, 0, 5) as $d) { ?><div class="small"><a href="library_doc.php?id=<?= (int) $d['id']; ?>"><?= portal_e($d['title']); ?></a> · due <strong><?= date('d M Y', strtotime($d['due_date'])); ?></strong></div><?php } ?>
 </div></div>
 <?php } ?>

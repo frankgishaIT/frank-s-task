@@ -221,10 +221,10 @@ $table = function (array $t) {
     }
     donut('daPay', D.pay[0], D.pay[1], ['#0FA968', '#1E2FE0', '#E24B4A']);
     hbar('daSvcP', D.svcP[0], D.svcP[1], '#0FA968', true);
-    hbar('daTkN', D.tkN[0], D.tkN[1], '#159AA8', false);
+    hbar('daTkN', D.tkN[0], D.tkN[1], '#0A7A4B', false);
     if (!empty('daTkQ', [D.tkQ[1], D.tkQ[2]])) {
         new Chart(document.getElementById('daTkQ'), { type: 'bar', data: { labels: D.tkQ[0], datasets: [
-                { label: 'Average score (out of 100)', data: D.tkQ[1], backgroundColor: '#7C5CE0', borderRadius: 4 }, { label: 'On time (%)', data: D.tkQ[2], backgroundColor: '#0FA968', borderRadius: 4 }] },
+                { label: 'Average score (out of 100)', data: D.tkQ[1], backgroundColor: '#0B1A8C', borderRadius: 4 }, { label: 'On time (%)', data: D.tkQ[2], backgroundColor: '#0FA968', borderRadius: 4 }] },
             options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, max: 100 } } } });
     }
     if (!empty('daOt', [D.ot])) {

@@ -174,7 +174,7 @@ function sbm_rank_html(array $rows, string $pickJs = '', int $limit = 6, bool $m
         $primary = $markPrimary && $i === 0 && $r['verified'] && !$r['on_leave'];
         $h .= '<div class="d-flex justify-content-between align-items-start gap-2 py-1 border-bottom"><div class="min-w-0"><div class="small fw-semibold">' . sb_e($r['name'])
             . ($primary ? ' <span class="badge" style="background:#0A6B43">Primary Recommended Assignee</span>' : '')
-            . ($r['verified'] ? ' <span class="badge" style="background:#E7F7EF;color:#0A6B43">verified</span>' : ' <span class="badge" style="background:#FFF4D6;color:#6B4E00">unverified</span>')
+            . ($r['verified'] ? ' <span class="badge" style="background:#E7F7EF;color:#0A6B43">verified</span>' : ' <span class="badge" style="background:#FFF0E6;color:#8A3305">unverified</span>')
             . ($r['on_leave'] ? ' <span class="badge bg-secondary">on leave</span>' : '') . '</div>'
             . '<div class="text-muted" style="font-size:11.5px">' . sb_e($r['why']) . '</div></div>'
             . '<div class="text-end text-nowrap"><div class="fw-bold" style="color:#0B1A8C">' . number_format($r['score'], 0) . '</div>'
@@ -266,7 +266,7 @@ function sbm_task_form_block(mysqli $conn, array $selected, string $assignSelect
     foreach ($opts as $cat => $list) { $h .= '<optgroup label="' . sb_e($cat) . '">'; foreach ($list as $s) { $h .= '<option value="' . (int) $s['id'] . '"' . (in_array((int) $s['id'], $selected, true) ? ' selected' : '') . '>' . sb_e($s['name']) . '</option>'; } $h .= '</optgroup>'; }
     $h .= '</select><div class="form-text">Ctrl / Cmd for several. SkillBank then suggests suitable employees.</div><div id="sbmRec" class="mt-2"></div></div>';
     $need = $state['need_reason'] ?? false;
-    $h .= '<div id="sbmUnv" class="mb-3 p-2 rounded" style="background:#FFF8E6;' . ($need ? '' : 'display:none') . '"><div class="small fw-semibold" style="color:#8A4B00">Unverified Assignment</div>'
+    $h .= '<div id="sbmUnv" class="mb-3 p-2 rounded" style="background:#FFF0E6;' . ($need ? '' : 'display:none') . '"><div class="small fw-semibold" style="color:#8A4B00">Unverified Assignment</div>'
         . '<div class="small" id="sbmGap" style="color:#8A4B00">' . sb_e($state['gap'] ?? '') . '</div>'
         . '<label class="small text-muted mt-1">Reason for assigning this person *</label><input name="sbm_reason" class="form-control form-control-sm" maxlength="500" value="' . sb_e($state['reason'] ?? '') . '">'
         . '<label class="small mt-1"><input type="checkbox" name="sbm_supervised" value="1"' . (!empty($state['supervised']) ? ' checked' : '') . '> Supervised execution</label>'
@@ -367,7 +367,7 @@ function sbm_internal_capable(mysqli $conn, int $productId): array
 function sbm_referral_block(array $capable, array $post = []): string
 {
     if (!$capable) { return ''; }
-    $h = '<div class="p-2 mb-3 rounded" style="background:#FFF4E5;border:1px solid #F5C451"><div class="fw-semibold small" style="color:#8A4B00"><i class="bi bi-exclamation-triangle"></i> Potential Missed Internal Opportunity</div>'
+    $h = '<div class="p-2 mb-3 rounded" style="background:#FFF4E5;border:1px solid #F2A36B"><div class="fw-semibold small" style="color:#8A4B00"><i class="bi bi-exclamation-triangle"></i> Potential Missed Internal Opportunity</div>'
         . '<div class="small mb-1">RM SkillBank shows employees with verified skills for this service. This is <b>not</b> a conclusion about anyone: explain why it goes outside, and a supervisor reviews it.</div><ul class="small mb-1">';
     foreach (array_slice($capable, 0, 5) as $r) {
         $st = implode(', ', array_map(function ($s) { return $s['name'] . ' ' . $s['status']; }, array_filter($r['skills'], function ($s) { return in_array($s['status'], SB_CONFIRMED, true); })));
@@ -412,7 +412,7 @@ function sbm_referral_record(mysqli $conn, string $kind, ?int $refId, int $produ
 
 function sbm_status_pill(string $s): string
 {
-    $c = ['Awaiting review' => '#FFF4D6;color:#6B4E00', 'Pending Further Investigation' => '#FFE8CC;color:#8A4B00', 'Valid External Referral' => '#E7F7EF;color:#0A6B43',
+    $c = ['Awaiting review' => '#FFF0E6;color:#8A3305', 'Pending Further Investigation' => '#FFE8CC;color:#8A4B00', 'Valid External Referral' => '#E7F7EF;color:#0A6B43',
           'Internal Service Could Have Been Delivered' => '#FDECEC;color:#9B1C1C', 'Opportunity Recovered' => '#0A6B43;color:#fff', 'Other documented conclusion' => '#EEF3FF;color:#1E2FE0'][$s] ?? '#F1F2F6;color:#5B6275';
     return '<span class="sb-pill" style="background:' . $c . '">' . sb_e($s) . '</span>';
 }

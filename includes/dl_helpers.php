@@ -165,7 +165,7 @@ function dl_offering(mysqli $conn, int $productId): array
 function dl_needs_tasker(array $o): bool { return $o['fulfilment'] === 'External Only' || ($o['fulfilment'] === 'Delegatable' && (int) $o['delegation_allowed']); }
 function dl_fulfilment_badge(string $f): string
 {
-    $c = ['Internal' => '#0B7A50;background:#E1F7EE', 'Delegatable' => '#1E2FE0;background:#E8EDFD', 'External Only' => '#8A5A00;background:#FFF4D6', 'Not Available' => '#B42318;background:#FCEAEA'][$f] ?? '#4B5263;background:#F1F2F6';
+    $c = ['Internal' => '#0B7A50;background:#E1F7EE', 'Delegatable' => '#1E2FE0;background:#E8EDFD', 'External Only' => '#8A3305;background:#FFF0E6', 'Not Available' => '#B42318;background:#FCEAEA'][$f] ?? '#4B5263;background:#F1F2F6';
     return '<span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap;color:' . $c . '">' . dl_e($f) . '</span>';
 }
 

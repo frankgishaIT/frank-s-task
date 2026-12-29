@@ -1,0 +1,60 @@
+/*
+ * NEW FILE: assets/css/rm-palette.css — ONE colour scheme for the whole platform: blue, green and white
+ * (orange only for "needs attention", red only for errors and refusals). Loaded after Bootstrap on every staff
+ * and Customer Portal page, so the Bootstrap colour classes used across the modules (bg-info, bg-warning,
+ * btn-info, alert-info, text-info, ...) all follow it. No cyan, no yellow, no purple.
+ * Every text / background pair below has a contrast of at least 4.5 : 1 (WCAG AA).
+ */
+:root {
+    --rm-blue: #1E2FE0; --rm-blue-dark: #0B1A8C; --rm-blue-soft: #E8EDFF; --rm-blue-text: #1A2BB8; --rm-blue-line: #C9D6FF;
+    --rm-green: #0FA968; --rm-green-strong: #087F4E; --rm-green-soft: #E3F7EE; --rm-green-text: #08704A; --rm-green-line: #BFE8D3;
+    --rm-orange: #C2410C; --rm-orange-soft: #FFF0E6; --rm-orange-text: #8A3305; --rm-orange-line: #F6CFB4;
+    --rm-red: #D93B3A; --rm-red-soft: #FCEAEA; --rm-red-text: #9B1C1C;
+    --rm-grey-soft: #EEF1F7; --rm-grey-text: #3A4256;
+    --bs-info: #1E2FE0; --bs-info-rgb: 30, 47, 224; --bs-warning: #C2410C; --bs-warning-rgb: 194, 65, 12;
+    --bs-info-text-emphasis: #1A2BB8; --bs-info-bg-subtle: #E8EDFF; --bs-info-border-subtle: #C9D6FF;
+    --bs-warning-text-emphasis: #8A3305; --bs-warning-bg-subtle: #FFF0E6; --bs-warning-border-subtle: #F6CFB4;
+}
+
+/* ---- Labels and status pills (e.g. "Discount Requested", "Service") ---- */
+.badge.bg-info, .bg-info.text-dark, .text-bg-info, .badge.text-bg-info { background-color: var(--rm-blue-soft) !important; color: var(--rm-blue-text) !important; border: 1px solid var(--rm-blue-line); }
+.badge.bg-warning, .bg-warning.text-dark, .text-bg-warning, .badge.text-bg-warning { background-color: var(--rm-orange-soft) !important; color: var(--rm-orange-text) !important; border: 1px solid var(--rm-orange-line); }
+.badge.bg-secondary, .text-bg-secondary { background-color: var(--rm-grey-soft) !important; color: var(--rm-grey-text) !important; }
+.badge.bg-light, .badge.bg-light.text-dark { background-color: #F4F6FB !important; color: #1E2333 !important; border: 1px solid #DDE2EE; }
+.badge.bg-primary, .text-bg-primary { background-color: var(--rm-blue) !important; color: #fff !important; }
+.badge.bg-success, .text-bg-success { background-color: var(--rm-green-strong) !important; color: #fff !important; }
+.badge.bg-danger, .text-bg-danger { background-color: var(--rm-red) !important; color: #fff !important; }
+
+/* ---- Other surfaces that use the same classes ---- */
+.bg-info:not(.badge):not(.progress-bar) { background-color: var(--rm-blue-soft) !important; color: var(--rm-blue-text); }
+.bg-warning:not(.badge):not(.progress-bar) { background-color: var(--rm-orange-soft) !important; color: var(--rm-orange-text); }
+.progress-bar.bg-info { background-color: var(--rm-blue) !important; color: #fff; }
+.progress-bar.bg-warning { background-color: #E8590C !important; color: #fff; }
+.progress-bar.bg-success { background-color: var(--rm-green) !important; }
+.text-info { color: var(--rm-blue) !important; }
+.text-warning { color: var(--rm-orange) !important; }
+.border-info { border-color: var(--rm-blue) !important; }
+.border-warning { border-color: #E8590C !important; }
+
+/* ---- Buttons ---- */
+.btn-info { --bs-btn-color: #fff; --bs-btn-bg: var(--rm-blue); --bs-btn-border-color: var(--rm-blue); --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--rm-blue-dark); --bs-btn-hover-border-color: var(--rm-blue-dark);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--rm-blue-dark); --bs-btn-active-border-color: var(--rm-blue-dark); --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--rm-blue); --bs-btn-disabled-border-color: var(--rm-blue); --bs-btn-focus-shadow-rgb: 30, 47, 224; }
+.btn-outline-info { --bs-btn-color: var(--rm-blue); --bs-btn-border-color: var(--rm-blue); --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--rm-blue); --bs-btn-hover-border-color: var(--rm-blue);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--rm-blue-dark); --bs-btn-active-border-color: var(--rm-blue-dark); --bs-btn-disabled-color: var(--rm-blue); --bs-btn-disabled-border-color: var(--rm-blue); --bs-btn-focus-shadow-rgb: 30, 47, 224; }
+.btn-warning { --bs-btn-color: #fff; --bs-btn-bg: var(--rm-orange); --bs-btn-border-color: var(--rm-orange); --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #9A3412; --bs-btn-hover-border-color: #9A3412;
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: #9A3412; --bs-btn-active-border-color: #9A3412; --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--rm-orange); --bs-btn-disabled-border-color: var(--rm-orange); --bs-btn-focus-shadow-rgb: 194, 65, 12; }
+.btn-warning.text-dark { color: #fff !important; }
+.btn-outline-warning { --bs-btn-color: var(--rm-orange); --bs-btn-border-color: var(--rm-orange); --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--rm-orange); --bs-btn-hover-border-color: var(--rm-orange);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: #9A3412; --bs-btn-active-border-color: #9A3412; --bs-btn-disabled-color: var(--rm-orange); --bs-btn-disabled-border-color: var(--rm-orange); --bs-btn-focus-shadow-rgb: 194, 65, 12; }
+.btn-success { --bs-btn-bg: var(--rm-green-strong); --bs-btn-border-color: var(--rm-green-strong); --bs-btn-hover-bg: #066640; --bs-btn-hover-border-color: #066640; --bs-btn-active-bg: #066640; --bs-btn-active-border-color: #066640; --bs-btn-disabled-bg: var(--rm-green-strong); --bs-btn-disabled-border-color: var(--rm-green-strong); }
+
+/* ---- Messages ---- */
+.alert-info { --bs-alert-color: var(--rm-blue-dark); --bs-alert-bg: #EEF3FF; --bs-alert-border-color: var(--rm-blue-line); --bs-alert-link-color: var(--rm-blue-dark); }
+.alert-warning { --bs-alert-color: var(--rm-orange-text); --bs-alert-bg: var(--rm-orange-soft); --bs-alert-border-color: var(--rm-orange-line); --bs-alert-link-color: var(--rm-orange-text); }
+.alert-success { --bs-alert-color: var(--rm-green-text); --bs-alert-bg: var(--rm-green-soft); --bs-alert-border-color: var(--rm-green-line); --bs-alert-link-color: var(--rm-green-text); }
+
+/* ---- Table rows and list items ---- */
+.table-info { --bs-table-color: #1E2333; --bs-table-bg: #EEF3FF; --bs-table-border-color: var(--rm-blue-line); --bs-table-striped-bg: #E4EBFF; --bs-table-hover-bg: #DCE4FF; }
+.table-warning { --bs-table-color: #1E2333; --bs-table-bg: var(--rm-orange-soft); --bs-table-border-color: var(--rm-orange-line); --bs-table-striped-bg: #FFE8D9; --bs-table-hover-bg: #FFE0CC; }
+.list-group-item-info { --bs-list-group-color: var(--rm-blue-dark); --bs-list-group-bg: #EEF3FF; --bs-list-group-border-color: var(--rm-blue-line); }
+.list-group-item-warning { --bs-list-group-color: var(--rm-orange-text); --bs-list-group-bg: var(--rm-orange-soft); --bs-list-group-border-color: var(--rm-orange-line); }

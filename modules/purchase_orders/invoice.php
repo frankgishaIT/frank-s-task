@@ -36,8 +36,8 @@ function money($v) { return number_format((float) $v, 2); }
 $docTitle = 'Purchase Order';
 $docNumber = 'No. PO-RM' . str_pad($po['id'], 6, '0', STR_PAD_LEFT);
 $statusLabel = htmlspecialchars($po['status'], ENT_QUOTES, 'UTF-8');
-$statusColor = $isDraft ? '#B8860B' : ($isCancelled ? '#8A90A3' : ($isReceived ? '#0FA968' : '#1E2FE0'));
-$statusBg    = $isDraft ? '#FDF3E3' : ($isCancelled ? '#F1F3F9' : ($isReceived ? '#E1F7EE' : '#E8EBFC'));
+$statusColor = $isDraft ? '#B54708' : ($isCancelled ? '#8A90A3' : ($isReceived ? '#0FA968' : '#1E2FE0'));
+$statusBg    = $isDraft ? '#FFF0E6' : ($isCancelled ? '#F1F3F9' : ($isReceived ? '#E1F7EE' : '#E8EBFC'));
 
 $logoPath = __DIR__ . '/../../assets/images/rise.jpg';
 

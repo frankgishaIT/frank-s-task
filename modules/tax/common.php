@@ -32,7 +32,7 @@ function tx_period(array $o): string
 }
 function tx_pill(string $status): string
 {
-    $c = ['Applicable' => '#0B5CAD', 'Registered' => '#0A7A4B', 'Not Registered' => '#B42318', 'Not Applicable' => '#6B7280', 'Zero-Rated' => '#5B3FB8', 'Exempt' => '#5B3FB8',
+    $c = ['Applicable' => '#0B5CAD', 'Registered' => '#0A7A4B', 'Not Registered' => '#B42318', 'Not Applicable' => '#6B7280', 'Zero-Rated' => '#0B1A8C', 'Exempt' => '#0B1A8C',
           'Threshold Monitoring' => '#B54708', 'Future Tax' => '#6B7280', 'Approved' => '#0A7A4B', 'Pending Approval' => '#B54708', 'Draft' => '#6B7280', 'Rejected' => '#B42318', 'Retired' => '#6B7280',
           'Paid' => '#0A7A4B', 'Overdue' => '#B42318', 'To file' => '#B54708', 'Filed, unpaid' => '#B54708', 'Current period' => '#0B5CAD', 'Nil (filed)' => '#6B7280'][$status] ?? '#6B7280';
     return '<span class="tx-pill" style="background:' . $c . '1A;color:' . $c . '">' . tax_e($status) . '</span>';

@@ -106,7 +106,7 @@ ap_tiles($tiles);
     apBar('fiExM', D.months, D.ex, 'rwf', true);
     apHBar('fiCats', D.cats[0], D.cats[1], 'rwf', '#E24B4A');
     apLine('fiBs', D.months, [['Total assets', D.assets, '#1E2FE0'], ['Total liabilities', D.liab, '#E24B4A'], ['Equity', D.equity, '#0FA968']], 'rwf');
-    apLine('fiLiq', D.months, [['Cash and bank', D.cash, '#1E2FE0'], ['Receivables', D.recv, '#7C5CE0'], ['Stock', D.stock, '#159AA8']], 'rwf');
+    apLine('fiLiq', D.months, [['Cash and bank', D.cash, '#1E2FE0'], ['Receivables', D.recv, '#0B1A8C'], ['Stock', D.stock, '#0A7A4B']], 'rwf');
 })();
 </script>
 <?php include '../../includes/footer.php'; ?>

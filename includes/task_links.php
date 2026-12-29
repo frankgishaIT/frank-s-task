@@ -121,7 +121,7 @@ function tl_badge(mysqli $conn, ?array $link, array $task, bool $long = false): 
         $o[] = tl_e(TL_KINDS[$link['kind']] ?? '') . ' · ' . tl_e($n);
     }
     if ($p = tl_progress($conn, $link, $task)) {
-        $pct = min(100, $p[2]); $col = $p[2] >= 100 ? '#0A6B43' : ($p[2] >= 50 ? '#9A5B00' : '#B42318');
+        $pct = min(100, $p[2]); $col = $p[2] >= 100 ? '#0A6B43' : ($p[2] >= 50 ? '#8A3305' : '#B42318');
         $u = tl_metric_unit($link);
         $o[] = '<span title="Target achievement (separate from task completion)">Target: ' . number_format($p[0], $link['metric'] === 'amount' ? 0 : 0) . ' / ' . number_format($p[1], 0) . ($u !== '' ? ' ' . tl_e($u) : '') . ' <b style="color:' . $col . '">' . $p[2] . '%</b></span>'
             . ($long ? '<div style="height:6px;background:#EEF0F5;border-radius:4px;margin-top:3px;max-width:320px"><div style="height:6px;width:' . $pct . '%;background:' . $col . ';border-radius:4px"></div></div>' : '');

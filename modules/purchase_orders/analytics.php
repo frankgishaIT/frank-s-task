@@ -116,8 +116,8 @@ ap_tiles($tiles);
     apBar('poMonth', D.months, [['Received', D.rec, '#0FA968'], ['Ordered / draft', D.open, '#1E2FE0']], 'rwf', true);
     apDonut('poStat', D.stat[0], D.stat[1], 'n');
     apHBar('poSup', D.sup[0], D.sup[1], 'rwf', '#1E2FE0');
-    apHBar('poCat', D.cat[0], D.cat[1], 'rwf', '#7C5CE0');
-    apHBar('poProd', D.prod[0], D.prod[1], 'rwf', '#159AA8');
+    apHBar('poCat', D.cat[0], D.cat[1], 'rwf', '#0B1A8C');
+    apHBar('poProd', D.prod[0], D.prod[1], 'rwf', '#0A7A4B');
     apBar('poCnt', D.months, [['Orders', D.cnt]], 'n');
 })();
 </script>

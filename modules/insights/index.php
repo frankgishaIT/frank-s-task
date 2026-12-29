@@ -82,7 +82,7 @@ include __DIR__ . '/../../includes/sidebar.php';
 <?php foreach (['success' => 'success', 'error' => 'danger'] as $k => $c) { if (!empty($_GET[$k])) { ?><div class="alert alert-<?= $c; ?> py-2 ri-small"><?= ri_e($_GET[$k]); ?></div><?php } } ?>
 
 <div class="d-flex flex-wrap gap-2 mb-2">
-  <?php foreach (RI_SEV as $k => $v) { ?><a class="ri-stat text-decoration-none text-reset" href="<?= ri_e($q(['sev' => $fs === $k ? '' : $k])); ?>"><b style="color:<?= ['high' => '#B42318', 'medium' => '#9A5B00', 'low' => '#2F4BB5'][$k]; ?>"><?= $cnt['sev'][$k]; ?></b><?= $v[0]; ?> priority</a><?php } ?>
+  <?php foreach (RI_SEV as $k => $v) { ?><a class="ri-stat text-decoration-none text-reset" href="<?= ri_e($q(['sev' => $fs === $k ? '' : $k])); ?>"><b style="color:<?= ['high' => '#B42318', 'medium' => '#8A3305', 'low' => '#2F4BB5'][$k]; ?>"><?= $cnt['sev'][$k]; ?></b><?= $v[0]; ?> priority</a><?php } ?>
   <div class="ri-stat"><b><?= count($list) - count($open); ?></b>reviewed (hidden)</div>
 </div>
 <div class="mb-2">

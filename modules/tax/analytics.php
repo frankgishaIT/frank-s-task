@@ -102,7 +102,7 @@ ap_tiles($tiles);
     apBar('txTax', D.tax[0], [['Paid', D.tax[1], '#0FA968'], ['Outstanding', D.tax[2], '#E24B4A']], 'rwf', true);
     if (typeof Chart !== 'undefined' && document.getElementById('txAct')) {
         new Chart(document.getElementById('txAct'), { data: { labels: D.months, datasets: [
-            { type: 'bar', label: 'Payments (RWF)', data: D.pay, backgroundColor: '#7C5CE0', borderRadius: 4, yAxisID: 'y' },
+            { type: 'bar', label: 'Payments (RWF)', data: D.pay, backgroundColor: '#0B1A8C', borderRadius: 4, yAxisID: 'y' },
             { type: 'line', label: 'Declarations filed', data: D.filed, borderColor: '#E8590C', backgroundColor: '#E8590C', tension: .25, yAxisID: 'y1' }] },
             options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, ticks: { callback: function (v) { return Number(v).toLocaleString('en-US'); } } }, y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { precision: 0 } } } } });
     }

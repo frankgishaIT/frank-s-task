@@ -22,7 +22,7 @@ const LI_CATEGORIES = ['Inventory / stock', 'Equipment & machinery', 'Vehicles',
                        'Premises & renovation', 'Working capital', 'Marketing & growth', 'Other'];
 const LI_PROPOSAL_STATUSES = ['Draft', 'Submitted', 'Approved', 'Rejected', 'Funded', 'Completed', 'Cancelled'];
 const LI_DECISIONS = ['BORROW' => ['BORROW', '#0FA968'], 'LESS' => ['BORROW LESS', '#1E2FE0'], 'INTERNAL' => ['USE INTERNAL FUNDS', '#0E7C66'],
-                      'POSTPONE' => ['POSTPONE', '#B7791F'], 'DO_NOT' => ['DO NOT BORROW', '#E24B4A'], 'MORE_DATA' => ['MORE DATA REQUIRED', '#6B7280']];
+                      'POSTPONE' => ['POSTPONE', '#B54708'], 'DO_NOT' => ['DO NOT BORROW', '#E24B4A'], 'MORE_DATA' => ['MORE DATA REQUIRED', '#6B7280']];
 const LI_DEFAULTS = [
     'min_dscr' => '1.25',          // base case, every 12-month window
     'min_dscr_stress' => '1.00',   // pessimistic case

@@ -86,7 +86,7 @@ sb_tabs($conn, 'skills.php', 'Skills taxonomy', 'The competencies RISE MOTIVE ne
     <div class="table-responsive"><table class="table sb-tbl mb-0"><tr><?= tk_th('Skill', 'name'); ?><th>Category</th><?= tk_th('Required level', 'level'); ?><th>Assessed by</th><?= tk_th('Verified holders', 'holders', 'text-end'); ?><th></th></tr>
     <?php foreach ($rows as $s) { $m = array_filter(explode(',', (string) $s['methods'])); ?>
         <tr class="<?= (int) $s['is_active'] ? '' : 'opacity-50'; ?>"><td><a href="skill.php?id=<?= (int) $s['id']; ?>" class="fw-semibold text-decoration-none"><?= sb_e($s['name']); ?></a>
-            <?php if ((int) $s['cert_required']) { ?> <span class="sb-pill" style="background:#FFF4D6;color:#6B4E00">certificate</span><?php } ?>
+            <?php if ((int) $s['cert_required']) { ?> <span class="sb-pill" style="background:#FFF0E6;color:#8A3305">certificate</span><?php } ?>
             <?php if ((int) $s['reassess_months']) { ?> <span class="sb-muted">↻ <?= (int) $s['reassess_months']; ?> mo</span><?php } ?></td>
             <td class="small"><?= sb_e($cats[(int) $s['category_id']]['path'] ?? '—'); ?></td><td><?= sb_level((int) $s['required_level']); ?></td>
             <td class="small"><?= sb_e(implode(', ', array_map(function ($k) { return SB_METHODS[$k] ?? $k; }, $m)) ?: '—'); ?></td>

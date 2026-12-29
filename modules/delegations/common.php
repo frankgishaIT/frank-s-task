@@ -46,7 +46,7 @@ function dl_tabs(mysqli $conn, string $active, string $title, string $right = ''
         .dl-grp .g{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8A90A3;margin-right:4px}.dl-nav a{padding:4px 9px;font-size:13px;color:#4B5263;text-decoration:none;border-radius:6px;white-space:nowrap}
         .dl-nav a:hover{background:#F1F3FA}.dl-nav a.on{background:#E8EDFD;color:#1E2FE0;font-weight:600}.dl-sel{display:none}@media (max-width:767.98px){.dl-nav{display:none}.dl-sel{display:block;margin-bottom:12px}}
         .dl-tbl td,.dl-tbl th{font-size:13px;vertical-align:middle}.dl-st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap;background:#F1F2F6;color:#4B5263}
-        .dl-ok{background:#E1F7EE;color:#0B7A50}.dl-warn{background:#FFF1E0;color:#A04D00}.dl-bad{background:#FCEAEA;color:#B42318}.dl-blue{background:#E8EDFD;color:#1E2FE0}.dl-gold{background:#FFF4D6;color:#8A5A00}
+        .dl-ok{background:#E1F7EE;color:#0B7A50}.dl-warn{background:#FFF0E6;color:#8A3305}.dl-bad{background:#FCEAEA;color:#B42318}.dl-blue{background:#E8EDFD;color:#1E2FE0}.dl-gold{background:#FFF0E6;color:#8A3305}
         .dl-kpi{border:1px solid #EEF1F8;border-radius:12px;padding:10px 12px;background:#fff}.dl-kpi .v{font-size:18px;font-weight:700;color:#1E2333}.dl-kpi .l{font-size:12px;color:#6B7280}</style>';
     // CHANGED: "Delegate a sale" is on every Delegations page (it was only on the Delegations list).
     if (dlc($conn, 'create') && strpos($right, 'new.php') === false && $title !== 'Delegate a sale') { $right = '<div class="d-flex flex-wrap gap-2">' . $right . '<a href="new.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Delegate a sale</a></div>'; }

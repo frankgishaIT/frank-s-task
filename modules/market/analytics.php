@@ -96,10 +96,10 @@ ap_tiles($tiles);
 <script>
 (function () {
     var D = <?= json_encode($D, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-    apBar('maMonth', D.months, [['Products', D.p, '#1E2FE0'], ['Services', D.s, '#7C5CE0']], 'n', true);
+    apBar('maMonth', D.months, [['Products', D.p, '#1E2FE0'], ['Services', D.s, '#0B1A8C']], 'n', true);
     apDonut('maSrc', D.src[0], D.src[1], 'n');
     apHBar('maTop', D.top[0], D.top[1], 'n', '#1E2FE0');
-    apHBar('maOut', D.out[0], D.out[1], 'n', '#159AA8');
+    apHBar('maOut', D.out[0], D.out[1], 'n', '#0A7A4B');
     apHBar('maStat', D.stat[0], D.stat[1], 'n', '#0B1A8C');
     apDonut('maDec', D.dec[0], D.dec[1], 'n');
     apHBar('maGap', D.gaps[0], D.gaps[1], 'n', '#E8590C');

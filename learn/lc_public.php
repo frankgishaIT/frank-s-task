@@ -163,10 +163,13 @@ function lcp_header(mysqli $conn, array $meta = []): void
     .btn-outline-primary { color: var(--b); border-color: var(--b); } .btn-outline-primary:hover { background: var(--b); border-color: var(--b); color: #fff; }
     .form-control, .form-select { font-size: var(--fs-base); border-radius: 10px; border-color: #D8DCE8; min-height: 42px; } .form-label { font-size: var(--fs-sm); font-weight: 600; margin-bottom: .25rem; }
     .form-control:focus, .form-select:focus { border-color: var(--b); box-shadow: 0 0 0 .2rem rgba(30,47,224,.12); }
-    .badge { font-weight: 600; font-size: var(--fs-xs); padding: .35em .6em; border-radius: 6px; } .badge.bg-success, .btn-success { background: var(--g) !important; border-color: var(--g); }
+    .badge { font-weight: 600; font-size: var(--fs-xs); padding: .35em .6em; border-radius: 6px; } .badge.bg-success { background: #087F4E !important; } .btn-success { background: var(--g) !important; border-color: var(--g); }
     .card { border: 0; border-radius: var(--r); box-shadow: 0 1px 3px rgba(16,24,64,.06), 0 4px 14px rgba(16,24,64,.05); } .card-body { padding: 1rem; } @media (min-width: 768px) { .card-body { padding: 1.25rem; } }
     .table { font-size: var(--fs-sm); } .table th { font-weight: 600; color: var(--muted); white-space: nowrap; }
     .text-primary { color: var(--b) !important; }
+    /* NEW (batch 76): same label colours as the platform (blue / green / white; orange = attention) */
+    .badge.bg-info, .badge.bg-info.text-dark { background: #E8EDFF !important; color: #1A2BB8 !important; } .badge.bg-warning, .badge.bg-warning.text-dark { background: #FFF0E6 !important; color: #8A3305 !important; }
+    .badge.bg-secondary { background: #EEF1F7 !important; color: #3A4256 !important; } .badge.bg-dark { background: var(--d) !important; } .alert-info { background: #EEF3FF; border-color: #C9D6FF; color: var(--d); } .alert-warning { background: #FFF0E6; border-color: #F6CFB4; color: #8A3305; }
     /* ---- Navigation (CHANGED batch 77): white header, official logo, blue links; brand + menu button on phones, links on computers ---- */
     .lc-nav { background: #fff; position: sticky; top: 0; z-index: 1030; border-bottom: 1px solid var(--line); box-shadow: 0 2px 10px rgba(16,24,64,.05); }
     .lc-nav .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }

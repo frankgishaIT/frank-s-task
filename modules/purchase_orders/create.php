@@ -235,7 +235,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
             </div>
 
             <?php if (!empty($lowStockList)) { ?>
-            <div class="mb-3 p-3" style="background:#FFF8E6; border-radius:10px;">
+            <div class="mb-3 p-3" style="background:#FFF0E6; border-radius:10px;">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="small fw-semibold"><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i> <?= count($lowStockList); ?> item(s) are currently low on stock.</span>
                     <button type="button" id="addLowStockBtn" class="rm-btn rm-btn-warning rm-btn-sm">Add All Low-Stock Items</button>

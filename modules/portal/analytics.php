@@ -149,8 +149,8 @@ ap_tiles($tiles);
     }
     apDonut('ptState', D.state[0], D.state[1], 'n');
     apBar('ptReq', D.months, [['Opened', D.op, '#E8590C'], ['Resolved', D.re, '#0FA968']], 'n');
-    apBar('ptEng', D.months, [['Actions', D.act, '#7C5CE0'], ['Customers', D.users, '#1E2FE0']], 'n');
-    apHBar('ptActs', D.acts[0], D.acts[1], 'n', '#159AA8');
+    apBar('ptEng', D.months, [['Actions', D.act, '#0B1A8C'], ['Customers', D.users, '#1E2FE0']], 'n');
+    apHBar('ptActs', D.acts[0], D.acts[1], 'n', '#0A7A4B');
     apDonut('ptType', D.type[0], D.type[1], 'n');
 })();
 </script>

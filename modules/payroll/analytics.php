@@ -119,8 +119,8 @@ ap_tiles($tiles);
     apDonut('pyMix', D.mix[0], D.mix[1], 'rwf');
     apLine('pyNet', D.months, [['Net salaries', D.net, '#1E2FE0'], ['Deductions', D.ded, '#E24B4A']], 'rwf');
     apBar('pyPaid', D.months, [['Paid', D.paid, '#0FA968'], ['Not paid yet', D.draft, '#E8590C']], 'rwf', true);
-    apHBar('pyDep', D.dep[0], D.dep[1], 'rwf', '#7C5CE0');
-    apHBar('pyEmp', D.emp[0], D.emp[1], 'rwf', '#159AA8');
+    apHBar('pyDep', D.dep[0], D.dep[1], 'rwf', '#0B1A8C');
+    apHBar('pyEmp', D.emp[0], D.emp[1], 'rwf', '#0A7A4B');
 })();
 </script>
 <?php include '../../includes/footer.php'; ?>

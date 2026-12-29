@@ -52,7 +52,7 @@ function cf_outcome_badge(?string $o): string
 {
     if (!$o) { return '<span class="badge bg-light text-dark border">No outcome yet</span>'; }
     $c = CF_OUTCOMES[$o][1] ?? 'secondary';
-    $st = ['success' => '#0FA968;color:#fff', 'info' => '#E6F0FF;color:#1E2FE0;border:1px solid #C9D6FF', 'warning' => '#FFF4D6;color:#6B4E00;border:1px solid #F2DFA6', 'primary' => '#1E2FE0;color:#fff',
+    $st = ['success' => '#0FA968;color:#fff', 'info' => '#E6F0FF;color:#1E2FE0;border:1px solid #C9D6FF', 'warning' => '#FFF0E6;color:#8A3305;border:1px solid #F6CFB4', 'primary' => '#1E2FE0;color:#fff',
            'danger' => '#FDECEC;color:#9B1C1C;border:1px solid #F5C2C2', 'secondary' => '#EEF0F5;color:#5B6275;border:1px solid #DDE1EA'][$c] ?? '#EEF0F5;color:#5B6275';
     return '<span class="badge" style="background:' . $st . '">' . cf_e($o) . '</span>';
 }

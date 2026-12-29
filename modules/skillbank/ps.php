@@ -51,7 +51,7 @@ sb_tabs($conn, $own ? 'profile.php' : ($isEmp ? 'profiles.php' : ($isTasker ? 't
 </div>
 
 <?php if ($pending) { ?>
-<div class="sb-card" style="border-color:#F5C451"><h6>Assessment waiting for verification</h6>
+<div class="sb-card" style="border-color:#F2A36B"><h6>Assessment waiting for verification</h6>
     <div class="small"><?= date('d M Y', strtotime($pending['assessed_on'])); ?> · <?= sb_e(SB_METHODS[$pending['method']] ?? $pending['method']); ?> · <b><?= sb_e($pending['result']); ?></b><?= $pending['level_awarded'] ? ' · ' . sb_level((int) $pending['level_awarded']) : ''; ?>
         · assessed by <?= sb_e($names[(int) $pending['assessed_by']] ?? '—'); ?> <?= sb_evidence_link($pending['evidence_ref']); ?></div>
     <div class="small mb-2"><?= nl2br(sb_e($pending['notes'])); ?></div>

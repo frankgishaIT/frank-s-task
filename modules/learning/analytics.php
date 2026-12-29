@@ -111,7 +111,7 @@ ap_tiles($tiles);
 <script>
 (function () {
     var D = <?= json_encode($D, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-    apBar('lcTrend', D.months, [['New enrolments', D.en, '#1E2FE0'], ['Passed', D.co, '#0FA968'], ['Certificates', D.cert, '#7C5CE0']], 'n');
+    apBar('lcTrend', D.months, [['New enrolments', D.en, '#1E2FE0'], ['Passed', D.co, '#0FA968'], ['Certificates', D.cert, '#0B1A8C']], 'n');
     apDonut('lcAtt', D.att[0], D.att[1], 'n');
     apBar('lcCourse', D.course[0], [['Active', D.course[1], '#1E2FE0'], ['Finished', D.course[2], '#8A90A2']], 'n', true);
     apBar('lcRev', D.months, [['Received', D.rev, '#0FA968']], 'rwf');

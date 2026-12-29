@@ -66,7 +66,7 @@ $recType = function ($t) { return ['tx' => 'transaction', 'mv' => 'movement'][$t
 <thead><tr><th>Record</th><th>Date</th><th>What</th><th class="text-end">Balance Sheet</th><th class="text-end">Funds</th><th class="text-end">Difference</th><th style="min-width:260px">Why</th><th>Review</th><?php if ($can) { ?><th></th><?php } ?></tr></thead><tbody>
 <?php foreach ($show as $n => $i) { $rt = $recType($i['record_type']); $acts = $fits($i); ?>
 <tr><td class="text-nowrap"><?= $i['link'] ? '<a href="' . fr_e($i['link']) . '">' . fr_e($i['ref']) . '</a>' : fr_e($i['ref']); ?><div><?= fr_pill($i['kind']); ?></div></td>
-    <td class="text-nowrap"><?= $i['date'] ? fr_e(date('d M Y', strtotime($i['date']))) : '—'; ?><?php foreach ($i['flags'] as $f) { ?><div><span class="fr-pill" style="background:#FFF4D6;color:#6B4E00"><?= fr_e($f); ?></span></div><?php } ?></td>
+    <td class="text-nowrap"><?= $i['date'] ? fr_e(date('d M Y', strtotime($i['date']))) : '—'; ?><?php foreach ($i['flags'] as $f) { ?><div><span class="fr-pill" style="background:#FFF0E6;color:#8A3305"><?= fr_e($f); ?></span></div><?php } ?></td>
     <td><?= fr_e($i['what']); ?></td><td class="text-end"><?= number_format($i['bs'], 0); ?></td><td class="text-end"><?= number_format($i['ledger'], 0); ?></td><td class="text-end fw-semibold"><?= fr_amt($i['diff']); ?></td>
     <td><div class="fw-semibold"><?= fr_e($i['cause_label']); ?></div><?= fr_e($i['explain']); ?></td>
     <td><?= fr_pill($i['review']); ?><?= $i['review_note'] ? '<div class="text-muted">' . fr_e(mb_substr($i['review_note'], 0, 120)) . '</div>' : ''; ?></td>

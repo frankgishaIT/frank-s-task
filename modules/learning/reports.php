@@ -88,7 +88,7 @@ if ($sec === 'overview') {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     if (typeof Chart === 'undefined') { return; }
-    var P = window.rmPalette || ['#1E2FE0', '#0FA968', '#E68A1C', '#7C5CE0', '#159AA8', '#E24B4A'], months = <?= $J(array_values($months)); ?>;
+    var P = window.rmPalette || ['#1E2FE0', '#0FA968', '#E68A1C', '#0B1A8C', '#5B8DEF', '#E24B4A'], months = <?= $J(array_values($months)); ?>;
     var base = { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } };
     var empty = function (id, n) { if (!n) { var c = document.getElementById(id); c.parentNode.innerHTML = '<div class="text-muted small d-flex h-100 align-items-center justify-content-center">No data for these filters.</div>'; return true; } return false; };
     var mk = function (id, cfg, n) { if (!empty(id, n)) { new Chart(document.getElementById(id), cfg); } };

@@ -50,7 +50,7 @@ if (!$uid) {
     <div class="table-responsive"><table class="table sb-tbl mb-0"><tr><?= tk_th('Employee', 'name'); ?><?= tk_th('Department', 'dep'); ?><?= tk_th('Audit', 'status'); ?><th class="text-end">Skills on profile</th><th class="text-end">Verified</th><th></th></tr>
     <?php foreach ($rows as $r) { ?><tr><td><a href="profile.php?user=<?= (int) $r['id']; ?>" class="text-decoration-none fw-semibold"><?= sb_e($r['names']); ?></a> <span class="sb-muted"><?= sb_e($r['role']); ?></span></td>
         <td class="small"><?= sb_e($r['department'] ?? '—'); ?></td>
-        <td><?= $r['audit_status'] ? '<span class="sb-pill" style="background:' . ($r['audit_status'] === 'Completed' ? '#E7F7EF;color:#0A6B43' : '#FFF4D6;color:#6B4E00') . '">' . sb_e($r['audit_status']) . '</span>' : '<span class="sb-pill" style="background:#F1F2F6;color:#5B6275">Not started</span>'; ?>
+        <td><?= $r['audit_status'] ? '<span class="sb-pill" style="background:' . ($r['audit_status'] === 'Completed' ? '#E7F7EF;color:#0A6B43' : '#FFF0E6;color:#8A3305') . '">' . sb_e($r['audit_status']) . '</span>' : '<span class="sb-pill" style="background:#F1F2F6;color:#5B6275">Not started</span>'; ?>
             <?= $r['completed_at'] ? '<span class="sb-muted"> ' . date('d M Y', strtotime($r['completed_at'])) . '</span>' : ''; ?></td>
         <td class="text-end"><?= (int) $r['skills']; ?></td><td class="text-end"><?= (int) $r['confirmed']; ?></td>
         <td class="text-end"><?= (int) $r['id'] === $me ? '<span class="sb-muted">your own</span>' : '<a href="audit.php?user=' . (int) $r['id'] . '" class="btn btn-outline-primary btn-sm py-0">' . ($r['audit_status'] ? 'Continue' : 'Start audit') . '</a>'; ?></td></tr><?php } ?>

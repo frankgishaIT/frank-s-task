@@ -224,13 +224,13 @@ $js = ['names' => array_map(function ($x) { return mb_strimwidth($x['t']['projec
     'weeks' => array_keys($weeks), 'empTrend' => array_map(function ($u, $w) use ($users, $weeks) { return ['label' => $users[$u] ?? '#' . $u, 'data' => array_map(function ($k) use ($w) { return $w[$k] ?? 0; }, array_keys($weeks))]; }, array_keys($empTrend), $empTrend)];
 an_js(); ?>
 <script>
-(function () { if (typeof Chart === 'undefined') { return; } var D = <?= json_encode($js); ?>, pal = ['#1E2FE0', '#0FA968', '#E68A1C', '#7C5CE0', '#159AA8'];
+(function () { if (typeof Chart === 'undefined') { return; } var D = <?= json_encode($js); ?>, pal = ['#1E2FE0', '#0FA968', '#E68A1C', '#0B1A8C', '#5B8DEF'];
     var bar = function (id, labels, sets, opt) { new Chart(document.getElementById(id), { type: 'bar', data: { labels: labels, datasets: sets }, options: Object.assign({ maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }, opt || {}) }); };
     bar('tgPct', D.names, [{ label: 'Achieved %', data: D.pct, backgroundColor: '#1E2FE0' }, { label: 'Expected by now %', data: D.exp, backgroundColor: '#C9CDD8' }]);
     var sc = { 'Not Started': '#8A90A3', 'On Track': '#0FA968', 'At Risk': '#E8590C', 'Behind Schedule': '#E24B4A', 'Achieved': '#1E2FE0', 'Expired': '#6B7287', 'Cancelled': '#C9CDD8' };
     new Chart(document.getElementById('tgStatus'), { type: 'doughnut', data: { labels: D.status[0], datasets: [{ data: D.status[1], backgroundColor: D.status[0].map(function (s) { return sc[s]; }) }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
     new Chart(document.getElementById('tgTrend'), { type: 'line', data: { labels: D.trend[0], datasets: [{ label: 'Average achieved %', data: D.trend[1], borderColor: '#1E2FE0', backgroundColor: '#1E2FE0', tension: .2 }, { label: 'Average expected %', data: D.trend[2], borderColor: '#8A90A3', borderDash: [5, 4], pointRadius: 0 }] }, options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, suggestedMax: 100 } } } });
-    bar('tgDone', D.names, [{ label: 'Milestones completed %', data: D.msPct, backgroundColor: '#7C5CE0' }, { label: 'Tasks approved %', data: D.tkPct, backgroundColor: '#0FA968' }], { scales: { y: { beginAtZero: true, max: 100 } } });
+    bar('tgDone', D.names, [{ label: 'Milestones completed %', data: D.msPct, backgroundColor: '#0B1A8C' }, { label: 'Tasks approved %', data: D.tkPct, backgroundColor: '#0FA968' }], { scales: { y: { beginAtZero: true, max: 100 } } });
     bar('tgEmp', D.emp[0], [{ label: 'Average score', data: D.emp[1], backgroundColor: '#1E2FE0' }], { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, max: 100 } } });
     new Chart(document.getElementById('tgEmpTrend'), { type: 'line', data: { labels: D.weeks, datasets: D.empTrend.map(function (s, i) { return { label: s.label, data: s.data, borderColor: pal[i % 5], backgroundColor: pal[i % 5], tension: .2 }; }) }, options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
 })();

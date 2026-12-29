@@ -75,7 +75,7 @@ $fixForm = function (string $do, string $type, int $id, string $label) use ($csr
 <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-sm fr-tbl mb-0">
 <thead><tr><th>Transaction</th><th>Date</th><th>Type / category</th><th class="text-end">Amount</th><th>Status</th><th>Fund entries</th><th>Description</th><th style="min-width:300px">Review</th></tr></thead><tbody>
 <?php foreach (array_slice($txs, 0, 300) as $t) { ?>
-<tr><td><a href="../transactions/view.php?id=<?= (int) $t['id']; ?>"><?= fr_e(tx_reference((int) $t['id'])); ?></a><?= $t['test'] ? '<div><span class="fr-pill" style="background:#FFF4D6;color:#6B4E00">looks like a test</span></div>' : ''; ?></td><td class="text-nowrap"><?= fr_e($t['transaction_date']); ?></td>
+<tr><td><a href="../transactions/view.php?id=<?= (int) $t['id']; ?>"><?= fr_e(tx_reference((int) $t['id'])); ?></a><?= $t['test'] ? '<div><span class="fr-pill" style="background:#FFF0E6;color:#8A3305">looks like a test</span></div>' : ''; ?></td><td class="text-nowrap"><?= fr_e($t['transaction_date']); ?></td>
     <td><?= fr_e($t['transaction_type']); ?><div class="text-muted"><?= fr_e($t['category'] . ($t['expense_category'] ? ' / ' . $t['expense_category'] : '')); ?></div></td><td class="text-end"><?= number_format((float) $t['amount'], 0); ?></td><td><?= fr_e($t['status']); ?></td>
     <td><?= (int) $t['fund_entries'] ? (int) $t['fund_entries'] : '<span class="text-danger">none</span>'; ?></td><td><?= fr_e(mb_substr((string) $t['description'], 0, 120)); ?><div class="text-muted">by <?= fr_e($t['by_name'] ?: '—'); ?></div></td>
     <td><?= fr_pill($t['review']); ?> <?= $can ? $reviewForm('transaction', (int) $t['id'], $t['review'], $t['review_note']) : fr_e($t['review_note']); ?>

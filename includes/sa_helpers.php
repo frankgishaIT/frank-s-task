@@ -13,8 +13,8 @@
 require_once __DIR__ . '/doc_engine.php';
 require_once __DIR__ . '/evidence_store.php';
 
-const SA_STATUSES = ['Draft' => '#F1F2F6;color:#5B6275', 'Generated' => '#EEF4FF;color:#2F4BB5', 'Awaiting Customer Review' => '#FFF4D6;color:#6B4E00',
-    'Awaiting Electronic Signature' => '#FFF4D6;color:#6B4E00', 'Awaiting Physical Signature' => '#FFF4D6;color:#6B4E00', 'Signed Electronically' => '#E7F7EF;color:#0A6B43',
+const SA_STATUSES = ['Draft' => '#F1F2F6;color:#5B6275', 'Generated' => '#EEF4FF;color:#2F4BB5', 'Awaiting Customer Review' => '#FFF0E6;color:#8A3305',
+    'Awaiting Electronic Signature' => '#FFF0E6;color:#8A3305', 'Awaiting Physical Signature' => '#FFF0E6;color:#8A3305', 'Signed Electronically' => '#E7F7EF;color:#0A6B43',
     'Signed Physically' => '#E7F7EF;color:#0A6B43', 'Rejected' => '#FDECEC;color:#9B1C1C', 'Expired' => '#E9EAEE;color:#5B6275', 'Cancelled' => '#E9EAEE;color:#5B6275'];
 const SA_AWAITING = ['Awaiting Customer Review', 'Awaiting Electronic Signature', 'Awaiting Physical Signature'];
 const SA_SIGNED = ['Signed Electronically', 'Signed Physically'];

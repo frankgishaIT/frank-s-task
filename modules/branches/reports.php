@@ -243,7 +243,7 @@ br_tabs($conn, 'reports.php');
 <?php an_js(); ?>
 <script>
 (function () {
-    var P = window.rmPalette || ['#1E2FE0', '#0FA968', '#F59E0B', '#7C5CE0', '#EF4444', '#06B6D4', '#EC4899', '#84CC16'];
+    var P = window.rmPalette || ['#1E2FE0', '#0FA968', '#E8590C', '#0B1A8C', '#E24B4A', '#5B8DEF', '#7FD3AE', '#076B45'];
     var months = <?= json_encode(array_values($months)); ?>, keys = <?= json_encode(array_keys($months)); ?>;
     var trend = <?= json_encode($trend); ?>;
     var names = <?= json_encode(array_map(function ($b) use ($short) { return $short($b['name']); }, $shown)); ?>;
@@ -252,7 +252,7 @@ br_tabs($conn, 'reports.php');
     var ids = <?= json_encode($ord); ?>, R = <?= json_encode(array_map(function ($id) use ($rows) { return [$rows[$id]['revenue'], $rows[$id]['expenses'], $rows[$id]['result']]; }, $ord)); ?>;
     if (document.getElementById('brCmp')) new Chart(document.getElementById('brCmp'), { type: 'bar', data: { labels: ids.map(function (i) { return names[i]; }), datasets: [
         { label: 'Revenue', data: R.map(function (x) { return x[0]; }), backgroundColor: '#1E2FE0' },
-        { label: 'Running expenses', data: R.map(function (x) { return x[1]; }), backgroundColor: '#F59E0B' },
+        { label: 'Running expenses', data: R.map(function (x) { return x[1]; }), backgroundColor: '#E8590C' },
         { label: 'Result', data: R.map(function (x) { return x[2]; }), backgroundColor: '#0FA968' }] },
         options: { maintainAspectRatio: false, onClick: function (e, el) { if (el.length) { location.href = '?<?= http_build_query($qs); ?>&drill=' + ids[el[0].index]; } },
             plugins: { tooltip: { callbacks: { label: function (c) { return c.dataset.label + ': ' + money(c.raw); } } } } } });

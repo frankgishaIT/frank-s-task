@@ -27,7 +27,7 @@ const SBP_DEFAULT_PROFILES = [
     'General'  => ['weights' => ['attendance' => 25, 'tasks' => 35, 'kpi' => 30, 'sales' => 0, 'customers' => 0, 'skills' => 10], 'sales_week' => 0, 'customers_week' => 0],
     'Sales'    => ['weights' => ['attendance' => 15, 'tasks' => 20, 'kpi' => 25, 'sales' => 25, 'customers' => 10, 'skills' => 5], 'sales_week' => 500000, 'customers_week' => 3],
 ];
-const SBP_STATUS = ['Performing Well' => [80, '#E7F7EF;color:#0A6B43'], 'Meeting Expectations' => [65, '#E6F0FF;color:#1E2FE0'], 'Needs Improvement' => [50, '#FFF4D6;color:#6B4E00'], 'Performance at Risk' => [0, '#FDECEC;color:#9B1C1C']];
+const SBP_STATUS = ['Performing Well' => [80, '#E7F7EF;color:#0A6B43'], 'Meeting Expectations' => [65, '#E6F0FF;color:#1E2FE0'], 'Needs Improvement' => [50, '#FFF0E6;color:#8A3305'], 'Performance at Risk' => [0, '#FDECEC;color:#9B1C1C']];
 
 function sbp_ensure(mysqli $conn): void
 {

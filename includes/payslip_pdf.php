@@ -86,7 +86,7 @@ function psl_output(mysqli $conn, array $p, bool $download = false): void
     $month = date('F Y', strtotime((string) $p['pay_period']));
     $paid = $p['status'] === 'Paid';
     $num = psl_number((int) $p['id']);
-    $stColor = $paid ? '#0FA968' : '#B8860B'; $stBg = $paid ? '#E1F7EE' : '#FDF3E3';
+    $stColor = $paid ? '#0FA968' : '#B54708'; $stBg = $paid ? '#E1F7EE' : '#FFF0E6';
 
     // ---- official header, as on Sales Receipts ----
     $header = '<table width="100%" style="border-bottom:2px solid #1E2333; padding-bottom:6px;"><tr>
@@ -136,7 +136,7 @@ function psl_output(mysqli $conn, array $p, bool $download = false): void
         . '<tr>' . $row('Employee', psl_e($emp['names'])) . $row('Staff ID', psl_e($emp['code'])) . '</tr>'
         . '<tr>' . $row('Position', psl_e($emp['position'] ?: '—')) . $row('Department', psl_e(($emp['department'] ?? '') ?: '—')) . '</tr>'
         . '<tr>' . $row('Branch', psl_e(($emp['branch'] ?? '') ?: '—')) . $row('Attendance', (int) $p['present_days'] . ' days present · ' . (int) $p['absent_days'] . ' absent') . '</tr>'
-        . '<tr>' . $row('Pay period', psl_e($from . ' – ' . $to)) . $row('Payment date', $p['paid_at'] ? psl_e(date('d M Y', strtotime((string) $p['paid_at']))) : '<span style="color:#B8860B">Not yet paid</span>') . '</tr>'
+        . '<tr>' . $row('Pay period', psl_e($from . ' – ' . $to)) . $row('Payment date', $p['paid_at'] ? psl_e(date('d M Y', strtotime((string) $p['paid_at']))) : '<span style="color:#B54708">Not yet paid</span>') . '</tr>'
         . '</table>';
 
     // 2. earnings, 3. deductions

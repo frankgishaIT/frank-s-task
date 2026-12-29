@@ -22,7 +22,7 @@
 .content .badge{font-weight:600;padding:.35em .65em;border:1px solid transparent}
 .content .badge.bg-success{background:#0A7A4B!important;color:#fff!important}
 .content .badge.bg-primary,.content .badge.bg-info{background:#E7F7EF!important;color:#0A6B43!important;border-color:#BFE8D3}
-.content .badge.bg-warning{background:#FFF6E5!important;color:#7A4E00!important;border-color:#F5DFA6}
+.content .badge.bg-warning{background:#FFF0E6!important;color:#8A3305!important;border-color:#F6CFB4}
 .content .badge.bg-secondary{background:#F2F4F7!important;color:#344054!important;border-color:#E4E7EC}
 .content .badge.bg-danger{background:#FDECEC!important;color:#B42318!important;border-color:#F6C9C9}
 .content .badge.text-dark{color:inherit!important}

@@ -153,7 +153,7 @@ function dls_avatar(array $t, string $src, int $size = 40): string
 
 function dls_pill(string $st): string
 {
-    $c = ['Submitted' => '#0B5CAD', 'Under Review' => '#6941C6', 'Needs Information' => '#B54708', 'Approved' => '#0A7A4B', 'Linked' => '#0A7A4B', 'Declined' => '#B42318', 'Withdrawn' => '#6B7280'][$st] ?? '#6B7280';
+    $c = ['Submitted' => '#0B5CAD', 'Under Review' => '#1E2FE0', 'Needs Information' => '#B54708', 'Approved' => '#0A7A4B', 'Linked' => '#0A7A4B', 'Declined' => '#B42318', 'Withdrawn' => '#6B7280'][$st] ?? '#6B7280';
     return '<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;background:' . $c . '1A;color:' . $c . '">' . dls_e(DLS_LABELS[$st] ?? $st) . '</span>';
 }
 

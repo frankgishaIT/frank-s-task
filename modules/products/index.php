@@ -100,7 +100,7 @@ $dlFulfil = []; try { $dlR = mysqli_query($conn, 'SELECT product_id, fulfilment 
 <?php while ($row = mysqli_fetch_assoc($result)) { $isService = $row['item_type'] === 'Service'; ?>
 <tr>
     <td><?= $rowNumber++; ?></td>
-    <td><span class="badge <?= $isService ? 'bg-success text-white' : 'bg-primary'; ?>"><?= offering_type_label($row['item_type']); ?></span><?php if (($dlFulfil[(int) $row['id']] ?? 'Internal') !== 'Internal') { ?> <a href="../delegations/offering.php?id=<?= (int) $row['id']; ?>" class="badge text-decoration-none" style="background:#FFF4D6;color:#8A5A00;font-weight:600"><?= htmlspecialchars($dlFulfil[(int) $row['id']], ENT_QUOTES, 'UTF-8'); ?></a><?php } ?></td>
+    <td><span class="badge <?= $isService ? 'bg-success text-white' : 'bg-primary'; ?>"><?= offering_type_label($row['item_type']); ?></span><?php if (($dlFulfil[(int) $row['id']] ?? 'Internal') !== 'Internal') { ?> <a href="../delegations/offering.php?id=<?= (int) $row['id']; ?>" class="badge text-decoration-none" style="background:#FFF0E6;color:#8A3305;font-weight:600"><?= htmlspecialchars($dlFulfil[(int) $row['id']], ENT_QUOTES, 'UTF-8'); ?></a><?php } ?></td>
     <td><?= htmlspecialchars($row['product_name'], ENT_QUOTES, 'UTF-8'); ?></td>
     <td><?= htmlspecialchars($row['product_code'], ENT_QUOTES, 'UTF-8'); ?></td>
     <td>

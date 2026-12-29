@@ -230,7 +230,7 @@ function inst_table_html(array $rows, bool $compact = false): string
     $h = '<div class="table-responsive"><table class="table table-sm mb-0" style="font-size:12.5px"><thead><tr><th>#</th><th>Due date</th><th class="text-end">%</th><th class="text-end">Amount</th><th class="text-end">Paid</th><th class="text-end">Overdue charges</th><th class="text-end">Outstanding</th><th>Status</th></tr></thead><tbody>';
     $tot = ['amount' => 0, 'paid' => 0, 'ch' => 0, 'out' => 0];
     foreach ($rows as $r) {
-        $col = ['Paid' => '#0A6B43', 'Overdue' => '#B42318', 'Overdue (partly paid)' => '#B42318', 'Due today' => '#8A5A00'][$r['status']] ?? '#1E2FE0';
+        $col = ['Paid' => '#0A6B43', 'Overdue' => '#B42318', 'Overdue (partly paid)' => '#B42318', 'Due today' => '#8A3305'][$r['status']] ?? '#1E2FE0';
         $h .= '<tr><td>' . (int) $r['inst_no'] . '</td><td>' . date('d M Y', strtotime($r['due_date'])) . '</td><td class="text-end">' . rtrim(rtrim(number_format((float) $r['percent'], 2), '0'), '.') . '%</td><td class="text-end">' . number_format((float) $r['amount'], 2)
             . '</td><td class="text-end">' . number_format((float) $r['paid_principal'] + (float) $r['charges_paid'], 2) . '</td><td class="text-end">' . number_format((float) $r['charges_accrued'], 2) . '</td><td class="text-end fw-semibold">' . number_format($r['outstanding'], 2)
             . '</td><td><span style="color:' . $col . ';font-weight:600">' . htmlspecialchars($r['status'], ENT_QUOTES, 'UTF-8') . '</span></td></tr>';

@@ -13,7 +13,7 @@ require_once __DIR__ . '/sb_perf.php';
 
 const RI_AREAS = ['service' => 'Workforce & sales', 'people' => 'Employee performance', 'stock' => 'Demand & inventory',
                   'skills' => 'Skills & training', 'finance' => 'Finance & operations', 'data' => 'Data consistency'];
-const RI_SEV = ['high' => ['High', '#FDECEC;color:#B42318'], 'medium' => ['Medium', '#FFF4E0;color:#9A5B00'], 'low' => ['Low', '#EEF4FF;color:#2F4BB5']];
+const RI_SEV = ['high' => ['High', '#FDECEC;color:#B42318'], 'medium' => ['Medium', '#FFF4E0;color:#8A3305'], 'low' => ['Low', '#EEF4FF;color:#2F4BB5']];
 const RI_CACHE_MIN = 15;      // the page recomputes after 15 minutes (or on "Refresh")
 const RI_AUTO_HOURS = 6;      // the dashboard recomputes and notifies at most every 6 hours
 

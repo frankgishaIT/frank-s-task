@@ -110,7 +110,7 @@ function pf_event(mysqli $conn, int $id, string $event, string $details = '', ?i
 
 function pf_badge(string $s): string
 {
-    $c = ['Open' => 'background:#EEF1FD;color:#1E2FE0', 'Expired' => 'background:#FFF4D6;color:#6B4E00', 'Converted' => 'background:#E1F7EE;color:#0A6B43', 'Cancelled' => 'background:#F1F2F6;color:#5B6275'][$s] ?? '';
+    $c = ['Open' => 'background:#EEF1FD;color:#1E2FE0', 'Expired' => 'background:#FFF0E6;color:#8A3305', 'Converted' => 'background:#E1F7EE;color:#0A6B43', 'Cancelled' => 'background:#F1F2F6;color:#5B6275'][$s] ?? '';
     return '<span style="' . $c . ';font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px;white-space:nowrap">' . pf_e($s === 'Open' ? 'Proforma – open' : 'Proforma – ' . strtolower($s)) . '</span>';
 }
 

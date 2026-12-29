@@ -46,16 +46,16 @@ $logo = is_file(__DIR__ . '/assets/images/logo.png') ? 'assets/images/logo.png' 
     .w-lc-top:hover, .w-lc-top:focus { background: rgba(255,255,255,.28); color: #fff; }
     .w-lc { display: flex; align-items: center; gap: 22px; padding: 24px 28px; border-radius: 18px; background: #fff; box-shadow: 0 2px 12px rgba(16,24,64,.07); border: 2px solid #E4E1FB;
         text-decoration: none; color: var(--rm-ink); transition: transform .15s, box-shadow .15s, border-color .15s; }
-    .w-lc:hover, .w-lc:focus { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(16,24,64,.14); border-color: #5B3FD6; color: var(--rm-ink); }
-    .w-lc .w-ico { flex: 0 0 auto; background: linear-gradient(135deg,#3B1FA8,#6E4BEA); }
-    .w-lc-tag { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #5B3FD6; }
+    .w-lc:hover, .w-lc:focus { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(16,24,64,.14); border-color: #0B1A8C; color: var(--rm-ink); }
+    .w-lc .w-ico { flex: 0 0 auto; background: linear-gradient(135deg,#0B1A8C,#3D5BFF); }
+    .w-lc-tag { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #0B1A8C; }
     .w-lc h2 { font-weight: 800; font-size: 1.35rem; color: var(--rm-deep); margin: 2px 0 4px; }
     .w-lc p { color: #5A6275; margin: 0 0 8px; }
     .w-lc ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .9rem; color: #3E4558; }
     .w-lc li i { color: #0FA968; margin-right: 4px; }
-    .w-lc .w-go { background: #5B3FD6; margin-top: 0; white-space: nowrap; }
+    .w-lc .w-go { background: #0B1A8C; margin-top: 0; white-space: nowrap; }
     .w-lc-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: .9rem; }
-    .w-lc-links a { color: #5B3FD6; font-weight: 700; text-decoration: none; }
+    .w-lc-links a { color: #0B1A8C; font-weight: 700; text-decoration: none; }
     .w-lc-links a:hover { text-decoration: underline; }
     .w-cards { max-width: 820px; }
     @media (min-width: 992px) { .w-cards { max-width: 1140px; } .w-lc { flex-direction: column; text-align: center; height: 100%; padding: 30px 24px; gap: 10px; } .w-lc ul { justify-content: center; flex-direction: column; gap: 2px; } .w-lc .w-go { margin-top: auto; } .w-lc-links { gap: 4px 14px; } }
@@ -84,10 +84,10 @@ $logo = is_file(__DIR__ . '/assets/images/logo.png') ? 'assets/images/logo.png' 
         <span class="w-go" style="background:#0FA968;">Customer sign in <i class="bi bi-arrow-right"></i></span>
     </a></div>
     <div class="col-md-6 offset-md-3 col-lg-4 offset-lg-0"><a class="w-choice w-choice-lc" href="<?= $h($learnUrl); ?>">
-        <span class="w-ico" style="background:linear-gradient(135deg,#3B1FA8,#6E4BEA);"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i></span>
+        <span class="w-ico" style="background:linear-gradient(135deg,#0B1A8C,#3D5BFF);"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i></span>
         <h2>RM Learning Centre</h2>
         <p>Access courses and<br>earn skills.</p>
-        <span class="w-go" style="background:#5B3FD6;">Explore courses <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+        <span class="w-go" style="background:#0B1A8C;">Explore courses <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
     </a></div>
 </div>
         <div class="col-12"><div class="w-lc-links"><span class="text-muted">RM Learning Centre:</span><a href="<?= $h($learnUrl . 'courses.php'); ?>">All courses</a><a href="<?= $h($learnUrl . 'internships.php'); ?>">Internships</a><a href="<?= $h($learnUrl . 'track.php'); ?>">Follow my application</a></div></div>

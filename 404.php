@@ -62,7 +62,7 @@ $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); 
             <a href="<?= $h($site . '/welcome.php'); ?>"><i class="bi bi-house-door-fill" style="color:#1E2FE0" aria-hidden="true"></i><span>Welcome page<small>Start here</small></span></a>
             <a href="<?= $h($site . '/login.php'); ?>"><i class="bi bi-person-badge-fill" style="color:#0B1A8C" aria-hidden="true"></i><span>Staff sign in<small>MY MOTIVE</small></span></a>
             <a href="<?= $h($site . '/portal/'); ?>"><i class="bi bi-person-heart" style="color:#0FA968" aria-hidden="true"></i><span>Customer Portal<small>Invoices, rewards, loans</small></span></a>
-            <a href="<?= $h($site . '/learn/'); ?>"><i class="bi bi-mortarboard-fill" style="color:#5B3FD6" aria-hidden="true"></i><span>RM Learning Centre<small>Courses and internships</small></span></a>
+            <a href="<?= $h($site . '/learn/'); ?>"><i class="bi bi-mortarboard-fill" style="color:#0B1A8C" aria-hidden="true"></i><span>RM Learning Centre<small>Courses and internships</small></span></a>
         </nav>
     </div>
 </main>

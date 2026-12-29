@@ -21,7 +21,7 @@
 .content .badge.bg-info,.content .badge.bg-primary{background:#EEF1FD!important;color:#1E2FE0!important;border-color:#D5DCFB}
 .content .badge.text-dark{color:#1E2FE0!important}
 .content .badge.bg-dark{background:#0B1A8C!important;color:#fff!important}
-.content .badge.bg-warning{background:#FFF6E5!important;color:#7A4E00!important;border-color:#F5DFA6}
+.content .badge.bg-warning{background:#FFF0E6!important;color:#8A3305!important;border-color:#F6CFB4}
 .content .badge.bg-secondary{background:#F2F4F7!important;color:#344054!important;border-color:#E4E7EC}
 .content .nav-tabs .nav-link.active,.content .nav-pills .nav-link.active{color:#1E2FE0}
 .content .page-link{color:#1E2FE0}.content .page-item.active .page-link{background:#1E2FE0;border-color:#1E2FE0;color:#fff}

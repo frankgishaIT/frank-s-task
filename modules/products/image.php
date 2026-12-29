@@ -95,7 +95,7 @@ include '../../includes/header.php'; include '../../includes/sidebar.php';
 </div>
 <div class="col-xl-7">
 <?php if ($pend) { ?>
-<div class="pi-card" style="border-color:#F5C451"><h6>Review the new image before it is used</h6>
+<div class="pi-card" style="border-color:#F2A36B"><h6>Review the new image before it is used</h6>
     <div class="d-flex flex-wrap gap-3 align-items-start mb-2">
         <div><div class="pi-muted mb-1">Main view</div><div class="pi-main rm-ratio rm-r1x1 rounded-3"><img src="<?= $e($pend); ?>" alt=""></div></div>
         <div><div class="pi-muted mb-1">Product card</div><div class="pi-prod"><div class="rm-ratio rm-r1x1"><img src="<?= $e($pend); ?>" alt=""></div><div class="b"><div class="fw-semibold"><?= $e($p['product_name']); ?></div><div class="text-muted"><?= $e($price); ?></div></div></div>

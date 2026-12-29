@@ -184,7 +184,7 @@ function be_banner(mysqli $conn, ?string $month = null): void
     box-shadow:0 4px 10px rgba(0,0,0,.15); animation:beBounce 2.6s ease-in-out infinite; flex-shrink:0; }
 @keyframes beBounce{ 0%,100%{transform:translateY(0) rotate(-3deg);} 50%{transform:translateY(-5px) rotate(3deg);} }
 .be-kicker{ letter-spacing:.12em; font-size:11.5px; font-weight:900; color:#6EE7B7; text-transform:uppercase; }
-.be-ring{ width:72px; height:72px; border-radius:50%; padding:4px; background:conic-gradient(#5EEAD4,#3B82F6,#A5B4FC,#5EEAD4); flex-shrink:0;
+.be-ring{ width:72px; height:72px; border-radius:50%; padding:4px; background:conic-gradient(#0FA968,#1E2FE0,#7FD3AE,#0FA968); flex-shrink:0;
     box-shadow:0 0 0 4px rgba(255,255,255,.10); }
 .be-ring > *{ width:100%; height:100%; border-radius:50%; background:#fff; border:2px solid #fff; object-fit:cover; display:flex; align-items:center; justify-content:center;
     color:#1E3FD0; font-size:22px; font-weight:900; }

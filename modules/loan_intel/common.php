@@ -37,7 +37,7 @@ function li_go(string $url, string $type, string $msg): void
 /** "Actual" / "Estimated" / "Forecast" / "Assumption" label next to a figure. */
 function li_tag(string $kind): string
 {
-    $c = ['Actual' => ['#0FA968', '#E1F7EE'], 'Estimated' => ['#1E2FE0', '#E6E8FD'], 'Forecast' => ['#7C5CE0', '#EFEBFC'], 'Assumption' => ['#B7791F', '#FDF3E1']][$kind] ?? ['#6B7280', '#F1F3F9'];
+    $c = ['Actual' => ['#0FA968', '#E1F7EE'], 'Estimated' => ['#1E2FE0', '#E6E8FD'], 'Forecast' => ['#0B1A8C', '#E6E9F7'], 'Assumption' => ['#B54708', '#FFF0E6']][$kind] ?? ['#6B7280', '#F1F3F9'];
     return '<span class="li-tag" style="color:' . $c[0] . ';background:' . $c[1] . ';">' . li_e($kind) . '</span>';
 }
 

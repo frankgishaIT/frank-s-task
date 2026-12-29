@@ -230,7 +230,7 @@ $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); 
         .photo > .deco.top { top: 0; left: 0; width: 46%; height: auto; }
         .photo > .deco.bottom { bottom: 0; left: 0; width: 100%; height: auto; }
         .photo .eyebrow { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,.15); }
-        .photo .eyebrow::before { content: ''; width: 40px; height: 4px; border-radius: 4px; background: #F2B312; }
+        .photo .eyebrow::before { content: ''; width: 40px; height: 4px; border-radius: 4px; background: #0FA968; }
         .photo .foot { font-size: 14px; font-weight: 500; opacity: .95; }
 
         /* Right: sign in */
@@ -329,7 +329,7 @@ $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); 
         </svg>
         <svg class="deco bottom" viewBox="0 0 780 300" overflow="visible" preserveAspectRatio="xMinYMax meet" aria-hidden="true" focusable="false">
             <path d="M0 8C250 55 520 140 780 250V330H735C495 186 235 112 0 66Z" fill="#FFFFFF" fill-opacity=".16" stroke="none"/>
-            <path d="M0 66C235 112 495 186 735 300H700C478 208 222 138 0 92Z" fill="#C99A2E" fill-opacity=".85" stroke="none"/>
+            <path d="M0 66C235 112 495 186 735 300H700C478 208 222 138 0 92Z" fill="#0FA968" fill-opacity=".85" stroke="none"/>
             <path d="M0 92C222 138 478 208 700 300L760 330H0Z" fill="#0A1A8C" stroke="none"/>
         </svg>
         <div class="eyebrow">Welcome to RM Staff Portal</div>

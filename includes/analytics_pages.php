@@ -113,7 +113,7 @@ function ap_js(): void
     ?>
 <script>
 (function () {
-    var C = ['#1E2FE0', '#0FA968', '#7C5CE0', '#159AA8', '#E8590C', '#E24B4A', '#0B1A8C', '#5B6275', '#2E86DE', '#A0468C'];
+    var C = ['#1E2FE0', '#0FA968', '#0B1A8C', '#7FD3AE', '#E8590C', '#E24B4A', '#5B8DEF', '#5B6275', '#076B45', '#B9C6FA'];
     function fmt(v, unit) { return unit === 'rwf' ? Number(v).toLocaleString('en-US') : (unit === 'pct' ? v + '%' : Number(v).toLocaleString('en-US')); }
     function tip(unit) { return { callbacks: { label: function (c) { var v = c.chart.options.indexAxis === 'y' ? c.parsed.x : (c.parsed.y !== undefined ? c.parsed.y : c.parsed); return (c.dataset.label ? c.dataset.label + ': ' : (c.label ? c.label + ': ' : '')) + (String(unit).indexOf('rwf') === 0 ? 'RWF ' : '') + fmt(v, unit); } } }; }
     function el(id) { return document.getElementById(id); }

@@ -148,7 +148,7 @@ function portal_header(string $title, ?array $customer = null): void
     body.p-in .p-main .card-body > i.bi.fs-2, body.p-in .p-main .card-body > i.bi.fs-4 { font-size: 1.25rem !important; }
     .p-mini-ico { width: 36px; height: 36px; border-radius: 10px; background: var(--rm-soft); color: var(--rm-blue); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.05rem; }
     @media (max-width: 575.98px) { .p-tile .card-body { padding: .7rem .75rem; } .p-tile-val { font-size: 1.1rem; } .p-tile-lbl { font-size: .8rem; } .p-tile-ico { width: 26px; height: 26px; } .p-tile-ico i { font-size: .9rem; } }
-</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=6"></head><body class="<?= $customer ? 'p-in' : 'p-out'; ?>">
+</style><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-responsive.css?v=6"><link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : ''; ?>/assets/css/rm-palette.css?v=1"></head><body class="<?= $customer ? 'p-in' : 'p-out'; ?>">
 <?php // NEW: festive season look (lights, snow, greeting on the portal home page) between the dates set by an Admin
 require_once __DIR__ . '/festive.php';
 echo fs_render(($GLOBALS['conn'] ?? null) instanceof mysqli ? $GLOBALS['conn'] : null, 'portal', (string) ($customer['name'] ?? ''),

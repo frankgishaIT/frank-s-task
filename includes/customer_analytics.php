@@ -24,7 +24,7 @@ const CA_REPEAT_MIN = 2;
 const CA_SEGMENTS = [
     'new' => ['New', 'Registered during the period', '#1E2FE0'],
     'active' => ['Active (first purchase)', 'Registered before; first purchase during the period', '#0FA968'],
-    'returning' => ['Returning', 'Registered before; bought during the period and before it', '#7C5CE0'],
+    'returning' => ['Returning', 'Registered before; bought during the period and before it', '#0B1A8C'],
     'inactive' => ['Inactive', 'Registered before; no purchase during the period', '#C9CEDD'],
 ];
 const CA_FREQ = ['one' => 'One-time (1 purchase)', 'repeat' => 'Repeat (2–4 purchases)', 'frequent' => 'Frequent (5 or more)'];

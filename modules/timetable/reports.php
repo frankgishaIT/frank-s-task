@@ -190,7 +190,7 @@ tt_flash();
     var el = document.getElementById('ttReasons');
     if (el && reasons.length) {
         new Chart(el, { type: 'doughnut', data: { labels: reasons.map(function (r) { return r.label; }), datasets: [{ data: reasons.map(function (r) { return r.v; }),
-            backgroundColor: ['#E24B4A', '#1E2FE0', '#E68A1C', '#7C5CE0', '#159AA8', '#0FA968', '#8A90A3', '#1E2333', '#F0A3A2'] }] }, options: { plugins: { legend: { position: 'right' } } } });
+            backgroundColor: ['#E24B4A', '#1E2FE0', '#E68A1C', '#0B1A8C', '#5B8DEF', '#0FA968', '#8A90A3', '#1E2333', '#F0A3A2'] }] }, options: { plugins: { legend: { position: 'right' } } } });
     }
     var rows = <?= json_encode(array_values(array_map(function ($r) use ($view) {
         return $view === 'departments' ? ['l' => $r['dept'], 'a' => (float) $r['score']] : ['l' => $r['name'] ?? '', 'a' => (float) str_replace(',', '', (string) ($r['sched'] ?? 0)), 'b' => (float) str_replace(',', '', (string) ($r['worked'] ?? 0)), 's' => (float) ($r['score'] ?? 0)];

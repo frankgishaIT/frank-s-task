@@ -22,8 +22,8 @@ function fr_go(string $url, string $type, string $msg): void { header('Location:
 function fr_amt(float $v): string { return '<span class="' . ($v < 0 ? 'fr-out' : ($v > 0 ? 'fr-in' : '')) . '">' . ($v < 0 ? '−' : ($v > 0 ? '+' : '')) . number_format(abs($v), 0) . '</span>'; }
 function fr_pill(string $s): string
 {
-    $c = ['Not reviewed' => '#F1F2F6;color:#5B6275', 'Valid – keep' => '#E7F7EF;color:#0A6B43', 'Investigating' => '#FFF4D6;color:#6B4E00', 'Invalid – test / migration record' => '#FDECEC;color:#9B1C1C',
-          'Valid – wrong classification' => '#E6F0FF;color:#1E2FE0', 'error' => '#FDECEC;color:#9B1C1C', 'timing' => '#E6F0FF;color:#1E2FE0', 'structural' => '#FFF4D6;color:#6B4E00'][$s] ?? '#F1F2F6;color:#5B6275';
+    $c = ['Not reviewed' => '#F1F2F6;color:#5B6275', 'Valid – keep' => '#E7F7EF;color:#0A6B43', 'Investigating' => '#FFF0E6;color:#8A3305', 'Invalid – test / migration record' => '#FDECEC;color:#9B1C1C',
+          'Valid – wrong classification' => '#E6F0FF;color:#1E2FE0', 'error' => '#FDECEC;color:#9B1C1C', 'timing' => '#E6F0FF;color:#1E2FE0', 'structural' => '#FFF0E6;color:#8A3305'][$s] ?? '#F1F2F6;color:#5B6275';
     $l = ['error' => 'To correct', 'timing' => 'Timing (real money)', 'structural' => 'Rule (real money)'][$s] ?? $s;
     return '<span class="fr-pill" style="background:' . $c . '">' . fr_e($l) . '</span>';
 }

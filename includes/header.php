@@ -14,8 +14,8 @@
             --accent-blue:#1E2FE0; --accent-blue-bg:#E6E8FD;
             --accent-teal:#0FA968; --accent-teal-bg:#E1F7EE;
             --accent-amber:#E68A1C; --accent-amber-bg:#FDF1DF;
-            --accent-purple:#7C5CE0; --accent-purple-bg:#F0EBFD;
-            --accent-cyan:#159AA8; --accent-cyan-bg:#E2F6F8;
+            --accent-purple:#0B1A8C; --accent-purple-bg:#E6E9F7;
+            --accent-cyan:#0A7A4B; --accent-cyan-bg:#E1F7EE;
             --accent-red:#E24B4A; --accent-red-bg:#FCEAEA;
             --ink:#1E2333; --muted:#8A90A3; --border-soft:#EEF1F8;
             --sidebar-bg:#020CCE; --sidebar-bg-active:#2A3AFA; --sidebar-width:250px;
@@ -374,6 +374,7 @@
     <link rel="stylesheet"
 href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/rm-responsive.css?v=6"><!-- NEW: layout safety net for mobile, tablet and desktop -->
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/rm-palette.css?v=1"><!-- NEW (batch 76): one blue / green / white colour scheme for labels, buttons and messages -->
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 

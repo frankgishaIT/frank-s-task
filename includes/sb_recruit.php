@@ -17,7 +17,7 @@ require_once __DIR__ . '/evidence_store.php';
 
 const SBR_SCHEMA = '1';
 const SBR_TYPES = ['Full-time', 'Part-time', 'Temporary assignment', 'Contract / consultancy', 'Other'];
-const SBR_OPP_STATUSES = ['Draft' => '#F1F2F6;color:#5B6275', 'Published' => '#E7F7EF;color:#0A6B43', 'Paused' => '#FFF4D6;color:#6B4E00', 'Closed' => '#FDECEC;color:#9B1C1C', 'Archived' => '#E9EAEE;color:#5B6275'];
+const SBR_OPP_STATUSES = ['Draft' => '#F1F2F6;color:#5B6275', 'Published' => '#E7F7EF;color:#0A6B43', 'Paused' => '#FFF0E6;color:#8A3305', 'Closed' => '#FDECEC;color:#9B1C1C', 'Archived' => '#E9EAEE;color:#5B6275'];
 const SBR_OPP_MOVES = ['Draft' => ['Published', 'Archived'], 'Published' => ['Paused', 'Closed'], 'Paused' => ['Published', 'Closed'], 'Closed' => ['Published', 'Archived'], 'Archived' => ['Closed']];
 const SBR_APP_STATUSES = ['Submitted', 'Under review', 'Shortlisted', 'Interview', 'Offered', 'Hired', 'Not selected', 'Withdrawn'];
 const SBR_APP_OPEN = ['Submitted', 'Under review', 'Shortlisted', 'Interview', 'Offered'];

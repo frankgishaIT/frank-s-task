@@ -177,7 +177,7 @@ include '../../includes/sidebar.php';
     new Chart(document.getElementById('edDepts'), { type: 'bar', data: { labels: d.map(function (r) { return r.n; }), datasets: [
             { label: 'KPI achievement %', data: d.map(function (r) { return r.k; }), backgroundColor: '#1E2FE0' },
             { label: 'Task completion %', data: d.map(function (r) { return r.t; }), backgroundColor: '#0FA968' },
-            { label: 'Attendance %', data: d.map(function (r) { return r.a; }), backgroundColor: '#F0B429' }] },
+            { label: 'Attendance %', data: d.map(function (r) { return r.a; }), backgroundColor: '#1E2FE0' }] },
         options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, suggestedMax: 100 } } } });
 
     var pm = <?= json_encode($pay['months']); ?>;

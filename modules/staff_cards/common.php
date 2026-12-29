@@ -31,8 +31,8 @@ function sdc_tabs(mysqli $conn, string $active, string $title, string $right = '
         ['preview.php', 'Preview', 'any'], ['history.php', 'Display history', 'any'], ['settings.php', 'Settings', 'settings']];
     echo '<style>.sdc-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;border-bottom:1px solid #E4E7EF;margin-bottom:14px;scrollbar-width:none}.sdc-tabs::-webkit-scrollbar{display:none}.sdc-tabs a{padding:7px 12px;font-size:13.5px;color:#5B6275;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
         .sdc-tabs a.on{color:#1E2FE0;border-bottom-color:#1E2FE0;font-weight:600}.sdc-tbl td,.sdc-tbl th{font-size:13px;vertical-align:middle}.sdc-st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}
-        .st-Published{background:#E1F7EE;color:#0B7A50}.st-Draft{background:#F1F2F6;color:#4B5263}.st-Pending{background:#FFF1E0;color:#A04D00}.st-Rejected{background:#FCEAEA;color:#B42318}.st-Inactive{background:#F1F2F6;color:#8A90A3}
-        .lb-Featured{background:#FFF4D6;color:#8A5A00}.lb-Priority{background:#E8EDFD;color:#1E2FE0}.lb-Normal{background:#F1F2F6;color:#4B5263}.lb-Excluded{background:#1E2333;color:#fff}</style>';
+        .st-Published{background:#E1F7EE;color:#0B7A50}.st-Draft{background:#F1F2F6;color:#4B5263}.st-Pending{background:#FFF0E6;color:#8A3305}.st-Rejected{background:#FCEAEA;color:#B42318}.st-Inactive{background:#F1F2F6;color:#8A90A3}
+        .lb-Featured{background:#FFF0E6;color:#8A3305}.lb-Priority{background:#E8EDFD;color:#1E2FE0}.lb-Normal{background:#F1F2F6;color:#4B5263}.lb-Excluded{background:#1E2333;color:#fff}</style>';
     echo '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2"><div><h3 class="mb-0">' . sdc_e($title) . '</h3><div class="small text-muted">Staff Dashboard Cards Management · the one rotating area on the staff Dashboard</div></div>' . $right . '</div>';
     echo '<div class="sdc-tabs">';
     foreach ($tabs as [$f, $l, $p]) { if ($p === 'any' ? sdc_any($conn) : sdcc($conn, $p)) { echo '<a href="' . $f . '" class="' . ($f === $active ? 'on' : '') . '">' . $l . '</a>'; } }

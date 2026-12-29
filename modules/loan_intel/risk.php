@@ -93,11 +93,11 @@ li_tabs($conn, 'risk.php', 'Financial Risk Analysis');
     new Chart(document.getElementById('liDscr'), { type: 'bar', data: { labels: H.map(function (x) { return x[0]; }), datasets: [
         { label: 'CFADS', data: H.map(function (x) { return x[1]; }), backgroundColor: '#0FA968', yAxisID: 'y' },
         { label: 'Repayments paid', data: H.map(function (x) { return x[2]; }), backgroundColor: '#1E2FE0', yAxisID: 'y' },
-        { type: 'line', label: 'DSCR', data: H.map(function (x) { return x[2] > 0 ? Math.round(x[1] / x[2] * 100) / 100 : null; }), borderColor: '#F59E0B', backgroundColor: '#F59E0B', yAxisID: 'y1', spanGaps: true }] },
+        { type: 'line', label: 'DSCR', data: H.map(function (x) { return x[2] > 0 ? Math.round(x[1] / x[2] * 100) / 100 : null; }), borderColor: '#E8590C', backgroundColor: '#E8590C', yAxisID: 'y1', spanGaps: true }] },
         options: { maintainAspectRatio: false, scales: { y1: { position: 'right', grid: { drawOnChartArea: false } } } } });
     <?php if ($flow && $flow['days']) { ?>
     var F = <?= json_encode($flow['days']); ?>;
-    new Chart(document.getElementById('liFlow'), { type: 'line', data: { labels: Object.keys(F), datasets: [{ label: 'Cash', data: Object.values(F), borderColor: '#7C5CE0', pointRadius: 0, fill: false }] }, options: { maintainAspectRatio: false } });
+    new Chart(document.getElementById('liFlow'), { type: 'line', data: { labels: Object.keys(F), datasets: [{ label: 'Cash', data: Object.values(F), borderColor: '#0B1A8C', pointRadius: 0, fill: false }] }, options: { maintainAspectRatio: false } });
     <?php } ?>
 })();
 </script>

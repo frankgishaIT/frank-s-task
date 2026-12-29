@@ -526,7 +526,7 @@ function sq_mins(?string $a, ?string $b): ?int { return ($a && $b) ? (int) round
 
 function sq_pill(string $st): string
 {
-    $c = ['Pending' => '#5B6275;background:#EEF0F5', 'Assigned' => '#1E2FE0;background:#E8EDFD', 'In Progress' => '#8A5A00;background:#FFF4D6', 'Completed' => '#0A7A4B;background:#E7F6EE', 'Cancelled' => '#8A90A3;background:#F1F2F6', 'No Show' => '#B42318;background:#FDECEC'][$st] ?? '#333;background:#eee';
+    $c = ['Pending' => '#5B6275;background:#EEF0F5', 'Assigned' => '#1E2FE0;background:#E8EDFD', 'In Progress' => '#8A3305;background:#FFF0E6', 'Completed' => '#0A7A4B;background:#E7F6EE', 'Cancelled' => '#8A90A3;background:#F1F2F6', 'No Show' => '#B42318;background:#FDECEC'][$st] ?? '#333;background:#eee';
     return '<span style="color:' . $c . ';padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap">' . sq_e($st) . '</span>';
 }
 

@@ -122,7 +122,7 @@ ap_tiles($tiles);
     apDonut('sbSt', D.st[0], D.st[1], 'n');
     apBar('sbCat', D.cat[0], [['Verified', D.cat[1], '#0FA968'], ['Not yet verified', D.cat[2], '#E8590C']], 'n', true);
     apDonut('sbVr', D.vr[0], D.vr[1], 'n');
-    apHBar('sbTop', D.top[0], D.top[1], 'n', '#7C5CE0');
+    apHBar('sbTop', D.top[0], D.top[1], 'n', '#0B1A8C');
 })();
 </script>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

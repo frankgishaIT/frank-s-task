@@ -74,12 +74,12 @@
 
 /* Warning */
 .rm-btn-warning{
-    background:#FEF3C7;
-    color:#92400E;
+    background:#FFF0E6;
+    color:#8A3305;
 }
 .rm-btn-warning:hover{
-    background:#FDE68A;
-    color:#78350F;
+    background:#FFE0CC;
+    color:#6E2804;
 }
 
 /* Outline */
@@ -109,10 +109,10 @@
 
 /* Info */
 .rm-btn-info{
-    background:#E0F2FE;
-    color:#0369A1;
+    background:#E8EDFF;
+    color:#1A2BB8;
 }
 .rm-btn-info:hover{
-    background:#BAE6FD;
-    color:#075985;
+    background:#D6DFFF;
+    color:#0B1A8C;
 }

@@ -106,8 +106,8 @@ $customerLocation = $customerLocationParts ? implode(', ', $customerLocationPart
 $docTitle = $isPending ? 'Draft Invoice' : ($isUnpaidInvoice ? 'Invoice' : ($isCancelled ? 'Cancelled Sale' : 'Receipt'));
 $docNumber = 'No. RM' . str_pad($sale['id'], 6, '0', STR_PAD_LEFT);
 $statusLabel = htmlspecialchars($sale['status'], ENT_QUOTES, 'UTF-8');
-$statusColor = $isPending ? '#B8860B' : ($isCancelled ? '#6B7280' : ($isUnpaidInvoice ? '#E24B4A' : '#0FA968'));
-$statusBg    = $isPending ? '#FDF3E3' : ($isCancelled ? '#F1F3F9' : ($isUnpaidInvoice ? '#FCE9E9' : '#E1F7EE'));
+$statusColor = $isPending ? '#B54708' : ($isCancelled ? '#6B7280' : ($isUnpaidInvoice ? '#E24B4A' : '#0FA968'));
+$statusBg    = $isPending ? '#FFF0E6' : ($isCancelled ? '#F1F3F9' : ($isUnpaidInvoice ? '#FCE9E9' : '#E1F7EE'));
 
 $logoPath = is_file(__DIR__ . '/../../assets/images/rise_doc.jpg') ? __DIR__ . '/../../assets/images/rise_doc.jpg' : __DIR__ . '/../../assets/images/rise.jpg'; // CHANGED (Task 6): 600px print copy of the logo (the 2512px original made every receipt 1.2 MB)
 
@@ -208,7 +208,7 @@ ob_start();
 
 <?php if ($isUnpaidInvoice) { ?>
 <!-- NEW: payment deadline (72 hours after the invoice was created) -->
-<div class="deadline" style="background:<?= $isOverdue ? '#FCE9E9' : '#FFF8E6'; ?>; border:1px solid <?= $isOverdue ? '#F3C1C1' : '#F5DFA6'; ?>;">
+<div class="deadline" style="background:<?= $isOverdue ? '#FCE9E9' : '#FFF0E6'; ?>; border:1px solid <?= $isOverdue ? '#F3C1C1' : '#F6CFB4'; ?>;">
   <?php if ($instRows) { // NEW (Installments) ?>
   <strong>Installment agreement (<?= count($instRows); ?> installments):</strong>
   <table width="100%" style="font-size:9px; margin:4px 0; white-space:normal; border-collapse:collapse;"><tr style="font-weight:700;"><td>#</td><td>Due date</td><td style="text-align:right">%</td><td style="text-align:right">Amount</td><td style="text-align:right">Paid</td><td style="text-align:right">Charges</td><td style="text-align:right">Outstanding</td><td>Status</td></tr>

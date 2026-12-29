@@ -133,7 +133,7 @@ $kp = function ($v, $l, $s = '') { return '<div class="col-6 col-md"><div class=
 
 <div class="sb-card"><h6>Requests &amp; corrections</h6>
 <?php if (!$requests) { ?><div class="sb-muted">No requests.</div><?php } ?>
-<?php foreach ($requests as $r) { ?><div class="small border-bottom py-1"><span class="sb-pill" style="background:<?= $r['status'] === 'Open' ? '#FFF4D6;color:#6B4E00' : '#F1F2F6;color:#5B6275'; ?>"><?= sb_e($r['status']); ?></span>
+<?php foreach ($requests as $r) { ?><div class="small border-bottom py-1"><span class="sb-pill" style="background:<?= $r['status'] === 'Open' ? '#FFF0E6;color:#8A3305' : '#F1F2F6;color:#5B6275'; ?>"><?= sb_e($r['status']); ?></span>
     <?= sb_e($r['kind'] === 'assessment' ? 'Assessment request' : 'Correction'); ?><?= $r['skill'] ? ' · ' . sb_e($r['skill']) : ''; ?><div><?= sb_e($r['body']); ?></div>
     <?php if ($r['response']) { ?><div class="sb-muted">Answer: <?= sb_e($r['response']); ?></div><?php } ?></div><?php } ?>
 <?php if ($own) { ?>

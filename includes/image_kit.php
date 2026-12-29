@@ -134,7 +134,7 @@ function img_kit_js(): string
 .ik-frame::before,.ik-frame::after{content:"";position:absolute;border:0 dashed rgba(255,255,255,.35)}.ik-frame::before{left:33.33%;right:33.33%;top:0;bottom:0;border-left-width:1px;border-right-width:1px}.ik-frame::after{top:33.33%;bottom:33.33%;left:0;right:0;border-top-width:1px;border-bottom-width:1px}
 .ik-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:13px}.ik-row input[type=range]{flex:1;min-width:140px}
 .ik-btn{border:1px solid #D8DCE8;background:#fff;border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer}.ik-btn.on,.ik-btn.pri{background:#1E2FE0;border-color:#1E2FE0;color:#fff}
-.ik-warn{font-size:12.5px;color:#9A5B00;background:#FFF6E5;border-radius:8px;padding:6px 10px;margin-top:8px}.ik-info{font-size:12px;color:#5B6275;margin-top:6px}
+.ik-warn{font-size:12.5px;color:#8A3305;background:#FFF0E6;border-radius:8px;padding:6px 10px;margin-top:8px}.ik-info{font-size:12px;color:#5B6275;margin-top:6px}
 .ik-note{font-size:12px;color:#5B6275;margin-top:4px}.ik-thumb{display:block;margin-top:6px;border-radius:8px;max-width:220px;max-height:140px;object-fit:contain;background:#EEF3FF}
 </style>
 <script>

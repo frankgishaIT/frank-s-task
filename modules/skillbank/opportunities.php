@@ -46,7 +46,7 @@ sb_tabs($conn, 'opportunities.php', 'Recruitment', 'Opportunities shown to custo
         <td><?= sbr_pill($o['status']); ?></td>
         <td class="small"><?= sb_e(implode(', ', array_filter([(int) $o['show_portal'] ? 'Customer Portal' : '', (int) $o['show_learning'] ? 'Learning Centre' : '']))) ?: '—'; ?></td>
         <td class="small text-nowrap"><?= $o['apply_close'] ? date('d M Y', strtotime($o['apply_close'])) : 'until filled'; ?></td>
-        <td class="text-end"><a href="applications.php?opp=<?= (int) $o['id']; ?>"><?= (int) $o['apps']; ?></a><?= (int) $o['new_apps'] ? ' <span class="sb-pill" style="background:#FFF4D6;color:#6B4E00">' . (int) $o['new_apps'] . ' new</span>' : ''; ?></td>
+        <td class="text-end"><a href="applications.php?opp=<?= (int) $o['id']; ?>"><?= (int) $o['apps']; ?></a><?= (int) $o['new_apps'] ? ' <span class="sb-pill" style="background:#FFF0E6;color:#8A3305">' . (int) $o['new_apps'] . ' new</span>' : ''; ?></td>
         <td class="text-end text-nowrap"><form method="post" action="action.php" class="d-inline"><?= sb_csrf_field(); ?><input type="hidden" name="do" value="opp_status"><input type="hidden" name="id" value="<?= (int) $o['id']; ?>">
             <?php foreach (SBR_OPP_MOVES[$o['status']] ?? [] as $to) { ?><button name="to" value="<?= $to; ?>" class="btn btn-link btn-sm p-0 ms-2"><?= ['Published' => $o['status'] === 'Draft' ? 'Publish' : ($o['status'] === 'Paused' ? 'Resume' : 'Reopen'), 'Paused' => 'Pause', 'Closed' => $o['status'] === 'Archived' ? 'Restore' : 'Close', 'Archived' => 'Archive'][$to]; ?></button><?php } ?></form></td></tr>
 <?php } ?></table></div>

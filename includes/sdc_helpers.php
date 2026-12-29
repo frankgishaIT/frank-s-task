@@ -25,8 +25,8 @@ require_once __DIR__ . '/evidence_store.php';
 const SDC_CATS = [
     'reminder'     => ['Customer First Reminder', 'bi-heart-pulse', '#1E2FE0'],
     'product'      => ['Product Showcase', 'bi-box-seam', '#0E9F6E'],
-    'education'    => ['Product Education & Sales Advice', 'bi-mortarboard', '#7C5CE0'],
-    'service'      => ['Service Showcase', 'bi-tools', '#159AA8'],
+    'education'    => ['Product Education & Sales Advice', 'bi-mortarboard', '#0B1A8C'],
+    'service'      => ['Service Showcase', 'bi-tools', '#0A7A4B'],
     'employee'     => ['Best Employee of the Month', 'bi-trophy', '#0E9F6E'], // CHANGED (spec 21): green instead of dark yellow
     'announcement' => ['Management Announcement', 'bi-megaphone', '#E24B4A'],
 ];
@@ -452,7 +452,7 @@ function sdc_css(): string
 .sdc-cat{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#fff;background:#1E2FE0;padding:3px 10px;border-radius:20px}
 .sdc-chip{font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px;background:#F2F4FA;color:#3D4560;border:1px solid #E3E8F7}
 .sdc-feat{background:#fff;color:#1E2FE0;border-color:#1E2FE0}.sdc-new{background:#EEF1FD;color:#1E2FE0;border-color:#D5DCFB}
-.sdc-ok{background:#E7F7EF;color:#0A6B43;border-color:#BFE8D3}.sdc-low{background:#FFF6E5;color:#7A4E00;border-color:#F5DFA6}.sdc-out{background:#FDECEC;color:#B42318;border-color:#F6C9C9}
+.sdc-ok{background:#E7F7EF;color:#0A6B43;border-color:#BFE8D3}.sdc-low{background:#FFF0E6;color:#8A3305;border-color:#F6CFB4}.sdc-out{background:#FDECEC;color:#B42318;border-color:#F6C9C9}
 .sdc-title{font-size:18px;font-weight:700;color:#0B1A8C;line-height:1.25;letter-spacing:-.01em}
 .sdc-sub{font-size:13px;color:#5B6275;margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .sdc-price{font-weight:700;color:#0B1A8C;background:#EEF1FD;padding:1px 8px;border-radius:6px}

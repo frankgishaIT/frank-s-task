@@ -53,11 +53,13 @@ function portal_header(string $title, ?array $customer = null): void
         if (is_file(__DIR__ . '/../portal/tasker_payments.php')) { $menu[] = ['tasker_payments.php', 'cash-stack', 'My Payments']; }
         if (is_file(__DIR__ . '/../portal/tasker_skills.php')) { $menu[] = ['tasker_skills.php', 'patch-check', 'My Skills']; } // NEW: RM SkillBank for Taskers
         if (is_file(__DIR__ . '/../portal/tasker_suggest.php')) { $menu[] = ['tasker_suggest.php', 'lightbulb', 'Suggest a Service']; } // NEW (Task 4.1)
+        // NEW (batch 71): RM Learning Centre work, only for a Tasker who has learning roles
+        try { if (is_file(__DIR__ . '/../portal/tasker_learning.php') && isset($GLOBALS['conn']) && ($r = mysqli_query($GLOBALS['conn'], 'SELECT 1 FROM lc_contributors WHERE party_id = ' . (int) $customer['id'])) && mysqli_fetch_row($r)) { array_splice($menu, 2, 0, [['tasker_learning.php', 'mortarboard', 'Learning work']]); } } catch (Throwable $e) { }
         if (is_file(__DIR__ . '/../portal/tasker_profile.php')) { $menu[] = ['tasker_profile.php', 'person', 'My Profile']; } // NEW (Task 4.2)
         if ($here === 'tasker_agreement.php') { $here = 'tasker.php'; }
     }
     if (!empty($GLOBALS['LC_CHILD_MODE'])) { $menu = [['learn.php', 'play-btn', 'My lessons'], ['learn_exam.php', 'pencil-square', 'Examinations'], ['learn_family.php?exit=1', 'box-arrow-left', 'Back to the parent account']]; } // NEW (batch 64): child mode shows only the child's learning
-    if (in_array($here, ['learn_family.php', 'learn_institution.php', 'learn_exam.php'], true)) { $here = 'learning.php'; } // NEW (batch 64)
+    if (in_array($here, ['learn_family.php', 'learn_institution.php', 'learn_exam.php', 'learn_tutor.php'], true)) { $here = 'learning.php'; } // NEW (batch 64)
     ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= portal_e($title); ?> · RM Customer Portal</title>

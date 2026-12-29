@@ -29,7 +29,7 @@ function lc3p_tabs(string $active): void
     if ($LC_CHILD_MODE) {
         $tabs = ['learn.php' => ['play-btn', 'My online courses'], 'learn_exam.php' => ['pencil-square', 'Examinations']];
     } else {
-        $tabs = ['learning.php?tab=explore' => ['compass', 'Explore courses'], 'learning.php?tab=apps' => ['file-earmark-text', 'My applications'], 'learning.php?tab=learning' => ['mortarboard', 'My learning'], 'learn.php' => ['play-btn', 'Online courses'], 'learn_exam.php' => ['pencil-square', 'Examinations'] /* NEW (batch 70) */, 'learn_family.php' => ['people', 'My children']];
+        $tabs = ['learning.php?tab=explore' => ['compass', 'Explore courses'], 'learning.php?tab=apps' => ['file-earmark-text', 'My applications'], 'learning.php?tab=learning' => ['mortarboard', 'My learning'], 'learn.php' => ['play-btn', 'Online courses'], 'learn_exam.php' => ['pencil-square', 'Examinations'] /* NEW (batch 70) */, 'learn_tutor.php' => ['person-video3', 'Tutors'] /* NEW (batch 71) */, 'learn_family.php' => ['people', 'My children']];
         if (mysqli_fetch_row(mysqli_query($conn, "SELECT 1 FROM lc_institutions WHERE customer_id = $cid AND status = 'active' LIMIT 1"))) { $tabs['learn_institution.php'] = ['building', 'Our learners']; }
         $tabs['learning.php?tab=internships'] = ['briefcase', 'Internships'];
     }

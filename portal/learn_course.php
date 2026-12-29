@@ -51,6 +51,7 @@ lc3p_who();
         <?php foreach (['objectives' => 'What you will learn', 'outcomes' => 'At the end you will be able to', 'prerequisites' => 'Before you start', 'competency_outcomes' => 'Competencies'] as $k => $l) { if (!empty($snap[$k])) { ?><div class="mb-2"><b><?= $l; ?></b><div style="white-space:pre-line"><?= portal_e($snap[$k]); ?></div></div><?php } } ?>
         <?php if ($cur) { ?><div class="mb-1"><i class="bi bi-diagram-3"></i> <?= portal_e(lc2_curriculum_claim($cur)); ?></div><?php } ?>
         <?php if ($people) { ?><div class="mt-2"><b>Made and checked by</b><?php foreach ($people as $p) { ?><div><?= portal_e(lc2_person_line($p)); ?></div><?php } ?></div><?php } ?>
+        <?php if (empty($LC_CHILD_MODE) && is_file(__DIR__ . '/learn_tutor.php')) { ?><div class="mt-2"><i class="bi bi-person-video3"></i> Need a person to help you with this course? <a href="learn_tutor.php?new=1&amp;course=<?= (int) $c['id']; ?>">Request a tutor</a></div><?php } /* NEW (batch 71) */ ?>
     </div></div>
     <h2 class="h6 fw-bold">Units and lessons</h2>
     <?php foreach ($units as $u) { ?><div class="card mb-2"><div class="card-body py-2 small"><div class="fw-bold"><?= portal_e(trim($u['code'] . ' ' . $u['name'])); ?></div>

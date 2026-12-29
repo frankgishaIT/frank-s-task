@@ -5,13 +5,15 @@ require_once __DIR__ . '/../includes/lib_access.php';
 if (empty($GLOBALS['PORTAL_LIBRARY_ON'])) { header('Location: index.php'); exit; }
 lib_access_ensure($conn);
 $d = lib_customer_document($conn, $cid, (int) ($_GET['id'] ?? 0));
+// NEW (batch 72): in child mode only the documents of the child's own courses open
+if ($d && !empty($_SESSION['lc_child_mode'])) { require_once __DIR__ . '/../includes/lc_journey.php'; if (!lc9_child_doc_ok($conn, $cid, (int) ($_SESSION['lc_learner'] ?? 0), (int) $d['id'])) { $d = null; } }
 if (!$d) { portal_header('RM Digital Library', $me); echo '<h1 class="p-title">RM Digital Library</h1><div class="card"><div class="card-body text-center text-muted py-5">This document is not available to you. <a href="library.php">Back to the library</a></div></div>'; portal_footer(); exit; }
 $ext = strtolower(pathinfo((string) $d['original_name'], PATHINFO_EXTENSION));
 $view = in_array($ext, LIB_VIEWABLE, true);
 $isImg = in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
 portal_header($d['title'], $me);
 ?>
-<a href="library.php" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> RM Digital Library</a>
+<a href="<?= !empty($_SESSION['lc_child_mode']) ? 'learn.php' : 'library.php'; ?>" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> <?= !empty($_SESSION['lc_child_mode']) ? 'My lessons' : 'RM Digital Library'; ?></a>
 <h1 class="h5 mt-2 mb-1" style="font-size:1.3rem;"><?= portal_e($d['title']); ?></h1>
 <div class="small text-muted mb-2"><?= portal_e(LIB_KINDS[$d['kind']] ?? 'Document'); ?> · <?= date('d M Y', strtotime($d['published_at'] ?: $d['created_at'])); ?> · <?= strtoupper(portal_e($ext)); ?> · <?= lib_size((int) $d['size_bytes']); ?>
     <?= $d['due_date'] ? ' · <strong class="text-dark">due ' . date('d M Y', strtotime($d['due_date'])) . '</strong>' : ''; ?></div>

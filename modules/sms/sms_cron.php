@@ -37,6 +37,12 @@ if ($task === 'all' || $task === 'loyalty') {
     $results['Loyalty messages sent'] = sms_send_loyalty_weekly($conn);
 }
 // NEW (Task 10): messages queued for the sending hours (SMS Management) whose time has come.
+// NEW (batch 72): RM Learning Centre — access in step with invoices, examination / tutoring / deadline reminders,
+// "continue your course" nudges and online certificates whose requirements are met. Each notice is sent once.
+if ($task === 'all' || $task === 'learning') {
+    try { require_once __DIR__ . '/../../includes/lc_journey.php'; $lr = lc9_daily($conn); $results['Learning Centre'] = implode(', ', array_map(function ($k, $v) { return str_replace('_', ' ', $k) . ' ' . $v; }, array_keys($lr), $lr)); }
+    catch (Throwable $e) { error_log('learning daily: ' . $e->getMessage()); $results['Learning Centre'] = 'error (see the PHP log)'; }
+}
 if ($task === 'all' || $task === 'queue') {
     $results['Queued messages sent'] = sms_queue_run($conn, 500);
 }

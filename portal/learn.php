@@ -20,6 +20,10 @@ $list = array_filter($cat, function ($c) use ($conn, $f, $lv, $qq, $cats) {
 });
 $subs = $LC_CHILD_MODE ? [] : mysqli_fetch_all(mysqli_query($conn, 'SELECT * FROM lc_products WHERE is_active = 1 AND course_id IS NULL ORDER BY price'), MYSQLI_ASSOC);
 if ($LC_CHILD_MODE) { $list = []; } // a child sees only their own courses
+// NEW (batch 72): the learner's journey at a glance — examinations, results, activities to improve, certificates, tutoring
+require_once __DIR__ . '/../includes/lc_journey.php';
+$rec = $have ? lc9_record($conn, $cid, $LID) : null; $upcoming = [];
+if ($have) { try { require_once __DIR__ . '/../includes/lc_exam.php'; lc7_ensure($conn); foreach (lc7_papers_for($conn, $cid, $LID) as $P) { if ($P['why'] === '' && !lc7_attempts($conn, (int) $P['id'], $cid, $LID)) { $upcoming[] = $P; } } } catch (Throwable $e) { } }
 portal_header('Online courses', $me);
 portal_alerts();
 ?>
@@ -30,6 +34,17 @@ portal_alerts();
 <?php if ($pending) { ?><div class="card mb-3" style="border-left:4px solid #E8590C"><div class="card-body small py-2"><b>Waiting for payment</b>
     <?php foreach ($pending as $e) { ?><div class="d-flex flex-wrap justify-content-between gap-2 mt-1"><span><?= portal_e($e['pname']); ?> · <?= lc3_money($e['price']); ?></span><a href="invoice.php?id=<?= (int) $e['sale_id']; ?>" class="btn btn-sm btn-outline-primary py-0">Invoice RM<?= str_pad((string) $e['sale_id'], 6, '0', STR_PAD_LEFT); ?> — how to pay</a></div><?php } ?>
     <div class="text-muted mt-1">Your access opens by itself as soon as the invoice is fully paid.</div></div></div><?php } ?>
+<?php if ($rec) { $sess = array_values(array_filter($rec['tutoring'], function ($r) { return in_array($r['status'], ['payment', 'scheduled', 'delivered'], true); })); $done = array_values(array_filter($rec['exams'], function ($a) { return $a['status'] === 'marked'; })); ?>
+<div class="row g-2 mb-3 small"><?php
+    $box = function ($icon, $title, $body) { echo '<div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body py-2"><div class="fw-bold mb-1"><i class="bi bi-' . $icon . '"></i> ' . $title . '</div>' . $body . '</div></div></div>'; };
+    $box('pencil-square', 'Examinations', $upcoming ? implode('', array_map(function ($P) { return '<div><a href="learn_exam.php?id=' . (int) $P['id'] . '">' . portal_e($P['title']) . '</a>' . ($P['closes_at'] ? ' <span class="text-muted">· until ' . date('d M', strtotime($P['closes_at'])) . '</span>' : '') . '</div>'; }, array_slice($upcoming, 0, 3))) : '<div class="text-muted">Nothing to sit now.</div>');
+    $box('graph-up', 'My results', $done ? implode('', array_map(function ($a) { return '<div>' . portal_e($a['ptitle']) . ': <b>' . rtrim(rtrim(number_format((float) $a['pct'], 1), '0'), '.') . '%</b> ' . ((int) $a['passed'] ? '<span style="color:#0A7A4B">passed</span>' : '<span style="color:#B42318">not passed</span>') . '</div>'; }, array_slice($done, 0, 3))) : '<div class="text-muted">No examination result yet.</div>');
+    $box('arrow-repeat', 'To improve', $rec['weak'] ? implode('', array_map(function ($t) use ($conn) { $l = mysqli_fetch_row(mysqli_query($conn, 'SELECT lesson_id FROM lc_activities WHERE id = ' . (int) $t['activity_id'])); return '<div>' . ($l && $l[0] ? '<a href="learn_lesson.php?id=' . (int) $l[0] . '">' . portal_e($t['atitle']) . '</a>' : portal_e($t['atitle'])) . ' <span class="text-muted">· ' . rtrim(rtrim(number_format((float) $t['score'], 1), '0'), '.') . '/' . rtrim(rtrim(number_format((float) $t['max_score'], 1), '0'), '.') . '</span></div>'; }, array_slice($rec['weak'], 0, 3))) : '<div class="text-muted">No activity to redo. Well done!</div>');
+    $valid = array_values(array_filter($rec['certificates'], function ($c) { return $c['status'] === 'Valid' && $c['source'] === 'online'; }));
+    $box('award', 'Certificates &amp; tutoring', ($valid ? implode('', array_map(function ($c) { return '<div><a href="learn_course.php?id=' . (int) $c['course_id'] . '&amp;cert=' . (int) $c['id'] . '" target="_blank" rel="noopener">' . portal_e($c['number']) . '</a> · ' . portal_e($c['course_title']) . '</div>'; }, array_slice($valid, 0, 2))) : '<div class="text-muted">No certificate yet.</div>')
+        . ($sess ? implode('', array_map(function ($r) { return '<div><a href="learn_tutor.php?id=' . (int) $r['id'] . '">Tutoring: ' . portal_e($r['subject']) . '</a>' . ($r['scheduled_at'] ? ' <span class="text-muted">· ' . date('d M H:i', strtotime($r['scheduled_at'])) . '</span>' : '') . '</div>'; }, array_slice($sess, 0, 2))) : ($LC_CHILD_MODE ? '' : '<div><a href="learn_tutor.php">Need help? Ask for a tutor</a></div>'))
+        . ($rec['owed'] > 0.5 && !$LC_CHILD_MODE ? '<div class="mt-1" style="color:#8A3305">To pay: ' . lc3_money($rec['owed']) . '</div>' : ''));
+?></div><?php } ?>
 <?php if ($have) { ?><h2 class="h6 fw-bold"><?= $LC_CHILD && !$LC_CHILD_MODE ? portal_e($LC_CHILD['first_name']) . '\'s online courses' : 'My online courses'; ?></h2><div class="row g-2 mb-3">
     <?php foreach ($have as $c) { $pg = lc3_progress($conn, $cid, (int) $c['id'], $LID); ?><div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body py-2 small">
         <div class="fw-bold"><?= portal_e($c['title']); ?></div><div class="text-muted mb-1"><?= $pg['done']; ?> of <?= $pg['lessons']; ?> lessons · <?= $pg['pct']; ?>%<?= $pg['seconds'] ? ' · ' . max(1, (int) round($pg['seconds'] / 60)) . ' min' : ''; ?></div>
